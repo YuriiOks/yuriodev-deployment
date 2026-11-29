@@ -546,7 +546,8 @@ async def test_a_settled_line_replaces_a_pending_one_that_had_no_id(
     rows = await scalar(
         db_url,
         "SELECT string_agg(t.external_id || ':' || t.pending::text, ',') "
-        "FROM finance.transaction t JOIN finance.account a ON a.id = t.account_id WHERE a.external_id = 'lf-501'",
+        "FROM finance.transaction t JOIN finance.account a ON a.id = t.account_id "
+        "WHERE a.external_id = 'lf-501'",
     )
     assert rows == "real_1:false"
 
