@@ -6,12 +6,17 @@ the raw code (`category_code`), which is never thrown away. The rules, in order:
 
 1. a transfer between the owner's own accounts and pots is `transfers`, whatever the provider says
    (and the reports leave internal transfers out of spending altogether);
-2. the provider's own label or code decides, through the tables below; a money-transfer code
-   (MCC 4829, 6538-6540) is `transfers_out` when money leaves (a payment to another person: it is
-   spending) and `income` when money arrives; a provider that cannot tell a card-to-card move
+2. money going out to a well-known kind of merchant is sorted by name (`MERCHANT_RULES`: buy-now-
+   pay-later providers, health insurers and pharmacies, streaming and software subscriptions,
+   supermarkets, ride-hailing and rail, council tax, energy, water, broadband and mobile) before
+   the provider's label is looked at, because a bank's own category is coarse (Monzo's "bills"
+   holds a health insurer, an instalment plan and a council tax alike);
+3. otherwise the provider's own label or code decides, through the tables below; a money-transfer
+   code (MCC 4829, 6538-6540) is `transfers_out` when money leaves (a payment to another person:
+   it is spending) and `income` when money arrives; a provider that cannot tell a card-to-card move
    between the owner's own accounts from that (Monobank) has the pair found afterwards
    (`maintenance.pair_own_transfers`), which makes both legs internal, so `transfers`;
-3. money in (a positive amount) that nothing else explains is `income`; anything unknown is
+4. money in (a positive amount) that nothing else explains is `income`; anything unknown is
    `other`.
 
 An owner override is a second column (`category_override`), never written by a collector, so a
@@ -19,6 +24,7 @@ re-import keeps it; the category a page shows is the override when there is one.
 counterparty can later fill the same column.
 """
 
+import re
 from typing import Literal, get_args
 
 Category = Literal[
@@ -49,7 +55,9 @@ MONZO_CATEGORIES = {
     "expenses": "other",
     "transport": "transport",
     "cash": "cash",
-    "bills": "housing_utilities",
+    # "bills" is a grab bag (insurance, instalment plans, subscriptions, phone, rent): sent whole
+    # to housing it put a health insurer there. The known utilities are caught by MERCHANT_RULES.
+    "bills": "other",
     "entertainment": "entertainment",
     "shopping": "shopping",
     "holidays": "entertainment",
@@ -115,6 +123,188 @@ MCC_RANGES: tuple[tuple[int, int, str], ...] = (
 )
 
 
+# (category, phrases): the first rule with a phrase in the merchant's name wins, so a specific
+# one goes before a general one ("tesco mobile" before "tesco", "uber eats" before "uber").
+# Phrases are lower-case words and match whole words only ("ee" is not found in "Greenfield").
+MERCHANT_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "debt",
+        (
+            "clearpay",
+            "afterpay",
+            "klarna",
+            "zilch",
+            "laybuy",
+            "openpay",
+            "paypal pay in 3",
+            "paypal payin3",
+            "paypal pay in three",
+            "pay in 3",
+        ),
+    ),
+    (
+        "housing_utilities",
+        (
+            "tesco mobile",
+            "sky mobile",
+            "sky broadband",
+            "council tax",
+            "rent",
+            "landlord",
+            "letting agent",
+            "british gas",
+            "octopus energy",
+            "edf",
+            "eon next",
+            "e on next",
+            "scottish power",
+            "ovo energy",
+            "bulb energy",
+            "thames water",
+            "severn trent",
+            "united utilities",
+            "anglian water",
+            "yorkshire water",
+            "southern water",
+            "welsh water",
+            "bt broadband",
+            "virgin media",
+            "vodafone",
+            "ee",
+            "o2",
+            "giffgaff",
+            "talktalk",
+            "plusnet",
+            "hyperoptic",
+            "community fibre",
+            "tv licence",
+            "tv licensing",
+        ),
+    ),
+    (
+        "eating_out",
+        (
+            "uber eats",
+            "deliveroo",
+            "just eat",
+        ),
+    ),
+    (
+        "transport",
+        (
+            "enterprise rent a car",
+            "hertz",
+            "avis",
+            "tfl",
+            "transport for london",
+            "trainline",
+            "national rail",
+            "lner",
+            "avanti west coast",
+            "gwr",
+            "uber",
+            "bolt",
+            "addison lee",
+            "ryanair",
+            "easyjet",
+        ),
+    ),
+    (
+        "health",
+        (
+            "bupa",
+            "axa health",
+            "vitality health",
+            "nhs",
+            "boots",
+            "superdrug",
+            "pharmacy",
+            "specsavers",
+            "dentist",
+            "dental",
+        ),
+    ),
+    (
+        "subscriptions",
+        (
+            "netflix",
+            "spotify",
+            "disney plus",
+            "disneyplus",
+            "now tv",
+            "prime video",
+            "amazon prime",
+            "apple com bill",
+            "itunes",
+            "apple music",
+            "icloud",
+            "app store",
+            "google play",
+            "google one",
+            "youtube premium",
+            "audible",
+            "microsoft 365",
+            "adobe",
+            "dropbox",
+            "openai",
+            "chatgpt",
+            "anthropic",
+            "github",
+            "notion",
+            "canva",
+            "patreon",
+            "1password",
+            "nordvpn",
+        ),
+    ),
+    (
+        "groceries",
+        (
+            "tesco",
+            "sainsbury s",
+            "sainsburys",
+            "asda",
+            "aldi",
+            "lidl",
+            "morrisons",
+            "waitrose",
+            "ocado",
+            "iceland",
+            "co op food",
+        ),
+    ),
+)
+
+
+def _words(value: str) -> str:
+    """The lower-case words of a name with one space between and around them: punctuation is a
+    word break, so "PAYPAL *PAYIN3" is " paypal payin3 " and a phrase is found as whole words."""
+    return " " + " ".join(re.findall(r"[a-z0-9]+", value.lower())) + " "
+
+
+_COMPILED = tuple(
+    (category, tuple(_words(phrase) for phrase in phrases)) for category, phrases in MERCHANT_RULES
+)
+
+
+def category_from_merchant(name: str | None) -> str | None:
+    """The category a well-known merchant's name says, or None."""
+    if not name:
+        return None
+    words = _words(name)
+    for category, phrases in _COMPILED:
+        if any(phrase in words for phrase in phrases):
+            return category
+    return None
+
+
+def merchant_name(counterparty: str | None, description: str | None) -> str | None:
+    """What the rules read: the counterparty when there is one, else the description. A payment
+    to a person has the person's name as counterparty and a free-text reference as description,
+    which must not decide anything."""
+    return counterparty or description or None
+
+
 def category_from_monzo(code: str | None) -> str | None:
     return MONZO_CATEGORIES.get(code) if code else None
 
@@ -129,11 +319,16 @@ def category_from_mcc(code: str | None) -> str | None:
     return None
 
 
-def categorize(provider: str, code: str | None, amount: int, internal: bool) -> str:
+def categorize(
+    provider: str, code: str | None, amount: int, internal: bool, merchant: str | None = None
+) -> str:
     """The category of a transaction (see the module's rules). `code` is the provider's raw one:
-    Monzo's category name, or a card payment's merchant category code."""
+    Monzo's category name, or a card payment's merchant category code; `merchant` is the name the
+    rules read (`merchant_name`). Only money going out is sorted by name."""
     if internal:
         return "transfers"
+    if amount < 0 and (named := category_from_merchant(merchant)) is not None:
+        return named
     found = category_from_monzo(code) if provider == "monzo" else category_from_mcc(code)
     if found is None or found == "other" or (found == "transfers_out" and amount > 0):
         return "income" if amount > 0 else "other"

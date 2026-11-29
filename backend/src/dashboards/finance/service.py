@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.errors import AppError
 from src.dashboards.finance.brands import Brand
-from src.dashboards.finance.categories import CATEGORIES, REFUNDABLE, categorize
+from src.dashboards.finance.categories import CATEGORIES, REFUNDABLE, categorize, merchant_name
 from src.dashboards.finance.fx import Display, load_rates
 from src.dashboards.finance.models import OVERDRAFT_KINDS, Account, Connection, Transaction
 from src.dashboards.finance.schemas import (
@@ -542,7 +542,13 @@ async def set_internal_transfer(
             provider = await session.scalar(
                 select(Account.provider).where(Account.id == line.account_id)
             )
-            line.category = categorize(provider or "", line.category_code, line.amount, False)
+            line.category = categorize(
+                provider or "",
+                line.category_code,
+                line.amount,
+                False,
+                merchant_name(line.counterparty, line.description),
+            )
     await session.commit()
     return row
 

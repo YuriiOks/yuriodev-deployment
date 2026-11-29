@@ -2,9 +2,9 @@
 
 `recompute_categories` works out `category` again from the raw provider code with the rules the
 collectors use (`categories.categorize`): for every line that has no category yet, and for every
-line that has a provider code and is not a move between own accounts, so a fixed or extended
-rule reaches the lines already stored. It runs after the migrations, in batches, writes only the
-lines whose category changes, never touches an owner's override, and is a no-op once nothing
+line that has a provider code (or comes from a collector) and is not a move between own
+accounts, so a fixed or extended rule reaches the lines already stored. It runs after the
+migrations, in batches, writes only the lines whose category changes, never touches an owner's override, and is a no-op once nothing
 changes. `pair_own_transfers` finds the two legs of a move between two accounts of the same owner
 at a provider that does not say so.
 """
@@ -19,7 +19,8 @@ from typing import NamedTuple
 from sqlalchemy import and_, bindparam, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.dashboards.finance.categories import categorize
+from src.dashboards.finance.brands import COLLECTOR_PROVIDERS
+from src.dashboards.finance.categories import categorize, merchant_name
 from src.dashboards.finance.models import Account, Transaction
 
 BATCH = 1000
@@ -75,6 +76,8 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
                     Transaction.amount,
                     Transaction.internal_transfer,
                     Transaction.category,
+                    Transaction.counterparty,
+                    Transaction.description,
                 )
                 .join(Account, Account.id == Transaction.account_id)
                 .where(
@@ -82,7 +85,12 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
                         Transaction.category.is_(None),
                         and_(
                             Transaction.internal_transfer.is_(False),
-                            Transaction.category_code.is_not(None),
+                            or_(
+                                Transaction.category_code.is_not(None),
+                                # a collector's category is derived from the line alone (code and
+                                # merchant name), so a rule reaches the lines without a code too
+                                Account.provider.in_(COLLECTOR_PROVIDERS),
+                            ),
                         ),
                     )
                 )
@@ -97,7 +105,13 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
             last = rows[-1].id
             changes: list[dict[str, object]] = []
             for row in rows:
-                now = categorize(row.provider, row.category_code, row.amount, row.internal_transfer)
+                now = categorize(
+                    row.provider,
+                    row.category_code,
+                    row.amount,
+                    row.internal_transfer,
+                    merchant_name(row.counterparty, row.description),
+                )
                 if now != row.category:
                     changes.append({"row_id": row.id, "new_category": now})
             if changes:

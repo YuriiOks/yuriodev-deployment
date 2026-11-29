@@ -32,7 +32,7 @@ from pydantic import SecretStr
 
 from src.core.http import get_json_capped
 from src.dashboards.finance.base import AccountData, ProviderDefaults, TransactionData
-from src.dashboards.finance.categories import categorize
+from src.dashboards.finance.categories import categorize, merchant_name
 from src.dashboards.finance.parsing import bad, last4, safe_id, text, whole
 
 BASE_URL = "https://api.monobank.ua"
@@ -265,5 +265,14 @@ def parse_item(
         balance_after=None if balance is None else whole(balance),
         pending=row.get("hold") is True,
         internal_transfer=internal,
-        category=categorize("monobank", code, amount, internal),
+        category=categorize(
+            "monobank",
+            code,
+            amount,
+            internal,
+            merchant_name(
+                text(row.get("counterName"), MAX_COUNTERPARTY),
+                text(row.get("description"), MAX_DESCRIPTION),
+            ),
+        ),
     )
