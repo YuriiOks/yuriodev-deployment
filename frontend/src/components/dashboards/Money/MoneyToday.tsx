@@ -12,7 +12,7 @@ import type { TodayData, TodayQueueEntry, TodaySoonEntry } from '../../../servic
 import DashIcon from '../DashIcon/DashIcon';
 import AskCard from '../Today/AskCard';
 import StreakCard from '../Today/StreakCard';
-import TodayLayout, { SideCard, SideRow, TodayCard, TodaySoonRow, type TodayAction } from '../Today/TodayLayout';
+import TodayLayout, { SideCard, SideMore, SideRow, TodayCard, TodaySoonRow, type TodayAction } from '../Today/TodayLayout';
 import BankMark from './BankMark';
 import CategoryMark from './CategoryMark';
 import RecurringIcon from './RecurringIcon';
@@ -264,6 +264,7 @@ const MoneyToday: React.FC<MoneyTodayProps> = ({ data, failed, nav, controls, on
                 return <SideRow key={row.subject.id ?? provider} icon={<BankMark provider={provider} logo={logo} />} when={look ? `${td.bank.look} · ${base}` : base} what={`${name}${amount ? ` · ${amount}` : ''}`} />;
               })
             )}
+            <SideMore shown={data?.today.length ?? 0} total={data?.todayTotal ?? 0} label={td.banksMore} to="?view=wallet" />
           </SideCard>
           {data?.streak && <StreakCard streak={data.streak} today={data.date} />}
         </>

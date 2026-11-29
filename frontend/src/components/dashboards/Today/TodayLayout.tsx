@@ -263,6 +263,14 @@ export const SideCard: React.FC<{ title: string; linkLabel?: string; linkTo?: st
   </div>
 );
 
+/** A quiet link under a short list ("and 3 more") to the full view; nothing when the list shows everything. */
+export const SideMore: React.FC<{ shown: number; total: number; label: string; to: string }> = ({ shown, total, label, to }) =>
+  total > shown ? (
+    <Link className={styles.more} to={to}>
+      {label.replace('{n}', String(total - shown))}
+    </Link>
+  ) : null;
+
 /** One row of a side card: when (small) over what (strong). */
 export const SideRow: React.FC<{ when: string; what: string; icon?: React.ReactNode }> = ({ when, what, icon }) => (
   <div className={styles.sideRow}>

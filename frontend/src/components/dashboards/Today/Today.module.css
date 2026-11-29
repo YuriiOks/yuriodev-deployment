@@ -153,6 +153,17 @@
   font-weight: 600;
 }
 
+.more {
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  text-decoration: none;
+}
+
+.more:hover {
+  color: var(--dash-t1);
+  text-decoration: underline;
+}
+
 .empty {
   margin: 0;
   color: var(--dash-t2);

@@ -293,6 +293,21 @@ describe('the Money page: Today', () => {
     expect(banks.getByRole('link', { name: 'Wallet →' })).toHaveAttribute('href', expect.stringContaining('view=wallet'));
   });
 
+  it('tells, under a list the server cut short, "and N more" as a quiet link to the full view, and says nothing when the list is whole', async () => {
+    setup({ today: { money: moneyToday({ today_total: 5 }) } });
+    renderAt(PATH);
+    const banks = within(await within(main()).findByRole('region', { name: 'Banks today' }));
+    expect(banks.getByRole('link', { name: 'and 3 more' })).toHaveAttribute('href', expect.stringContaining('view=wallet'));
+  });
+
+  it('shows no "and N more" when the total is what is shown', async () => {
+    setup({ today: { money: moneyToday({ today_total: 2 }) } });
+    renderAt(PATH);
+    const banks = within(await within(main()).findByRole('region', { name: 'Banks today' }));
+    expect(banks.getByText(/Acme Bank/)).toBeInTheDocument();
+    expect(banks.queryByRole('link', { name: /more$/ })).toBeNull();
+  });
+
   it('says so, without inventing anything, when there is nothing to decide, nothing due and no spending', async () => {
     setup({ today: { money: moneyToday({ queue: [], queue_total: 0, soon: [], stats: [], breakdown: { code: 'spent_by_category', rows: [], insight: null }, today: [] }) } });
     renderAt(PATH);
