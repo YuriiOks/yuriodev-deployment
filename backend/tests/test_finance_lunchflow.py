@@ -88,7 +88,8 @@ async def test_banks_become_connections_of_their_provider_with_safe_names(
         assert "TEST1234" not in place
     assert '"source":"lunchflow"' in shown.replace(" ", "")
     assert await scalar(db_url, "SELECT count(*) FROM finance.transaction") == 4  # old one dropped
-    assert fake.keys_seen and set(fake.keys_seen) == {fake.KEY}
+    assert fake.keys_seen
+    assert set(fake.keys_seen) == {fake.KEY}
     assert all(c[0] == "GET" and c[1] == "www.lunchflow.app" for c in fake.calls)
     tx = await scalar(
         db_url,

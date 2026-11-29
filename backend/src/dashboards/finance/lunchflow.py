@@ -94,9 +94,9 @@ def parse_provider_map(value: str | None) -> dict[str, str]:
         return {}
     found: dict[str, str] = {}
     for key, target in data.items():
-        if isinstance(key, str) and isinstance(target, str) and key.strip():
-            if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", target):
-                found[key.strip().lower()] = target
+        valid = isinstance(key, str) and isinstance(target, str) and key.strip()
+        if valid and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", target):
+            found[key.strip().lower()] = target
     return found
 
 

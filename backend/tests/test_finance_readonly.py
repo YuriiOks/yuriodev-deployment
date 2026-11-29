@@ -8,7 +8,13 @@ import pytest
 
 from src.core.http import UpstreamError
 from src.dashboards.finance import lunchflow, starling, wise
-from src.dashboards.finance.readonly import BANK_HOSTS, LUNCHFLOW_HOST, STARLING_HOST, WISE_HOST, bank_get
+from src.dashboards.finance.readonly import (
+    BANK_HOSTS,
+    LUNCHFLOW_HOST,
+    STARLING_HOST,
+    WISE_HOST,
+    bank_get,
+)
 from src.dashboards.finance.wise import (
     amount_text,
     direction_of,
