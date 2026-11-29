@@ -188,7 +188,9 @@ const DashboardsMoney = () => {
   const newest = view === 'today' ? (todayData.value?.generatedAt ?? null) : (summary.value?.asOfNewest ?? summary.value?.asOf ?? null);
   const asOf = newest ? freshLabel(newest, lang) : '';
   const oldest = summary.value?.asOfOldest ?? null;
-  const staleSince = (accounts.value?.connections ?? []).flatMap((link) => (link.stale && link.staleSince ? [link.staleSince] : [])).sort()[0] ?? (oldest && Date.now() - Date.parse(oldest) > STALE_AFTER_MS ? oldest : null);
+  // A connector refreshes a bank about once a day: the two-hour rule on the oldest balance would cry stale all day, so with one in play only the server's own `stale` flag counts.
+  const viaConnector = (accounts.value?.connections ?? []).some((link) => link.source !== null);
+  const staleSince = (accounts.value?.connections ?? []).flatMap((link) => (link.stale && link.staleSince ? [link.staleSince] : [])).sort()[0] ?? (!viaConnector && oldest && Date.now() - Date.parse(oldest) > STALE_AFTER_MS ? oldest : null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshedOnce, setRefreshedOnce] = useState(false);
   const refresh = async () => {

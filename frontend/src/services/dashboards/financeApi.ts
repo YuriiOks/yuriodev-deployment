@@ -30,6 +30,14 @@ export interface Converted {
   readonly currency: string;
 }
 
+/**
+ * What an account's `balance` stands for: `ledger` (a booked balance, also what an older server means by saying nothing), `available` (a connector gave
+ * only what can be spent, overdraft included, and no overdraft limit is set: the real balance is unknown), `derived` (that figure less the owner's limit).
+ */
+export type BalanceBasis = 'ledger' | 'available' | 'derived';
+
+const BALANCE_BASES: readonly BalanceBasis[] = ['ledger', 'available', 'derived'];
+
 export type AccountKind = 'current' | 'credit_card' | 'savings' | 'pot' | 'business';
 
 const ACCOUNT_KINDS: readonly AccountKind[] = ['current', 'credit_card', 'savings', 'pot', 'business'];
@@ -87,8 +95,12 @@ export interface FinanceAccount {
   readonly overdraftSource: 'owner' | 'bank' | null;
   /** What the bank itself sent, whether or not the owner overrides it. */
   readonly overdraftBank: number | null;
-  /** What can be spent: the balance plus the overdraft. */
+  /** What can be spent: the balance plus the overdraft. With the `available` basis it is the one figure the bank gave. */
   readonly availableMinor: number;
+  /** What `balance` stands for; an older server says nothing: a ledger balance. */
+  readonly basis: BalanceBasis;
+  /** The balance was worked out from the available funds and the owner's overdraft limit (the page marks it "≈"). */
+  readonly derived: boolean;
   /** The owner's own money converted into the display currency, when the server has a rate for this currency (null: show the original only). */
   readonly display: Converted | null;
   /** The display figure is an approximation (another currency than the display one). */
@@ -128,6 +140,8 @@ export interface FinanceConnection {
   /** An API bank whose balances have not been read for a long time: they are as of `staleSince`, whatever its status says. */
   readonly stale: boolean;
   readonly staleSince: string | null;
+  /** The connector the bank is read through ("lunchflow": refreshed about once a day); null when its own API or hand entry serves it. */
+  readonly source: string | null;
 }
 
 export interface FinanceAccounts {
@@ -176,6 +190,8 @@ export interface CurrencySummary {
   readonly ownBalance: number;
   readonly spent: number;
   readonly received: number;
+  /** False while an account that reports only available funds is left out of the balances (an older server says nothing: complete). */
+  readonly balanceComplete: boolean;
 }
 
 export interface FinanceSummary {
@@ -293,6 +309,8 @@ export function parseAccounts(body: unknown): FinanceAccounts | null {
         overdraftSource: raw.overdraft_limit_source === 'owner' || raw.overdraft_limit_source === 'bank' ? raw.overdraft_limit_source : null,
         overdraftBank: int(raw.overdraft_limit_bank),
         availableMinor: int(raw.available_minor) ?? balance,
+        basis: BALANCE_BASES.find((candidate) => candidate === raw.balance_basis) ?? 'ledger',
+        derived: raw.balance_derived === true || raw.balance_basis === 'derived',
         display: converted(raw.display_own_balance_minor, display?.currency ?? null),
         converted: raw.converted === true,
       },
@@ -302,7 +320,7 @@ export function parseAccounts(body: unknown): FinanceAccounts | null {
     if (!isObject(raw)) return [];
     const provider = text(raw.provider);
     const status = STATUSES.find((candidate) => candidate === raw.status);
-    return provider && status ? [{ id: text(raw.id), provider, status, lastOkAt: text(raw.last_ok_at), manual: raw.manual === true, displayName: text(raw.display_name), lastError: text(raw.last_error), stale: raw.stale === true, staleSince: text(raw.stale_since) }] : [];
+    return provider && status ? [{ id: text(raw.id), provider, status, lastOkAt: text(raw.last_ok_at), manual: raw.manual === true, displayName: text(raw.display_name), lastError: text(raw.last_error), stale: raw.stale === true, staleSince: text(raw.stale_since), source: text(raw.source) }] : [];
   });
   return { accounts, connections, display };
 }
@@ -359,7 +377,7 @@ export function parseSummary(body: unknown): FinanceSummary | null {
     const code = currency(raw.currency);
     const balance = int(raw.balance);
     if (!code || balance === null) return [];
-    return [{ currency: code, accounts: int(raw.accounts) ?? 0, balance, ownBalance: int(raw.own_balance) ?? balance, spent: int(raw.spent) ?? 0, received: int(raw.received) ?? 0 }];
+    return [{ currency: code, accounts: int(raw.accounts) ?? 0, balance, ownBalance: int(raw.own_balance) ?? balance, spent: int(raw.spent) ?? 0, received: int(raw.received) ?? 0, balanceComplete: raw.balance_complete !== false }];
   });
   const display = parseDisplayInfo(body.display);
   const grand = isObject(body.display) ? body.display : null;

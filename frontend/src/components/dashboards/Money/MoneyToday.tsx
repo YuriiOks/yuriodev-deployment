@@ -4,6 +4,7 @@ import { pagePath } from '../../../data/site';
 import { useStoredImages } from '../../../hooks/useImageBundles';
 import { localeOf } from '../../../services/dashboards/dateFormat';
 import { fill } from '../../../services/dashboards/calendarLabels';
+import { pluralOf } from '../../../services/dashboards/basisStrings';
 import { converted, isCategory, type Category, type ProviderLogo } from '../../../services/dashboards/financeApi';
 import { APPROX, formatMinor } from '../../../services/dashboards/money';
 import type { MoneyDisplay } from '../../../services/dashboards/preferences';
@@ -253,15 +254,20 @@ const MoneyToday: React.FC<MoneyTodayProps> = ({ data, failed, nav, controls, on
                 const provider = text(f.provider) ?? '';
                 const lastOk = text(f.last_ok_at);
                 const look = f.stale === true || (typeof f.status === 'string' && f.status !== 'ok');
-                const balances = Array.isArray(f.balances) ? (f.balances as { currency?: unknown; amount?: unknown }[]) : [];
-                const lead = balances.find((balance) => typeof balance.currency === 'string' && typeof balance.amount === 'number');
+                const pick = (list: unknown) => (Array.isArray(list) ? (list as { currency?: unknown; amount?: unknown }[]) : []).find((balance) => typeof balance.currency === 'string' && typeof balance.amount === 'number');
+                const lead = pick(f.balances);
+                // Accounts that report only available funds are not in `balances` (the server leaves them out): a bank with only those shows what is available, never a balance.
+                const availableLead = lead ? undefined : pick(f.available);
+                const uncounted = num(f.unknown_accounts) ?? 0;
                 const base = f.manual === true ? (lastOk ? fill(td.bank.byHand, { date: dayLabel(lastOk, lang) }) : td.bank.never) : lastOk ? fill(td.bank.updated, { when: ago(lastOk, lang) }) : td.bank.never;
-                const amount = lead ? formatMinor(lead.amount as number, lead.currency as string, lang) : '';
+                const viaConnector = text(f.source) !== null && lastOk ? fill(m.basis.viaConnector, { when: ago(lastOk, lang) }) : null;
+                const amount = lead ? formatMinor(lead.amount as number, lead.currency as string, lang) : availableLead ? fill(m.basis.available, { amount: formatMinor(availableLead.amount as number, availableLead.currency as string, lang) }) : '';
+                const notCounted = lead && uncounted > 0 ? pluralOf(m.basis.notCounted, uncounted, lang) : '';
                 // The row carries the bank's own colours and name, so its mark needs no logo to be drawn.
                 const colors = isColors(f.colors) ? f.colors : null;
                 const logo = images.logos[provider] ?? (colors ? { ...EMPTY_LOGO, colors } : undefined);
                 const name = row.subject.name ?? text(f.provider_name) ?? bankLabel(provider, logo);
-                return <SideRow key={row.subject.id ?? provider} icon={<BankMark provider={provider} logo={logo} />} when={look ? `${td.bank.look} · ${base}` : base} what={`${name}${amount ? ` · ${amount}` : ''}`} />;
+                return <SideRow key={row.subject.id ?? provider} icon={<BankMark provider={provider} logo={logo} />} when={look ? `${td.bank.look} · ${viaConnector ?? base}` : (viaConnector ?? base)} what={`${name}${amount ? ` · ${amount}` : ''}${notCounted ? ` · ${notCounted}` : ''}`} />;
               })
             )}
             <SideMore shown={data?.today.length ?? 0} total={data?.todayTotal ?? 0} label={td.banksMore} to="?view=wallet" />

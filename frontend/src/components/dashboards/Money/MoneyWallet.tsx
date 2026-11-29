@@ -7,14 +7,17 @@ import type { FinanceAccount, FinanceAccounts, ProviderLogo } from '../../../ser
 import { APPROX, formatMinor } from '../../../services/dashboards/money';
 import { shownTotals, sortBanks } from '../../../services/dashboards/display';
 import type { MoneyDisplay } from '../../../services/dashboards/preferences';
-import { creditUse, groupBanks, potParts, sharedNames, splitBank, type Bank } from '../../../services/dashboards/wallet';
+import { pluralOf } from '../../../services/dashboards/basisStrings';
+import { availableByCurrency, creditUse, groupBanks, isEmpty, isUnknown, potParts, sharedNames, splitBank, unknownOf, type Bank } from '../../../services/dashboards/wallet';
 import { cx } from '../../../utils/cx';
 import DashIcon from '../DashIcon/DashIcon';
 import Amount, { ShownAmount } from './Amount';
 import Last4 from './Last4';
 import { brandStyle } from './brandStyle';
 import BankName from './BankName';
+import { DerivedMark } from './BasisMarks';
 import HeroAmount from './HeroAmount';
+import LimitForm from './LimitForm';
 import { dayLabel, freshLabel } from './labels';
 import { AddAccountForm, AddBankForm } from './ManualCreate';
 import ManualTools, { EditBankForm } from './ManualTools';
@@ -28,6 +31,11 @@ function useLinkLine(bank: Bank): string {
   // A bank entered by hand has no link to describe: its data is as of a date.
   if (bank.connection?.manual) return bank.connection.lastOkAt ? fill(m.manual.balanceAsOf, { date: dayLabel(bank.connection.lastOkAt, lang) }) : m.linkNone;
   const status = bank.connection?.status;
+  // A bank read through a connector says so, and that it is refreshed about daily (never "stale" before the server says it is).
+  if (bank.connection?.source && status === 'ok') {
+    const read = bank.connection.lastOkAt ? freshLabel(bank.connection.lastOkAt, lang) : '';
+    return read ? fill(m.basis.viaConnector, { when: read }) : m.linkOk;
+  }
   const label = status === 'ok' ? m.linkOk : status === 'needs_reconsent' ? m.linkNeedsReconsent : status === 'paused' ? m.linkPaused : m.linkNone;
   const when = bank.connection?.lastOkAt ? freshLabel(bank.connection.lastOkAt, lang) : '';
   return when ? `${label} · ${fill(m.lastOk, { when })}` : label;
@@ -58,10 +66,16 @@ const BankCard: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; selected:
   const facts = useBankFacts(bank);
   const totals = shownTotals(bank.accounts, mode);
   const [lead, ...rest] = totals;
+  const b = m.basis;
+  const open = bank.accounts.filter((account) => !account.archived);
+  const unknown = unknownOf(bank.accounts);
+  // A bank whose every open account reports only available funds has no balance to show: it shows what is available, in place of the big figure.
+  const allUnknown = unknown.length > 0 && unknown.length === open.length;
+  const available = allUnknown ? availableByCurrency(bank.accounts) : [];
   const warn = bank.connection?.status === 'needs_reconsent';
   const reconnect = warn ? reconnectPath(logo) : null;
   return (
-    <div className={cx(styles.bank, first && styles.bankFirst, selected && styles.bankSelected)} style={brandStyle(bank.provider, logo)} data-empty={totals.length === 0 || bank.accounts.filter((account) => !account.archived).every((account) => account.balance === 0 && account.ownBalance === 0) ? 'true' : undefined}>
+    <div className={cx(styles.bank, first && styles.bankFirst, selected && styles.bankSelected)} style={brandStyle(bank.provider, logo)} data-empty={totals.length === 0 || open.every(isEmpty) ? 'true' : undefined}>
       <button type="button" className={styles.bankHead} aria-pressed={selected} onClick={onSelect}>
         <span className={styles.bankName}>
           <BankName provider={bank.provider} logo={logo} />
@@ -73,7 +87,13 @@ const BankCard: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; selected:
           )}
         </span>
         <span className={styles.bankSums}>
-          {lead && (
+          {allUnknown &&
+            available.map((entry, index) => (
+              <span key={entry.currency} className={index === 0 ? styles.bankAvailable : styles.bankSub}>
+                {fill(b.available, { amount: formatMinor(entry.amount, entry.currency, lang) })}
+              </span>
+            ))}
+          {!allUnknown && lead && (
             <>
               <HeroAmount amount={lead.amount} currency={lead.currency} approx={lead.approx} />
               {lead.approx && lead.originals.length > 0 && (
@@ -81,11 +101,13 @@ const BankCard: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; selected:
               )}
             </>
           )}
-          {rest.map((total) => (
-            <span key={total.currency} className={styles.bankSub}>
-              <ShownAmount shown={total} />
-            </span>
-          ))}
+          {!allUnknown &&
+            rest.map((total) => (
+              <span key={total.currency} className={styles.bankSub}>
+                <ShownAmount shown={total} />
+              </span>
+            ))}
+          {!allUnknown && unknown.length > 0 && <span className={styles.bankSub}>{pluralOf(b.notCounted, unknown.length, lang)}</span>}
         </span>
       </button>
       {selected && (
@@ -118,7 +140,12 @@ const BankCard: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; selected:
 const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mode: MoneyDisplay; manual?: boolean; onChanged?: () => void }> = ({ account, distinguish, mode, manual = false, onChanged }) => {
   const { t, lang } = useDashboardLang();
   const m = t.money;
+  const b = m.basis;
   const use = creditUse(account);
+  const unknown = isUnknown(account);
+  // The overdraft limit of an account read through a connector: set once the balance is unknown, changed once it is worked out from it.
+  const [limitOpen, setLimitOpen] = useState(false);
+  const limitAction = unknown || account.derived;
   const notes = [
     account.label ?? '',
     account.maskLast4 ? <Last4 key="last4" mask={account.maskLast4} /> : '',
@@ -126,7 +153,7 @@ const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mod
     account.creditLimit > 0 && use.kind === 'none' ? fill(m.creditLimit, { amount: formatMinor(account.creditLimit, account.currency, lang) }) : '',
   ].filter(Boolean);
   return (
-    <li className={styles.account} data-kind={use.kind}>
+    <li className={styles.account} data-kind={unknown ? 'available' : use.kind}>
       <div className={styles.accountRow}>
         <div className={styles.accountText}>
           <strong className={styles.accountName}>{account.name}</strong>
@@ -141,22 +168,25 @@ const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mod
             </span>
           )}
         </div>
-        <strong className={styles.accountAmount}>
-          {use.kind === 'debt' && (
+        <strong className={unknown ? styles.availableAmount : styles.accountAmount}>
+          {unknown && fill(b.available, { amount: formatMinor(account.availableMinor, account.currency, lang) })}
+          {!unknown && use.kind === 'debt' && (
             <>
               {m.debt} <Amount amount={use.used} currency={account.currency} display={account.display ? { amount: -account.display.amount, currency: account.display.currency } : null} mode={mode} />
             </>
           )}
-          {use.kind === 'overdrawn' && (
+          {!unknown && use.kind === 'overdrawn' && (
             <>
               <span className={styles.word}>{m.overdrawn}</span> <Amount amount={account.ownBalance} currency={account.currency} display={account.display} mode={mode} />
             </>
           )}
-          {use.kind === 'none' && <Amount amount={account.ownBalance} currency={account.currency} display={account.display} mode={mode} />}
+          {!unknown && use.kind === 'none' && <Amount amount={account.ownBalance} currency={account.currency} display={account.display} mode={mode} />}
+          {account.derived && <DerivedMark />}
         </strong>
       </div>
-      {use.kind === 'debt' && use.limit === 0 && <span className={styles.accountNote}>{m.limitUnknown}</span>}
-      {((use.kind === 'debt' && use.limit > 0) || (use.kind === 'overdrawn' && use.limit > 0)) && (
+      {unknown && <span className={styles.accountNote}>{b.includesOverdraft}</span>}
+      {!unknown && use.kind === 'debt' && use.limit === 0 && <span className={styles.accountNote}>{m.limitUnknown}</span>}
+      {!unknown && ((use.kind === 'debt' && use.limit > 0) || (use.kind === 'overdrawn' && use.limit > 0)) && (
         <>
           <div aria-hidden="true" className={styles.bar}>
             <div className={styles.barFill} style={{ width: `${use.percent}%` }} />
@@ -175,6 +205,23 @@ const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mod
               })
             )}
           </span>
+        </>
+      )}
+      {limitAction && onChanged && (
+        <>
+          <button type="button" className={styles.addButton} aria-expanded={limitOpen} onClick={() => setLimitOpen((open) => !open)}>
+            {unknown ? b.setLimit : b.changeLimit}
+          </button>
+          {limitOpen && (
+            <LimitForm
+              account={account}
+              initial={unknown ? null : account.overdraftLimit}
+              onDone={(saved) => {
+                setLimitOpen(false);
+                if (saved) onChanged();
+              }}
+            />
+          )}
         </>
       )}
       {manual && onChanged && <ManualTools account={account} onChanged={onChanged} />}
@@ -221,6 +268,10 @@ const BankDetail: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; mode: M
   const line = useLinkLine(bank);
   const split = splitBank(bank);
   const totals = shownTotals(bank.accounts, mode);
+  const b = m.basis;
+  const unknown = unknownOf(bank.accounts);
+  const allUnknown = unknown.length > 0 && unknown.length === bank.accounts.filter((account) => !account.archived).length;
+  const available = allUnknown ? availableByCurrency(bank.accounts) : [];
   const shared = sharedNames(bank.accounts);
   const emptyCount = split.emptyAccounts.length + split.emptyPots.length;
   const accounts = showEmpty ? [...split.accounts, ...split.emptyAccounts] : split.accounts;
@@ -241,16 +292,23 @@ const BankDetail: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; mode: M
             <h3 id={`${id}-name`} className={styles.detailName} tabIndex={-1}>
               <BankName provider={bank.provider} logo={logo} />
             </h3>
-            <span className={styles.detailState}>
+            <span className={styles.detailState} title={bank.connection?.source ? b.viaConnectorHint : undefined}>
               {bank.connection?.status === 'needs_reconsent' && <DashIcon name="alert" size={14} />}
               {line}
             </span>
           </div>
         </div>
         <div className={styles.detailSums}>
-          {totals.length > 0 && <span className={styles.detailState}>{m.ownMoney}</span>}
+          {totals.length > 0 && !allUnknown && <span className={styles.detailState}>{m.ownMoney}</span>}
           {totals.length === 0 && <span className={styles.detailState}>{m.noOpenAccounts}</span>}
-          {totals.map((total) => (
+          {allUnknown &&
+            available.map((entry) => (
+              <strong key={entry.currency} className={styles.detailSum}>
+                {fill(b.available, { amount: formatMinor(entry.amount, entry.currency, lang) })}
+              </strong>
+            ))}
+          {!allUnknown && unknown.length > 0 && <span className={styles.detailState}>{pluralOf(b.notCounted, unknown.length, lang)}</span>}
+          {(allUnknown ? [] : totals).map((total) => (
             <React.Fragment key={total.currency}>
               <strong className={styles.detailSum}>
                 <ShownAmount shown={total} />

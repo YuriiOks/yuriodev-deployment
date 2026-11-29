@@ -1,10 +1,11 @@
 import React from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import { fill } from '../../../services/dashboards/calendarLabels';
-import { grandTotal, shownTotals, unconvertedCurrencies } from '../../../services/dashboards/display';
+import { grandTotal, shownTotals, uncountedCount, unconvertedCurrencies } from '../../../services/dashboards/display';
 import type { FinanceAccount, FinanceSummary } from '../../../services/dashboards/financeApi';
 import { formatMinor } from '../../../services/dashboards/money';
 import type { MoneyDisplay } from '../../../services/dashboards/preferences';
+import { IncompleteTag } from './BasisMarks';
 import HeroAmount from './HeroAmount';
 import { freshLabel } from './labels';
 import styles from './Money.module.css';
@@ -31,6 +32,9 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
   // A rate more than a day old is said louder: the figures built on it may have moved.
   const rateOld = summary?.rateAsOf ? Date.now() - Date.parse(summary.rateAsOf) > 24 * 60 * 60 * 1000 : false;
   const missing = grand ? (summary?.display?.missing ?? unconvertedCurrencies(accounts)) : [];
+  // An account that reports only available funds is never added: the totals say they are incomplete (the server's own flags, or the accounts themselves).
+  const skipped = uncountedCount(accounts);
+  const grandIncomplete = skipped > 0 || (summary?.complete === false && missing.length === 0);
   const counts = new Map<string, number>();
   for (const account of accounts) if (!account.archived) counts.set(account.currency, (counts.get(account.currency) ?? 0) + 1);
 
@@ -41,6 +45,7 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
           <span className={styles.totalLabel}>{m.grandTotal}</span>
           <span className={styles.totalSum}>
             <HeroAmount amount={grand.amount} currency={grand.currency} approx={grand.approx} />
+            {grandIncomplete && <IncompleteTag count={skipped} />}
           </span>
           {rate && <span className={styles.totalNote} data-old={rateOld ? 'true' : undefined}>{fill(m.rateAsOf, { when: rate })}</span>}
           {missing.length > 0 && <span className={styles.totalNote}>{fill(m.notConverted, { list: missing.join(', ') })}</span>}
@@ -49,10 +54,13 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
       <ul className={styles.totals}>
         {natives.map((total) => {
           const month = summary?.currencies.find((item) => item.currency === total.currency);
+          const incomplete = total.uncounted > 0 || month?.balanceComplete === false;
           return (
             <li key={total.currency} className={styles.total}>
               <span className={styles.totalLabel}>{fill(m.totalOf, { currency: total.currency, n: counts.get(total.currency) ?? 0 })}</span>
-              <span className={styles.totalSum}>{formatMinor(total.amount, total.currency, lang)}</span>
+              <span className={styles.totalSum}>{formatMinor(total.amount, total.currency, lang)}
+                {incomplete && <IncompleteTag count={total.uncounted} />}
+              </span>
               {total.pots !== 0 && <span className={styles.totalNote}>{fill(m.inPots, { amount: formatMinor(total.pots, total.currency, lang) })}</span>}
               {month && (month.spent > 0 || month.received > 0) && (
                 <span className={styles.totalNote}>

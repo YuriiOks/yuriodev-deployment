@@ -8,6 +8,7 @@ import { ASSISTANT_EN, ASSISTANT_RU, type AssistantStrings } from './assistantSt
 import { SPACE_TODAY_EN, SPACE_TODAY_RU, type SpaceTodayStrings } from './spaceTodayStrings';
 import { STREAK_EN, STREAK_RU, type StreakStrings } from './streakStrings';
 import { TODAY_EN, TODAY_RU, type TodayStrings } from './todayStrings';
+import { BASIS_EN, BASIS_RU, type BasisStrings } from './basisStrings';
 
 /** The page a document title is for. */
 export type TitleKey = SpaceId | 'hub' | 'calendar' | 'money';
@@ -140,6 +141,7 @@ export interface Strings {
   readonly money: {
     readonly rec: RecurringStrings;
     readonly today: TodayStrings;
+    readonly basis: BasisStrings;
     readonly manual: ManualStrings;
     readonly refusal: RefusalStrings;
     readonly navLink: string;
@@ -478,6 +480,7 @@ export const STRINGS: Record<Lang, Strings> = {
     money: {
       rec: RECURRING_RU,
       today: TODAY_RU,
+      basis: BASIS_RU,
       manual: MANUAL_RU,
       refusal: REFUSAL_RU,
       navLink: 'Деньги',
@@ -821,6 +824,7 @@ export const STRINGS: Record<Lang, Strings> = {
     money: {
       rec: RECURRING_EN,
       today: TODAY_EN,
+      basis: BASIS_EN,
       manual: MANUAL_EN,
       refusal: REFUSAL_EN,
       navLink: 'Money',

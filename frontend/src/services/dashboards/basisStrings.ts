@@ -1,0 +1,71 @@
+/** A phrase with one form per plural category of the language (Intl.PluralRules: English one/other, Russian one/few/many/other). */
+export interface Plural {
+  readonly one: string;
+  readonly few?: string;
+  readonly many?: string;
+  readonly other: string;
+}
+
+/** The form of a phrase for a count, filled with `{n}`. */
+export function pluralOf(forms: Plural, n: number, lang: string): string {
+  const category = new Intl.PluralRules(lang === 'ru' ? 'ru' : 'en').select(n) as keyof Plural;
+  return (forms[category] ?? forms.other).replace(/\{n\}/g, String(n));
+}
+
+/** The words for money the bank reports only as "available" (overdraft included), and for balances worked out from it. */
+export interface BasisStrings {
+  /** "available £437.00": the one figure a connector gave; never called a balance. */
+  readonly available: string;
+  readonly includesOverdraft: string;
+  readonly setLimit: string;
+  readonly changeLimit: string;
+  /** The name and tooltip of the "≈" on a balance worked out from the available funds and the limit. */
+  readonly derived: string;
+  readonly notCounted: Plural;
+  readonly incomplete: string;
+  readonly incompleteReason: Plural;
+  readonly incompleteReasonAny: string;
+  /** "via connector · updated {when}" and the hint on it. */
+  readonly viaConnector: string;
+  readonly viaConnectorHint: string;
+  /** The attention item for an account that reports only available funds. */
+  readonly attention: { readonly sentence: string; readonly fact: string; readonly card: string };
+}
+
+export const BASIS_RU: BasisStrings = {
+  available: 'доступно {amount}',
+  includesOverdraft: 'включает овердрафт · задайте лимит, чтобы увидеть реальный баланс',
+  setLimit: 'Задать лимит овердрафта',
+  changeLimit: 'Изменить лимит овердрафта',
+  derived: 'по доступным средствам и вашему лимиту овердрафта',
+  notCounted: { one: '+ {n} счёт не учтён', few: '+ {n} счёта не учтены', many: '+ {n} счетов не учтено', other: '+ {n} счёта не учтено' },
+  incomplete: 'неполная',
+  incompleteReason: { one: '{n} счёт показывает только доступные средства', few: '{n} счёта показывают только доступные средства', many: '{n} счетов показывают только доступные средства', other: '{n} счёта показывают только доступные средства' },
+  incompleteReasonAny: 'Счёт показывает только доступные средства',
+  viaConnector: 'через коннектор · обновлено {when}',
+  viaConnectorHint: 'банк читается через коннектор и обновляется примерно раз в день',
+  attention: {
+    sentence: '{name}: банк сообщает только доступные средства. Задайте лимит овердрафта, чтобы увидеть реальный баланс, или 0, если овердрафта нет.',
+    fact: 'только доступные средства · задайте лимит овердрафта',
+    card: 'банк сообщает только доступные средства',
+  },
+};
+
+export const BASIS_EN: BasisStrings = {
+  available: 'available {amount}',
+  includesOverdraft: 'includes your overdraft · set the limit to see the real balance',
+  setLimit: 'Set overdraft limit',
+  changeLimit: 'Change overdraft limit',
+  derived: 'from available funds and your overdraft limit',
+  notCounted: { one: '+ {n} account not counted', few: '+ {n} accounts not counted', many: '+ {n} accounts not counted', other: '+ {n} accounts not counted' },
+  incomplete: 'incomplete',
+  incompleteReason: { one: '{n} account reports only available funds', few: '{n} accounts report only available funds', many: '{n} accounts report only available funds', other: '{n} accounts report only available funds' },
+  incompleteReasonAny: 'An account reports only available funds',
+  viaConnector: 'via connector · updated {when}',
+  viaConnectorHint: 'this bank is read through a connector and refreshed about once a day',
+  attention: {
+    sentence: '{name}: this bank reports available funds only. Set the overdraft limit to see the real balance, or 0 if there is none.',
+    fact: 'available funds only · set the overdraft limit',
+    card: 'bank reports available funds only',
+  },
+};

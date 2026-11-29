@@ -22,8 +22,21 @@ export const isPot = (account: FinanceAccount): boolean => account.kind === 'pot
 
 export const isBusiness = (account: FinanceAccount): boolean => account.kind === 'business';
 
-/** An account with nothing in it: no balance and no debt (a business account that is never used, an empty pot). */
-export const isEmpty = (account: FinanceAccount): boolean => account.balance === 0 && account.ownBalance === 0;
+/** The bank gave only what can be spent (overdraft included) and no limit is set: the real balance is unknown and is never added to a total. */
+export const isUnknown = (account: FinanceAccount): boolean => account.basis === 'available';
+
+/** The open accounts whose balance is unknown. */
+export const unknownOf = (accounts: readonly FinanceAccount[]): FinanceAccount[] => accounts.filter((account) => !account.archived && isUnknown(account));
+
+/** What the unknown accounts report as available, per currency (the one figure the bank gave; never called a balance). */
+export function availableByCurrency(accounts: readonly FinanceAccount[]): { currency: string; amount: number }[] {
+  const sums = new Map<string, number>();
+  for (const account of unknownOf(accounts)) sums.set(account.currency, (sums.get(account.currency) ?? 0) + account.availableMinor);
+  return [...sums.entries()].map(([currency, amount]) => ({ currency, amount }));
+}
+
+/** An account with nothing in it: no balance and no debt (a business account that is never used, an empty pot). An unknown balance is never "nothing". */
+export const isEmpty = (account: FinanceAccount): boolean => !isUnknown(account) && account.balance === 0 && account.ownBalance === 0;
 
 export interface CurrencyTotal {
   readonly currency: string;
@@ -32,17 +45,22 @@ export interface CurrencyTotal {
   /** The part of it that sits in pots. */
   readonly pots: number;
   readonly accounts: number;
+  /** Open accounts of this currency left out because their balance is unknown. */
+  readonly uncounted: number;
 }
 
-/** Totals per currency over the accounts that are not archived; never summed across currencies. */
+/** Totals per currency over the accounts that are not archived; never summed across currencies, never adding an unknown balance. */
 export function totalsByCurrency(accounts: readonly FinanceAccount[]): CurrencyTotal[] {
-  const totals = new Map<string, { own: number; pots: number; accounts: number }>();
+  const totals = new Map<string, { own: number; pots: number; accounts: number; uncounted: number }>();
   for (const account of accounts) {
     if (account.archived) continue;
-    const entry = totals.get(account.currency) ?? { own: 0, pots: 0, accounts: 0 };
-    entry.own += account.ownBalance;
-    if (isPot(account)) entry.pots += account.ownBalance;
+    const entry = totals.get(account.currency) ?? { own: 0, pots: 0, accounts: 0, uncounted: 0 };
     entry.accounts += 1;
+    if (isUnknown(account)) entry.uncounted += 1;
+    else {
+      entry.own += account.ownBalance;
+      if (isPot(account)) entry.pots += account.ownBalance;
+    }
     totals.set(account.currency, entry);
   }
   return [...totals.entries()].map(([currency, entry]) => ({ currency, ...entry }));

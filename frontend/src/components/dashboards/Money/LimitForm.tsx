@@ -2,16 +2,16 @@ import React, { useId, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import type { FinanceAccount } from '../../../services/dashboards/financeApi';
-import { parseMinor } from '../../../services/dashboards/money';
+import { minorToInput, parseMinor } from '../../../services/dashboards/money';
 import { setOverdraftLimit } from '../../../services/dashboards/recurringApi';
 import styles from './Recurring.module.css';
 
 /** The overdraft limit of an account that has none on record: one field and Save (the owner's figure wins over a bank's). */
-const LimitForm: React.FC<{ account: FinanceAccount; onDone: (saved: boolean) => void }> = ({ account, onDone }) => {
+const LimitForm: React.FC<{ account: FinanceAccount; onDone: (saved: boolean) => void; /** The limit in force, to change it (0 is a valid answer: none). */ initial?: number | null }> = ({ account, onDone, initial = null }) => {
   const { t } = useDashboardLang();
   const r = t.money.rec;
   const errorId = useId();
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(initial === null ? '' : minorToInput(initial, account.currency));
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (event: React.FormEvent) => {
