@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import type { FinanceAccount } from '../../../services/dashboards/financeApi';
@@ -10,6 +10,7 @@ import styles from './Recurring.module.css';
 const LimitForm: React.FC<{ account: FinanceAccount; onDone: (saved: boolean) => void }> = ({ account, onDone }) => {
   const { t } = useDashboardLang();
   const r = t.money.rec;
+  const errorId = useId();
   const [value, setValue] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,7 +32,7 @@ const LimitForm: React.FC<{ account: FinanceAccount; onDone: (saved: boolean) =>
     <form className={styles.limitForm} onSubmit={submit} aria-label={`${r.setLimit}: ${account.name}`}>
       <label className={styles.limitLabel}>
         <span>{fill(r.fLimit, { currency: account.currency })}</span>
-        <input className={styles.limitInput} inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} />
+        <input className={styles.limitInput} inputMode="decimal" aria-invalid={problem ? true : undefined} aria-describedby={problem ? errorId : undefined} value={value} onChange={(event) => setValue(event.target.value)} />
       </label>
       <button type="submit" className={styles.small} disabled={busy}>
         {r.saveLimit}
@@ -40,7 +41,7 @@ const LimitForm: React.FC<{ account: FinanceAccount; onDone: (saved: boolean) =>
         {r.cancel}
       </button>
       {problem && (
-        <p role="alert" className={styles.arowError}>
+        <p id={errorId} role="alert" className={styles.arowError}>
           {problem}
         </p>
       )}

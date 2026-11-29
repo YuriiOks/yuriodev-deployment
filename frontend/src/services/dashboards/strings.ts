@@ -151,6 +151,8 @@ export interface Strings {
     readonly consent: Readonly<Record<'connected' | 'denied' | 'invalid_state' | 'failed', string>>;
     readonly dismiss: string;
     readonly refreshing: string;
+    /** Said to a screen reader (a live region) when a Refresh has finished and the data is current. */
+    readonly refreshed: string;
     readonly staleBanks: string;
     readonly totalOf: string;
     readonly inPots: string;
@@ -487,6 +489,7 @@ export const STRINGS: Record<Lang, Strings> = {
       consent: { connected: 'Monzo подключён заново.', denied: 'Доступ не подтверждён: вы отказали Monzo в доступе.', invalid_state: 'Ссылка подключения устарела. Начните подключение заново.', failed: 'Не удалось подключить Monzo. Попробуйте ещё раз.' },
       dismiss: 'Закрыть',
       refreshing: 'Обновляю…',
+      refreshed: 'Данные обновлены',
       staleBanks: 'Данные банка не читались с {when}',
       totalOf: '{currency} · счетов: {n}',
       inPots: 'из них в копилках {amount}',
@@ -829,6 +832,7 @@ export const STRINGS: Record<Lang, Strings> = {
       consent: { connected: 'Monzo is connected again.', denied: 'Access was not approved: Monzo was refused.', invalid_state: 'The connection link has expired. Start the connection again.', failed: 'Could not connect Monzo. Try again.' },
       dismiss: 'Dismiss',
       refreshing: 'Refreshing…',
+      refreshed: 'Data refreshed',
       staleBanks: 'A bank has not been read since {when}',
       totalOf: '{currency} · accounts: {n}',
       inPots: 'of which in pots {amount}',
