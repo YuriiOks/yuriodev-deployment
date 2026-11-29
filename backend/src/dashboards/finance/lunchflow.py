@@ -33,8 +33,10 @@ Nothing is logged but counts and kinds.
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
@@ -55,6 +57,8 @@ from src.dashboards.finance.parsing import bad, iso_code, last4, safe_id, text
 from src.dashboards.finance.readonly import LUNCHFLOW_HOST, bank_get
 from src.dashboards.finance.takeover import take_over_manual
 from src.dashboards.finance.wise import minor_units
+
+logger = logging.getLogger("yuriodev.finance")
 
 SOURCE = "lunchflow"
 READS_PER_DAY = 4
@@ -301,21 +305,51 @@ def parse_transaction(row: Any, currency: str, account_id: str = "") -> Transact
     )
 
 
+def json_type(value: object) -> str:
+    """The JSON type name of a decoded value (never the value itself)."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int | float | Decimal):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    return "object" if isinstance(value, dict) else "array" if isinstance(value, list) else "other"
+
+
+def failing_field(row: Any, currency: str) -> tuple[str, str]:
+    """Which field of an unreadable row is wrong: its name and JSON type, to diagnose from the
+    log without a value ever reaching it."""
+    if not isinstance(row, dict):
+        return "row", json_type(row)
+    checks: tuple[tuple[str, Callable[[Any], object]], ...] = (
+        ("date", parse_day),
+        ("amount", lambda value: minor_units(value, currency)),
+    )
+    for name, check in checks:
+        try:
+            check(row.get(name))
+        except UpstreamError:
+            return name, json_type(row.get(name))
+    return "other", "unknown"
+
+
 def parse_rows(
     rows: list[Any], currency: str, account_id: str
-) -> tuple[list[TransactionData], int]:
-    """Every line that can be understood, and how many could not: one odd row is skipped and
-    counted, never fatal for the answer."""
+) -> tuple[list[TransactionData], int, Counter[tuple[str, str]]]:
+    """Every line that can be understood, how many could not (one odd row is skipped and counted,
+    never fatal for the answer) and which field and JSON type failed, by count."""
     items: dict[str, TransactionData] = {}
-    skipped = 0
+    failed: Counter[tuple[str, str]] = Counter()
     for row in rows:
         try:
             item = parse_transaction(row, currency, account_id)
         except UpstreamError:
-            skipped += 1
+            failed[failing_field(row, currency)] += 1
             continue
         items[item.external_id] = item
-    return list(items.values()), skipped
+    return list(items.values()), sum(failed.values()), failed
 
 
 # currency, the booked (ledger) balance when the raw payload has one, the available figure, lines
@@ -403,6 +437,16 @@ class LunchFlowCollector:
                     if exc.kind in ("auth", "not_found", "bad_status"):
                         ended = True  # this bank's consent, not the key: the list worked
                     else:  # one account's answer failed: the others are still read
+                        logger.warning(
+                            "lunchflow account failed",
+                            extra={
+                                "event": "finance.lunchflow_account_failed",
+                                "collector": SOURCE,
+                                "account": account_id,
+                                "kind": exc.kind,
+                                "status": exc.status,
+                            },
+                        )
                         counts["failed"] += 1
                         failed_here = True
                         failure = failure or exc
@@ -451,7 +495,19 @@ class LunchFlowCollector:
         if currency is None:
             return None  # no currency anywhere: nothing is guessed
         ledger, available = balances_of(balance, currency)
-        items, skipped = parse_rows(rows, currency, account_id)
+        items, skipped, failed = parse_rows(rows, currency, account_id)
+        for (field, kind), count in failed.items():
+            logger.warning(
+                "lunchflow rows skipped",
+                extra={
+                    "event": "finance.lunchflow_rows_skipped",
+                    "collector": SOURCE,
+                    "account": account_id,
+                    "field": field,
+                    "json_type": kind,
+                    "count": count,
+                },
+            )
         return currency, ledger, available, items, skipped
 
     @staticmethod
