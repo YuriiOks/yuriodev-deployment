@@ -750,14 +750,15 @@ describe('the Money page: debts and installments', () => {
   });
 });
 
+const rows = () => [
+  rec('r-1', 'Streaming', { match_text: 'STREAMCO', payment_method: 'Visa ending 0000' }),
+  rec('r-2', 'Gym', { kind: 'service', account_id: 'a-current', amount: 2500 }),
+  rec('r-3', 'Old magazine', { is_active: false }),
+  rec('r-4', 'Broadband', { kind: 'utility', amount: 3000 }),
+];
+const managerPanel = async () => within(await within(main()).findByRole('region', { name: 'Recurring payments' }));
+
 describe('the Money page: managing recurring payments', () => {
-  const rows = () => [
-    rec('r-1', 'Streaming', { match_text: 'STREAMCO', payment_method: 'Visa ending 0000' }),
-    rec('r-2', 'Gym', { kind: 'service', account_id: 'a-current', amount: 2500 }),
-    rec('r-3', 'Old magazine', { is_active: false }),
-    rec('r-4', 'Broadband', { kind: 'utility', amount: 3000 }),
-  ];
-  const managerPanel = async () => within(await within(main()).findByRole('region', { name: 'Recurring payments' }));
 
   it('is reached from "All recurring payments" and lists the active ones with their account or method, searchable and filterable by kind, with the inactive ones on request', async () => {
     setup({ finance: { recurring: rows() } });
