@@ -17,7 +17,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -37,6 +37,8 @@ from src.dashboards.finance.base import FinanceCollector
 from src.dashboards.finance.fx import FxCollector
 from src.dashboards.finance.monobank import MonobankProvider
 from src.dashboards.finance.monzo import MonzoProvider
+from src.dashboards.finance.starling import StarlingProvider
+from src.dashboards.finance.wise import WiseProvider
 from src.dashboards.runtime import DashboardsRuntime
 
 logger = logging.getLogger("yuriodev.collectors")
@@ -199,6 +201,10 @@ def build_collectors(settings: Settings, zone: ZoneInfo | None = None) -> list[C
     return collectors
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def build_finance_collectors(
     settings: Settings,
     sessions: async_sessionmaker[AsyncSession] | None = None,
@@ -212,6 +218,11 @@ def build_finance_collectors(
     if settings.monobank_token is not None:
         provider = MonobankProvider(settings.monobank_token)
         collectors.append(FinanceCollector(provider, months, sleep))
+    if settings.starling_token is not None:
+        starling = StarlingProvider(settings.starling_token, clock or _utc_now, sleep)
+        collectors.append(FinanceCollector(starling, months, sleep))
+    if settings.wise_token is not None:
+        collectors.append(FinanceCollector(WiseProvider(settings.wise_token, sleep), months, sleep))
     client_id, secret = settings.monzo_client_id, settings.monzo_client_secret
     if settings.monzo_enabled and sessions and clock and client_id and secret:
         monzo = MonzoProvider(client_id, secret, sessions, clock, sleep)

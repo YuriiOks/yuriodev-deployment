@@ -19,7 +19,7 @@ from typing import NamedTuple
 from sqlalchemy import and_, bindparam, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.dashboards.finance.brands import COLLECTOR_PROVIDERS
+from src.dashboards.finance.brands import COLLECTOR_PROVIDERS, TOKEN_PROVIDERS
 from src.dashboards.finance.categories import categorize, merchant_name
 from src.dashboards.finance.models import Account, Transaction
 
@@ -89,7 +89,7 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
                                 Transaction.category_code.is_not(None),
                                 # a collector's category is derived from the line alone (code and
                                 # merchant name), so a rule reaches the lines without a code too
-                                Account.provider.in_(COLLECTOR_PROVIDERS),
+                                Account.provider.in_(COLLECTOR_PROVIDERS | TOKEN_PROVIDERS),
                             ),
                         ),
                     )

@@ -148,6 +148,10 @@ class Settings(BaseSettings):
     # logged and the collector makes no outbound call without it.
     # Monobank personal API token (read-only by nature; the owner enters it).
     monobank_token: SecretStr | None = None
+    # Starling personal access token and Wise personal API token (read-only by the scopes the
+    # owner ticks; the owner enters them). Unset means that collector is off.
+    starling_token: SecretStr | None = None
+    wise_token: SecretStr | None = None
     # How far back the first import of a new account reaches, in months (0: none, only the
     # newest month). A slow background walk of one statement window at a time.
     finance_backfill_months: int = Field(12, ge=0, le=36)
@@ -285,8 +289,9 @@ class Settings(BaseSettings):
 
     @property
     def finance_enabled(self) -> bool:
-        monobank = self.dashboards_enabled and self.monobank_token is not None
-        return monobank or self.monzo_enabled
+        tokens = (self.monobank_token, self.starling_token, self.wise_token)
+        token_based = self.dashboards_enabled and any(token is not None for token in tokens)
+        return token_based or self.monzo_enabled
 
     @field_validator(
         "log_level",
@@ -330,6 +335,8 @@ class Settings(BaseSettings):
         "calendar_ics_work_1",
         "calendar_owner_emails",
         "monobank_token",
+        "starling_token",
+        "wise_token",
         "monzo_client_id",
         "monzo_client_secret",
         mode="before",

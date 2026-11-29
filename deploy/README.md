@@ -880,6 +880,8 @@ anywhere the server is not behind Cloudflare Access.
 | Setting | Default | Meaning |
 |---|---|---|
 | `MONOBANK_TOKEN` | unset | Monobank personal API token (a read-only credential, but it shows your whole history: secrets file only). Unset means no collector and no outbound call. |
+| `STARLING_TOKEN` | unset | Starling personal access token (read-only scopes; secrets file only). Unset means no Starling collector. See "Starling and Wise" below. |
+| `WISE_TOKEN` | unset | Wise personal API token (secrets file only). Unset means no Wise collector. |
 | `FINANCE_BACKFILL_MONTHS` | 12 | How far back a new account's first import reaches (0 to 36). 0 fetches only the newest month. |
 | `FINANCE_POLL_INTERVAL_SECONDS` | 90 | Seconds between collector ticks (60 to 3600). Each tick makes at most one provider request. |
 
@@ -1358,6 +1360,40 @@ expiring consents): add a provider that returns the neutral account and transact
 (`backend/src/dashboards/finance/base.py`); its auth or consent state lives in tables of its own
 and never in the shared ones, and `finance.connection.status` (`ok`, `needs_reconsent`,
 `paused`) is where the page can show "this link needs you".
+
+
+### Starling and Wise (token collectors)
+
+Both are read-only (only `GET`, to `api.starlingbank.com` and `api.wise.com`, https, no redirects,
+checked by `tests/test_finance_readonly.py`), off unless their setting is in the secrets file, and
+use the shared finance collector (accounts and balances every 20 minutes, the newest window, then
+the history walked back in 90-day windows, resumable). Docs read on 2026-11-29: Starling,
+https://developer.starlingbank.com/docs and its OpenAPI document
+https://api.starlingbank.com/api/openapi.json; Wise,
+https://docs.wise.com/guides/developer/auth-and-security/personal-api-token.md,
+https://docs.wise.com/guides/developer/auth-and-security/sca-and-2fa.md and the legacy reference
+pages for profiles, balances and activities.
+
+- **Starling** reads the accounts (not loans), the effective balance of the main account (without
+  its spaces), savings goals and spending spaces as pots (goal = the target), and the feed: new
+  and changed items by `changesSince`, older windows by `transactions-between`; pending, settled
+  and declined rows, counterparty name, the bank's `spendingCategory` mapped to the 14 categories
+  after the merchant rules. Scopes: `account:read`, `account-list:read`, `balance:read`,
+  `transaction:read`, `space:read`, optionally `account-identifier:read` (last four digits).
+- **Wise** reads every profile's balances (one account per currency, `kind` current, or business
+  for a business profile; jars are pots of the same-currency balance), in each balance's own
+  currency. Transactions: the balance statement needs strong customer authentication (a signed
+  challenge) for UK and EU profiles, which a headless collector cannot do, so it is NOT used and
+  not worked around. The activity list is what a plain token may read: its amounts are display
+  text, so a line is kept only when amount, direction and balance are certain (the rest are
+  skipped, never guessed), and no card number is in it. If Wise refuses the token for a call
+  (401/403, which its docs say can happen for calls outside the personal-token list), the
+  connection shows `needs_reconsent` with `last_error` `auth`.
+- A manual connection of the same bank is taken over on the first successful read: its accounts
+  are kept but archived (left out of totals) under the API connection, and its name and colours
+  carry over. A new manual connection of that bank is then refused.
+- A 401/403 sets the connection to `needs_reconsent` (retried every 20 minutes, not a storm);
+  a 429 pauses the collector for `Retry-After` (at least 60 s).
 
 ### Monzo (OAuth, your own account)
 

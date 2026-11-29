@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.core.http import UpstreamError
 from src.dashboards.finance.maintenance import pair_own_transfers
 from src.dashboards.finance.models import Account, Connection, Transaction
+from src.dashboards.finance.takeover import take_over_manual
 
 logger = logging.getLogger("yuriodev.finance")
 
@@ -578,6 +579,9 @@ class FinanceCollector:
                         .values(parent_account_id=parent)
                     )
             if accounts:  # an empty answer proves nothing: never archive everything on it
+                # The API now answers for this bank: a manual entry of it is archived, not kept
+                # beside it (balances would count twice).
+                await take_over_manual(session, provider.name, connection_id, now)
                 await session.execute(
                     update(Account)
                     .where(
