@@ -115,6 +115,10 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
+      - name: Date for the OS patch layer
+        id: patchdate
+        if: steps.existing.outputs.digest == ''
+        run: echo "d=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - name: Build and push ${{ matrix.service }} by digest (no tag yet)
         if: steps.existing.outputs.digest == ''
         id: build
@@ -128,6 +132,7 @@ jobs:
           build-args: |
             GIT_SHA=${{ env.SHA }}
             GIT_REF=${{ env.BRANCH }}
+            OS_PATCH_DATE=${{ steps.patchdate.outputs.d }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ env.SHA }}
@@ -146,7 +151,7 @@ jobs:
       - name: Scan summary
         if: always() && steps.existing.outputs.digest == ''
         run: |
-          { echo "### Trivy (${{ matrix.service }}, fixable HIGH/CRITICAL)"; echo '```'; cat "trivy-${{ matrix.service }}.txt" 2>/dev/null || echo "(no report)"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Trivy (${{ matrix.service }}, fixable HIGH/CRITICAL)"; echo '```'; cat "trivy-${{ matrix.service }}.txt" 2>/dev/null || echo "(no report)"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Tag the scanned image <sha|dev>-<commit>
         if: steps.existing.outputs.digest == ''
         env:
