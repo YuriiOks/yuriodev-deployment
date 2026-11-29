@@ -1435,6 +1435,18 @@ and the neutral colours. The bank list is not fixed: a new bank in Lunch Flow ap
   `Decimal`s (never floats); no `from`/`to` is sent (the whole answer, about two years, is
   taken and deduped by id). A pending line that comes back posted under a new id (same amount,
   within 3 days, matching description) settles its own row instead of adding a second.
+- **Live findings (2026-11-29)**: the balance answer has no balance type and the raw payload no
+  balances, so an account is `available` (the figure is shown as available funds, left out of
+  every total, which are marked incomplete (`balance_complete`, `display.complete`), and an
+  `overdrawn` attention item asks for the overdraft limit, or 0 if there is none) until the owner
+  sets the limit; then it is `derived` (`balance_derived: true`) = reported less the limit. The
+  limit typed on the archived manual account is carried over when there is exactly one. A line
+  with a null id gets a synthetic key (account, day, amount, text, pending) and is replaced when
+  its posted version arrives; a row that cannot be read is skipped and counted (`skipped`); one
+  account failing (`failed`) does not stop the others. Transactions are asked with
+  `include_raw=true` (answers over a megabyte: this host's cap is 8 MiB) and only
+  `merchantCategoryCode` (the MCC) and `creditorName` are read from the raw payload; owner name,
+  account identifiers and references are never stored.
 - A manual connection of the same provider is taken over on the first successful read (accounts
   archived and kept, name and colours carried over); a new manual one is refused afterwards.
 - No automatic own-transfer pairing: Lunch Flow gives no merchant category code.

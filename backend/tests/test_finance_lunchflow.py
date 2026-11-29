@@ -110,7 +110,7 @@ async def test_no_date_filter_is_sent_and_raw_is_asked_for_the_balance_only(
         await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
     sent = [c[3] for c in fake.calls if c[2].endswith("/transactions")]
     assert sent
-    assert all(p == {"include_pending": "true"} for p in sent)
+    assert all(p == {"include_pending": "true", "include_raw": "true"} for p in sent)
     balance_calls = [c[3] for c in fake.calls if c[2].endswith("/balance")]
     assert all(p == {"include_raw": "true"} for p in balance_calls)
     assert await scalar(db_url, "SELECT count(*) FROM finance.transaction") == 5
@@ -482,3 +482,209 @@ async def test_a_settled_line_with_a_new_id_takes_over_its_hold_and_the_rest_are
     )
     assert dropped == "falsetrue"
     assert await scalar(db_url, "SELECT count(*) FROM finance.transaction") == 3
+
+
+LEAKY = "OWNER-SENTINEL-9035"
+ATTENTION_URL = "/api/dashboards/v1/finance/attention"
+SUMMARY_URL = "/api/dashboards/v1/finance/summary"
+
+
+def with_raw(row: dict, **raw: object) -> dict:
+    return {**row, "raw": {"gocardless": {"ownerName": LEAKY, "scan": LEAKY, **raw}}}
+
+
+async def test_one_odd_row_is_skipped_and_a_null_id_gets_a_stable_key(
+    db_url, make_dashboards_app, clock
+):
+    nameless = lf_tx("x", "2026-11-21", -8.0, "Bike Hire", pending=True)
+    nameless["id"] = None
+    fake = sample()
+    fake.txs["501"] = [
+        nameless,
+        {**lf_tx("bad_date", "x", -1.0), "date": None},
+        {**lf_tx("bad_amount", "2026-11-20", -1.0), "amount": "much"},
+        "not a row",
+        lf_tx("tx_1", "2026-11-20", -4.5),
+    ]
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        sessions = app.state.dashboards.sessions
+        finance = lunchflow_collector()
+        counts = await finance.collect(client, sessions, clock.now)
+        clock.now += timedelta(hours=7)
+        again = await finance.collect(client, sessions, clock.now)
+
+    assert counts["skipped"] >= 3  # three rows, plus the account without a currency
+    ids = await scalar(
+        db_url,
+        "SELECT string_agg(t.external_id, ',' ORDER BY t.external_id) FROM finance.transaction t "
+        "JOIN finance.account a ON a.id = t.account_id WHERE a.external_id = 'lf-501'",
+    )
+    assert ids is not None
+    first, _, second = str(ids).partition(",")
+    assert second == "tx_1"
+    assert first.startswith("n")
+    assert again["added"] == 0  # the same synthetic key: nothing new
+
+
+async def test_a_settled_line_replaces_a_pending_one_that_had_no_id(
+    db_url, make_dashboards_app, clock
+):
+    nameless = lf_tx("x", "2026-11-21", -8.0, "Bike Hire", pending=True)
+    nameless["id"] = None
+    fake = sample()
+    fake.txs["501"] = [nameless]
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        sessions = app.state.dashboards.sessions
+        finance = lunchflow_collector()
+        await finance.collect(client, sessions, clock.now)
+        fake.txs["501"] = [lf_tx("real_1", "2026-11-22", -8.0, "Bike Hire")]
+        clock.now += timedelta(hours=7)
+        await finance.collect(client, sessions, clock.now)
+
+    rows = await scalar(
+        db_url,
+        "SELECT string_agg(t.external_id || ':' || t.pending::text, ',') "
+        "FROM finance.transaction t JOIN finance.account a ON a.id = t.account_id "
+        "WHERE a.external_id = 'lf-501'",
+    )
+    assert rows == "real_1:false"
+
+
+async def test_one_account_failing_does_not_stop_the_others_and_all_failing_is_an_error(
+    db_url, make_dashboards_app, clock
+):
+    fake = sample()
+    fake.failures["/api/v1/accounts/601/transactions"] = json_response({"oops": 1})
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        sessions = app.state.dashboards.sessions
+        counts = await lunchflow_collector().collect(client, sessions, clock.now)
+        stored = await scalar(
+            db_url, "SELECT string_agg(external_id, ',' ORDER BY external_id) FROM finance.account"
+        )
+        fake.failures = {
+            f"/api/v1/accounts/{account}/balance": json_response({}, 500)
+            for account in ("501", "601", "602", "701")
+        }
+        clock.now += timedelta(hours=7)
+        with pytest.raises(UpstreamError):
+            await lunchflow_collector().collect(client, sessions, clock.now)
+
+    assert counts["failed"] == 1
+    assert stored == "lf-501,lf-602"  # 601 failed; 701 has no currency anywhere
+
+
+async def test_a_big_answer_with_raw_is_not_refused_and_raw_is_read_for_mcc_and_creditor_only(
+    db_url, make_dashboards_app, clock
+):
+    pad = "x" * 600
+    rows = [
+        with_raw(
+            lf_tx(f"big_{n}", "2026-11-20", -1.0, "Shop", pending=False),
+            remittanceInformationUnstructured=pad,
+        )
+        for n in range(4000)
+    ]
+    rows[0] = with_raw(
+        lf_tx("mcc_1", "2026-11-19", -3.0, "Corner Shop"), merchantCategoryCode="5411"
+    )
+    rows[1] = with_raw(
+        {**lf_tx("cred_1", "2026-11-18", -40.0, ""), "merchant": None},
+        creditorName="Acme Landlord Ltd",
+        resourceId=LEAKY,
+    )
+    fake = sample()
+    fake.txs["501"] = rows
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as http, client_for(fake) as client:
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+        shown = (await http.get(ACCOUNTS_URL)).text
+        mcc = await scalar(
+            db_url,
+            "SELECT category_code || ':' || category FROM finance.transaction "
+            "WHERE external_id = 'mcc_1'",
+        )
+        creditor = await scalar(
+            db_url,
+            "SELECT counterparty || ':' || category FROM finance.transaction "
+            "WHERE external_id = 'cred_1'",
+        )
+        stored_text = await scalar(
+            db_url,
+            "SELECT (SELECT count(*) FROM finance.transaction t WHERE t::text LIKE '%SENTINEL%') + "
+            "(SELECT count(*) FROM finance.account a WHERE a::text LIKE '%SENTINEL%') + "
+            "(SELECT count(*) FROM finance.connection c WHERE c::text LIKE '%SENTINEL%')",
+        )
+
+    assert mcc == "5411:groceries"
+    assert creditor == "Acme Landlord Ltd:housing_utilities"  # merchant rules first
+    assert stored_text == 0
+    assert LEAKY not in shown
+    assert await scalar(db_url, "SELECT count(*) FROM finance.transaction") >= 4000
+
+
+async def test_an_unknown_ledger_is_left_out_of_totals_and_asks_for_the_limit(
+    db_url, make_dashboards_app, clock
+):
+    fake = only_lloyds()
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as http, client_for(fake) as client:
+        sessions = app.state.dashboards.sessions
+        finance = lunchflow_collector()
+        await finance.collect(client, sessions, clock.now)
+        shown = (await http.get(ACCOUNTS_URL)).json()
+        summary = (await http.get(SUMMARY_URL)).json()
+        asked = (await http.get(ATTENTION_URL)).json()["items"]
+        account = shown["accounts"][0]
+        await http.patch(f"{ACCOUNTS_URL}/{account['id']}", json={"overdraft_limit": 0})
+        known = (await http.get(ACCOUNTS_URL)).json()["accounts"][0]
+        summary_after = (await http.get(SUMMARY_URL)).json()
+        asked_after = (await http.get(ATTENTION_URL)).json()["items"]
+
+    assert (account["balance_basis"], account["balance_derived"]) == ("available", False)
+    assert account["display_balance_minor"] is None
+    assert account["available_minor"] == 43703
+    line = summary["currencies"][0]
+    assert (line["balance"], line["balance_complete"], summary["display"]["complete"]) == (
+        0,
+        False,
+        False,
+    )
+    (item,) = [i for i in asked if i["kind"] == "overdrawn"]
+    assert "available funds" in item["title"]
+    assert "0 if there is none" in item["title"]
+    assert (known["balance_basis"], known["balance_derived"], known["balance"]) == (
+        "derived",
+        True,
+        43703,
+    )  # a limit of 0: what is reported is the ledger
+    assert summary_after["currencies"][0]["balance"] == 43703
+    assert summary_after["currencies"][0]["balance_complete"] is True
+    assert not [i for i in asked_after if i["kind"] == "overdrawn"]
+
+
+MANUAL_LIMIT = (
+    "INSERT INTO finance.account (id, connection_id, provider, external_id, name, currency, "
+    "balance, balance_at, kind, backfill_done, overdraft_limit_override) VALUES "
+    "(gen_random_uuid(), '00000000-0000-4000-8000-0000000000bb', 'lloyds', 'manual-1', "
+    "'Typed by hand', 'GBP', 99900, now(), 'current', true, 190000)"
+)
+
+
+async def test_the_overdraft_limit_of_the_manual_account_is_carried_over_on_takeover(
+    db_url, make_dashboards_app, clock
+):
+    await execute(db_url, MANUAL[0], MANUAL_LIMIT)
+    fake = only_lloyds()
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+
+    state = await scalar(
+        db_url,
+        "SELECT balance::text || ':' || balance_basis || ':' || overdraft_limit_override::text "
+        "FROM finance.account WHERE external_id = 'lf-501'",
+    )
+    assert state == "-146297:derived:190000"
