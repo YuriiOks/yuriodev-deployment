@@ -64,6 +64,7 @@ class AccountOut(BaseModel):
     # included) and no overdraft limit is set, so the ledger is unknown; `derived`: that figure
     # less the owner's overdraft limit.
     balance_basis: Literal["ledger", "available", "derived"]
+    balance_derived: bool  # `derived`: from the available funds and the owner's overdraft limit
     credit_limit: int
     own_balance_minor: int  # balance minus credit_limit: the owner's own money
     balance_at: datetime
@@ -118,6 +119,7 @@ class AccountOut(BaseModel):
         if row.balance_basis != "ledger" and row.available_amount is not None:
             available = row.available_amount  # the bank's own "can be spent"
         values["overdraft_limit"] = limit
+        values["balance_derived"] = row.balance_basis == "derived"
         values["overdraft_limit_bank"] = bank
         source = "owner" if owner is not None else "bank" if bank is not None else None
         values["overdraft_limit_source"] = source
@@ -135,8 +137,11 @@ class AccountOut(BaseModel):
         def shown(amount: int) -> int | None:
             return display.convert(amount, row.currency) if display else None
 
-        values["display_balance_minor"] = shown(row.balance)
-        values["display_own_balance_minor"] = shown(own)
+        # An unknown ledger balance (only available funds are known) is not money owned: it has
+        # no display figure, so no total adds it and the bank's total is marked incomplete.
+        unknown = row.balance_basis == "available"
+        values["display_balance_minor"] = None if unknown else shown(row.balance)
+        values["display_own_balance_minor"] = None if unknown else shown(own)
         values["display_available_minor"] = shown(available)
         values["converted"] = bool(display and display.converted(row.currency))
         return cls.model_validate(values)
@@ -320,6 +325,7 @@ class CurrencySummary(BaseModel):
     own_balance: int  # the balance minus the credit limits
     spent: int
     received: int
+    balance_complete: bool  # false when an account with only available funds was left out
     display_balance: int | None
     display_own_balance: int | None
     display_spent: int | None

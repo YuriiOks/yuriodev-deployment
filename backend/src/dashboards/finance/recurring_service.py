@@ -959,7 +959,24 @@ async def _conditions(
             )
     accounts = (await session.scalars(select(Account).where(Account.archived.is_(False)))).all()
     for account in accounts:
-        if account.kind == "credit_card" and account.credit_limit > 0:
+        if account.balance_basis == "available" and account.kind in {"current", "business"}:
+            # The bank reports what can be spent, overdraft included, not the ledger balance.
+            items.append(
+                _item(
+                    display,
+                    f"overdrawn:{account.id}",
+                    "overdrawn",
+                    f"{account.name}: this bank reports available funds. Set the overdraft limit "
+                    "to see the real balance, or 0 if there is none",
+                    ("account", account.id),
+                    {"available": account.balance, "balance_basis": "available"},
+                    None,
+                    None,
+                    name=account.name,
+                    provider=account.provider,
+                )
+            )
+        elif account.kind == "credit_card" and account.credit_limit > 0:
             owed = account.credit_limit - account.balance
             if owed * 100 > CREDIT_HIGH_PERCENT * account.credit_limit:
                 used = owed * 100 // account.credit_limit

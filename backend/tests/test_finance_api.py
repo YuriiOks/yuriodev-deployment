@@ -39,6 +39,7 @@ ACCOUNT_FIELDS = {
     "overdraft_limit_bank",
     "available_minor",
     "balance_basis",
+    "balance_derived",
     "used_percent",
     "display_balance_minor",
     "display_own_balance_minor",

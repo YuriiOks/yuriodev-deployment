@@ -46,7 +46,7 @@ from sqlalchemy import case, literal_column, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.core.http import UpstreamError
+from src.core.http import MAX_BODY_BYTES, UpstreamError
 from src.dashboards.finance.base import TransactionData
 from src.dashboards.finance.brands import BRANDS, Brand
 from src.dashboards.finance.categories import categorize, merchant_name
@@ -60,6 +60,7 @@ SOURCE = "lunchflow"
 READS_PER_DAY = 4
 READ_EVERY = timedelta(hours=24 / READS_PER_DAY)
 CALL_GAP = timedelta(seconds=2)
+MAX_ANSWER = 8 * 1024 * 1024  # two years of lines with their raw payload is over a megabyte
 INSERT_CHUNK = 500
 # Public brands by lower-case name prefix. A bank that must not be named in the repository has no
 # entry: the owner maps it in `LUNCHFLOW_PROVIDER_MAP` (a secret setting), else it gets a slug.
@@ -248,16 +249,44 @@ def transaction_id(value: object) -> str:
         return "h" + hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
-def parse_transaction(row: Any, currency: str) -> TransactionData:
+def synthetic_id(account_id: str, row: dict[str, Any], day: date, amount: int, text_: str) -> str:
+    """A stable key for a line the service sent without an id (seen on a pending one): the
+    account, day, amount, text and pending flag. The line is replaced by `match_settled` when its
+    posted version arrives under a real id."""
+    pending = row.get("isPending", row.get("is_pending", row.get("pending"))) is True
+    basis = f"{account_id}|{day}|{amount}|{text_}|{pending}"
+    return "n" + hashlib.sha256(basis.encode()).hexdigest()[:32]
+
+
+def raw_provider(row: dict[str, Any]) -> dict[str, Any]:
+    raw = row.get("raw")
+    inner = raw.get("gocardless") if isinstance(raw, dict) else None
+    return inner if isinstance(inner, dict) else {}
+
+
+def parse_transaction(row: Any, currency: str, account_id: str = "") -> TransactionData:
+    """One line. Only `merchantCategoryCode` and `creditorName` are read from the raw provider
+    payload; everything else in it (owner name, account identifiers, references) is ignored."""
     if not isinstance(row, dict):
         raise bad()
     day = parse_day(row.get("date"))
     amount = minor_units(row.get("amount"), currency)
     pending = row.get("isPending", row.get("is_pending", row.get("pending"))) is True
-    merchant = text(row.get("merchant"), 200)
+    inner = raw_provider(row)
+    creditor = text(inner.get("creditorName"), 200)
+    merchant = text(row.get("merchant"), 200) or creditor
     description = text(row.get("description"), 500) or merchant or ""
+    mcc = inner.get("merchantCategoryCode")
+    code = str(mcc) if isinstance(mcc, int | str) and not isinstance(mcc, bool) else None
+    code = code if code and code.isdigit() and len(code) <= 4 else None
+    raw_id = row.get("id")
+    key = (
+        synthetic_id(account_id, row, day, amount, description)
+        if raw_id is None or raw_id == ""
+        else transaction_id(raw_id)
+    )
     return TransactionData(
-        external_id=transaction_id(row.get("id")),
+        external_id=key,
         booked_at=datetime.combine(day, time(12, 0), tzinfo=UTC),
         amount=amount,
         currency=currency,
@@ -265,15 +294,32 @@ def parse_transaction(row: Any, currency: str) -> TransactionData:
         original_currency=None,
         description=description,
         counterparty=merchant,
-        category_code=None,
+        category_code=code,
         balance_after=None,
         pending=pending,
-        category=categorize("lunchflow", None, amount, False, merchant_name(merchant, description)),
+        category=categorize("lunchflow", code, amount, False, merchant_name(merchant, description)),
     )
 
 
+def parse_rows(
+    rows: list[Any], currency: str, account_id: str
+) -> tuple[list[TransactionData], int]:
+    """Every line that can be understood, and how many could not: one odd row is skipped and
+    counted, never fatal for the answer."""
+    items: dict[str, TransactionData] = {}
+    skipped = 0
+    for row in rows:
+        try:
+            item = parse_transaction(row, currency, account_id)
+        except UpstreamError:
+            skipped += 1
+            continue
+        items[item.external_id] = item
+    return list(items.values()), skipped
+
+
 # currency, the booked (ledger) balance when the raw payload has one, the available figure, lines
-Read = tuple[str, int | None, int, list[TransactionData]]
+Read = tuple[str, int | None, int, list[TransactionData], int]
 
 
 class LunchFlowCollector:
@@ -294,10 +340,19 @@ class LunchFlowCollector:
         return {"x-api-key": self._key.get_secret_value()}
 
     async def _get(
-        self, client: httpx.AsyncClient, path: str, params: dict[str, str | int] | None = None
+        self,
+        client: httpx.AsyncClient,
+        path: str,
+        params: dict[str, str | int] | None = None,
+        max_bytes: int = MAX_BODY_BYTES,
     ) -> Any:
         return await bank_get(
-            client, LUNCHFLOW_HOST, f"/api/v1{path}", headers=self._headers(), params=params
+            client,
+            LUNCHFLOW_HOST,
+            f"/api/v1{path}",
+            headers=self._headers(),
+            params=params,
+            max_bytes=max_bytes,
         )
 
     async def collect(
@@ -306,7 +361,7 @@ class LunchFlowCollector:
         sessions: async_sessionmaker[AsyncSession],
         now: datetime,
     ) -> dict[str, int]:
-        counts = {"calls": 0, "accounts": 0, "added": 0, "updated": 0, "skipped": 0}
+        counts = {"calls": 0, "accounts": 0, "added": 0, "updated": 0, "skipped": 0, "failed": 0}
         if self._next_read is not None and now < self._next_read:
             return counts
         self._next_read = now + READ_EVERY  # a failure waits as long: no retry storm
@@ -328,6 +383,7 @@ class LunchFlowCollector:
         listing = rows_of(await self._get(client, "/accounts"), "accounts")
         counts["calls"] += 1
         seen: set[str] = set()
+        failure: UpstreamError | None = None
         for row in listing:
             if not isinstance(row, dict):
                 raise bad()
@@ -337,24 +393,35 @@ class LunchFlowCollector:
             link_ref = f"lf-{safe_id(str(row.get('connection_id', account_id)))}"
             ended = consent_ended(row.get("status"))
             read: Read | None = None
+            failed_here = False
             if not ended:
                 try:
                     read = await self._read_account(client, row, account_id, now, counts)
                 except UpstreamError as exc:
-                    if exc.kind not in ("auth", "not_found", "bad_status"):
+                    if exc.kind == "rate_limited":
                         raise
-                    ended = True  # this bank's consent, not the key: the key worked for the list
+                    if exc.kind in ("auth", "not_found", "bad_status"):
+                        ended = True  # this bank's consent, not the key: the list worked
+                    else:  # one account's answer failed: the others are still read
+                        counts["failed"] += 1
+                        failed_here = True
+                        failure = failure or exc
             counts["accounts"] += 1
             seen.add(f"lf-{account_id}")
+            if failed_here:
+                continue  # its answer failed: nothing is stored for it, the next account is read
             added, updated = await self._store(
                 sessions, row, provider, institution, link_ref, read, ended, now
             )
             counts["added"] += added
             counts["updated"] += updated
+            counts["skipped"] += read[4] if read else 0
             if read is None and not ended:
                 counts["skipped"] += 1
         if listing:
             await self._archive_gone(sessions, seen, now)
+        if failure is not None and counts["failed"] >= len(listing):
+            raise failure  # every account failed: say so
 
     async def _read_account(
         self,
@@ -373,7 +440,10 @@ class LunchFlowCollector:
         # No `from`/`to`: the reference and the FAQ disagree, and a service that honours them would
         # cut the two years it returns whole; every read gets everything and the lines dedupe.
         body = await self._get(
-            client, f"/accounts/{account_id}/transactions", {"include_pending": "true"}
+            client,
+            f"/accounts/{account_id}/transactions",
+            {"include_pending": "true", "include_raw": "true"},  # raw: MCC and creditor only
+            max_bytes=MAX_ANSWER,
         )
         counts["calls"] += 1
         rows = rows_of(body, "transactions")
@@ -381,8 +451,8 @@ class LunchFlowCollector:
         if currency is None:
             return None  # no currency anywhere: nothing is guessed
         ledger, available = balances_of(balance, currency)
-        items = [parse_transaction(r, currency) for r in rows]
-        return currency, ledger, available, items
+        items, skipped = parse_rows(rows, currency, account_id)
+        return currency, ledger, available, items, skipped
 
     @staticmethod
     def _currency(row: dict[str, Any], balance: Any, rows: list[Any]) -> str | None:
@@ -423,16 +493,21 @@ class LunchFlowCollector:
                 return 0, 0
             if read is None:
                 return 0, 0
-            currency, ledger, available, items = read
+            currency, ledger, available, items, _ = read
             mask = mask_of(row)
             kind_text = str(row.get("type", row.get("account_type", ""))).lower()
             kind = "credit_card" if any(h in kind_text for h in CREDIT_HINTS) else "current"
             external = f"lf-{safe_id(str(row.get('id')))}"
-            override = await session.scalar(
+            await take_over_manual(session, provider, connection.id, now)
+            own_limit = await session.scalar(
                 select(Account.overdraft_limit_override).where(
                     Account.provider == provider, Account.external_id == external
                 )
             )
+            carried = None
+            if own_limit is None and kind == "current":
+                carried = await carried_overdraft(session, connection.id, currency)
+            override = own_limit if own_limit is not None else carried
             balance, basis = shown_balance(ledger, available, override)
             values = {
                 "name": f"{shown} · {currency}",
@@ -462,8 +537,13 @@ class LunchFlowCollector:
             )
             if account_id is None:
                 raise bad()
+            if carried is not None:  # the limit the owner had typed on the manual account
+                await session.execute(
+                    update(Account)
+                    .where(Account.id == account_id)
+                    .values(overdraft_limit_override=carried)
+                )
             added, updated = await upsert_transactions(session, account_id, items)
-            await take_over_manual(session, provider, connection.id, now)
             connection.last_ok_at = now
             if connection.status != "ok":
                 connection.status = "ok"
@@ -531,6 +611,28 @@ class LunchFlowCollector:
 
 
 MATCH_DAYS = 3
+
+
+async def carried_overdraft(
+    session: AsyncSession, connection_id: uuid.UUID, currency: str
+) -> int | None:
+    """The overdraft limit the owner had typed on an archived manual current account of this bank
+    and currency, when there is exactly one such figure (never a guess between two)."""
+    found = (
+        await session.scalars(
+            select(Account.overdraft_limit_override)
+            .where(
+                Account.connection_id == connection_id,
+                Account.archived.is_(True),
+                Account.currency == currency,
+                Account.kind.in_(("current", "business")),
+                Account.overdraft_limit_override.is_not(None),
+                Account.external_id.not_like("lf-%"),
+            )
+            .distinct()
+        )
+    ).all()
+    return found[0] if len(found) == 1 else None
 
 
 def same_text(first: str, second: str) -> bool:

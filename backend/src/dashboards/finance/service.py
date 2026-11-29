@@ -260,9 +260,15 @@ async def summary(
             select(
                 Account.currency,
                 func.count(Account.id),
-                func.sum(Account.balance),
-                func.sum(Account.balance - Account.credit_limit),
+                func.sum(case((Account.balance_basis == "available", 0), else_=Account.balance)),
+                func.sum(
+                    case(
+                        (Account.balance_basis == "available", 0),
+                        else_=Account.balance - Account.credit_limit,
+                    )
+                ),
                 func.min(Account.balance_at),
+                func.count(Account.id).filter(Account.balance_basis == "available"),
             )
             .where(Account.archived.is_(False))
             .group_by(Account.currency)
@@ -285,8 +291,10 @@ async def summary(
         )
     ).all()
     by_currency: dict[str, list[int]] = {}  # count, balance, own balance, spent, received
-    for currency, count, total, own, _ in balances:
+    unknown: dict[str, int] = {}
+    for currency, count, total, own, _, unsure in balances:
         by_currency[currency] = [int(count), int(total), int(own), 0, 0]
+        unknown[currency] = int(unsure)
     for currency, name, money_out, money_in in flows:
         entry = by_currency.setdefault(currency, [0, 0, 0, 0, 0])
         spent, got = net_flow(name, int(money_out), int(money_in))
@@ -316,6 +324,7 @@ async def summary(
                 own_balance=own,
                 spent=spent,
                 received=got,
+                balance_complete=not unknown.get(currency),
                 display_balance=parts[0],
                 display_own_balance=parts[1],
                 display_spent=parts[2],
@@ -332,7 +341,7 @@ async def summary(
         currencies=lines,
         display=SummaryDisplay(
             **shown,
-            complete=not shown["missing"],
+            complete=not shown["missing"] and not any(unknown.values()),
             balance=totals[0],
             own_balance=totals[1],
             spent=totals[2],
