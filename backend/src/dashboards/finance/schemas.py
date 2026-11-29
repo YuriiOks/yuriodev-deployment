@@ -101,6 +101,7 @@ class AccountOut(BaseModel):
             "history_from",
             "parent_id",
             "available_minor",
+            "balance_derived",
             "overdraft_limit",
             "overdraft_limit_source",
             "overdraft_limit_bank",

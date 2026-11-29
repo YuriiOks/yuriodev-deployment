@@ -306,6 +306,7 @@ async def test_the_summary_totals_each_currency_and_this_months_movement(
             "own_balance": 33_300,
             "spent": 2_500,
             "received": 10_000,
+            "balance_complete": True,
         },
         {
             "currency": "UAH",
@@ -314,5 +315,6 @@ async def test_the_summary_totals_each_currency_and_this_months_movement(
             "own_balance": 750_000,
             "spent": 45_000 + 12_000 + 500,  # not the 300 moved between own accounts
             "received": 1_000_000,
+            "balance_complete": True,
         },
     ]
