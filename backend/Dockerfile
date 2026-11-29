@@ -6,6 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Debian security fixes published after the base image was built (the frontend
 # image does the same with `apk upgrade`). Without this the image scan in
 # images.yml blocks the tag on any fixable HIGH/CRITICAL OS package.
+# OS_PATCH_DATE (passed daily by images.yml) busts the build cache so this layer is never stale
+ARG OS_PATCH_DATE=unset
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*

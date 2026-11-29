@@ -32,6 +32,8 @@ RUN npm run build
 FROM nginx:stable-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3 AS runtime
 
 # Pick up any security fixes released for the base image's packages
+# OS_PATCH_DATE (passed daily by images.yml) busts the build cache so this layer is never stale
+ARG OS_PATCH_DATE=unset
 RUN apk upgrade --no-cache
 
 # Copy the built static files from the 'builder' stage to the Nginx html directory
