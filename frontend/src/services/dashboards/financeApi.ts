@@ -395,6 +395,8 @@ export interface TransactionQuery {
   readonly category?: Category | null;
   /** The first day wanted, "YYYY-MM-DD" (days in the server's time zone, both ends included). */
   readonly from?: string | null;
+  /** The last day wanted, "YYYY-MM-DD" (included). */
+  readonly to?: string | null;
   readonly q?: string;
   readonly cursor?: string | null;
   readonly limit?: number;
@@ -403,11 +405,12 @@ export interface TransactionQuery {
 export const TRANSACTION_SEARCH_MAX = 200;
 
 /** The query string of a transactions request: only what is set. */
-export function transactionsPath({ account, category, from, q, cursor, limit = 25 }: TransactionQuery): string {
+export function transactionsPath({ account, category, from, to, q, cursor, limit = 25 }: TransactionQuery): string {
   const params = new URLSearchParams();
   if (account) params.set('account', account);
   if (category) params.set('category', category);
   if (from) params.set('from', from);
+  if (to) params.set('to', to);
   // The server holds a search to its own length (`limits.transactions.search`, 200 unless it says otherwise): longer text is cut here, not refused there.
   const query = q?.trim().slice(0, TRANSACTION_SEARCH_MAX);
   if (query) params.set('q', query);

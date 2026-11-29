@@ -1,11 +1,13 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import type { CurrencyCategories, FinanceCategories } from '../../../services/dashboards/financeApi';
 import type { MoneyDisplay } from '../../../services/dashboards/preferences';
 import { APPROX, formatMinor } from '../../../services/dashboards/money';
 import CategoryMark from './CategoryMark';
-import { dayLabel, monthName, monthTitle } from './labels';
+import { dayLabel, monthName, monthTitle, shiftMonth } from './labels';
+import { todayIso } from './recurringLabels';
 import styles from './Money.module.css';
 
 const CurrencyBlock: React.FC<{ block: CurrencyCategories; month: string; previousMonth: string; previousDay: string | null; approx?: boolean; showCode?: boolean }> = ({ block, month, previousMonth, previousDay, approx = false, showCode = true }) => {
@@ -41,7 +43,9 @@ const CurrencyBlock: React.FC<{ block: CurrencyCategories; month: string; previo
               <CategoryMark category={row.category} variant="tile" />
               <div className={styles.spendBody}>
               <div className={styles.spendTop}>
-                <span className={styles.spendName}>{m.categories[row.category]}</span>
+                <Link className={styles.spendName} to={`?view=transactions&category=${row.category}&month=${month}`} aria-label={fill(m.spendOpen, { category: m.categories[row.category], month: monthTitle(month, lang) })}>
+                  {m.categories[row.category]}
+                </Link>
                 <span className={styles.spendNumbers}>
                   <strong>{sign}{formatMinor(row.spent, block.currency, lang)}</strong> · {share}%
                   {rowBase > 0 && (
@@ -68,16 +72,37 @@ const CurrencyBlock: React.FC<{ block: CurrencyCategories; month: string; previo
  * Spend by category for the month: one block per currency (never summed across them), a bar per category with its sum, its share and
  * the change from the month before in words and a sign. Transfers between the owner's own accounts and pots are not spending.
  */
-const MoneyCategories: React.FC<{ data: FinanceCategories; mode: MoneyDisplay }> = ({ data, mode }) => {
-  const { t } = useDashboardLang();
+const MoneyCategories: React.FC<{ data: FinanceCategories; mode: MoneyDisplay; /** The month asked for ("YYYY-MM"); null is the current one. */ month?: string | null; onMonth?: (month: string | null) => void }> = ({ data, mode, month = null, onMonth }) => {
+  const { t, lang } = useDashboardLang();
+  const current = todayIso().slice(0, 7);
+  const shownMonth = month ?? current;
   // In pounds the server's own merged lines are shown (each converted once, so they add up); otherwise one block per currency.
   const merged = mode === 'base' ? data.display : null;
   // A currency with no usable rate is never dropped: its spending stays, in its own currency, after the converted block.
   const blocks = merged ? data.currencies.filter((block) => merged.missing.includes(block.currency) && block.spent > 0) : data.currencies.filter((block) => block.spent > 0);
   // The currency code is told only when more than one block is shown.
   const shown = (merged && merged.spent > 0 ? 1 : 0) + blocks.length;
+  const step = (by: number) => {
+    const next = shiftMonth(shownMonth, by);
+    onMonth?.(next >= current ? null : next);
+  };
   return (
-    <div className={styles.spend}>
+    <div className={styles.spend} aria-busy={data.month !== shownMonth || undefined}>
+      {onMonth && (
+        <div role="group" aria-label={t.money.monthLabel} className={styles.monthStep}>
+          <button type="button" className={styles.monthButton} onClick={() => step(-1)}>
+            <span aria-hidden="true">‹</span>
+            <span className="sr-only">{t.money.monthPrevious}</span>
+          </button>
+          <span className={styles.monthName} aria-live="polite">
+            {monthTitle(shownMonth, lang)}
+          </span>
+          <button type="button" className={styles.monthButton} disabled={shownMonth >= current} onClick={() => step(1)}>
+            <span aria-hidden="true">›</span>
+            <span className="sr-only">{t.money.monthNext}</span>
+          </button>
+        </div>
+      )}
       {merged && merged.spent > 0 && (
         <CurrencyBlock
           block={{ currency: merged.currency, spent: merged.spent, previousSpent: merged.previousSpent, previousToDateSpent: merged.previousToDateSpent, categories: merged.categories, converted: true }}
