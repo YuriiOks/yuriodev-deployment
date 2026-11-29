@@ -465,7 +465,7 @@ async def test_a_settled_line_with_a_new_id_takes_over_its_hold_and_the_rest_are
         )
         fake.txs["501"] = [
             lf_tx("s1", "2026-11-23", -8.0, "BIKE HIRE LTD"),
-            lf_tx("r1", "2026-11-22", -9.5, "Corner Cafe"),
+            lf_tx("r1", "2026-11-20", -9.5, "Corner Cafe"),
         ]
         clock.now += timedelta(hours=7)
         counts = await finance.collect(client, sessions, clock.now)
