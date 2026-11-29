@@ -380,8 +380,14 @@ async def test_a_manual_bank_is_taken_over_once_the_api_first_reads_it(
         "SELECT sum(balance) FROM finance.account WHERE NOT archived AND kind <> 'pot'",
     )
     assert open_total == 31086 + 1250  # only the API's balances count
-    assert await scalar(db_url, "SELECT count(*) FROM finance.account WHERE connection_id = "
-                        "(SELECT id FROM finance.connection)") == 4
+    assert (
+        await scalar(
+            db_url,
+            "SELECT count(*) FROM finance.account WHERE connection_id = "
+            "(SELECT id FROM finance.connection)",
+        )
+        == 4
+    )
 
 
 async def test_a_manual_bank_with_the_api_connection_present_is_refused(
@@ -398,9 +404,7 @@ async def test_a_manual_bank_with_the_api_connection_present_is_refused(
     assert allowed.status_code in (200, 201)
 
 
-async def test_tokens_and_bank_text_stay_out_of_the_log(
-    db_url, make_dashboards_app, clock, caplog
-):
+async def test_tokens_and_bank_text_stay_out_of_the_log(db_url, make_dashboards_app, clock, caplog):
     caplog.set_level(logging.DEBUG)
     sentinel = "TEXT-SENTINEL-4471"
     uid = "a0000000-0000-4000-8000-0000000000f1"
