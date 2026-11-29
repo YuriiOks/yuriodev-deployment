@@ -7,8 +7,8 @@ import httpx
 import pytest
 
 from src.core.http import UpstreamError
-from src.dashboards.finance import starling, wise
-from src.dashboards.finance.readonly import BANK_HOSTS, STARLING_HOST, WISE_HOST, bank_get
+from src.dashboards.finance import lunchflow, starling, wise
+from src.dashboards.finance.readonly import BANK_HOSTS, LUNCHFLOW_HOST, STARLING_HOST, WISE_HOST, bank_get
 from src.dashboards.finance.wise import (
     amount_text,
     direction_of,
@@ -66,7 +66,7 @@ async def test_bank_get_refuses_anything_that_could_leave_the_host(host, path):
             await bank_get(client, host, path, headers={})
     assert raised.value.kind == "bad_request"
     assert not seen
-    assert {STARLING_HOST, WISE_HOST} == BANK_HOSTS
+    assert {STARLING_HOST, WISE_HOST, LUNCHFLOW_HOST} == BANK_HOSTS
 
 
 def test_the_provider_modules_cannot_send_anything_but_a_get():
@@ -74,7 +74,7 @@ def test_the_provider_modules_cannot_send_anything_but_a_get():
         r"post_|put_|patch_|request_json_capped|request_capped|\.post\(|\.put\(|\.patch\(|"
         r"\.delete\(|\.request\(|\.stream\(|\.send\(|import httpx2"
     )
-    for module in (starling, wise):
+    for module in (starling, wise, lunchflow):
         source = Path(module.__file__).read_text()
         assert not forbidden.search(source), module.__name__
         assert "get_json_capped" not in source  # only through readonly.bank_get

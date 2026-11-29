@@ -145,6 +145,7 @@ class ColorsOut(BaseModel):
     foreground: str
 
 
+CONNECTOR_STALE_AFTER = timedelta(hours=30)  # a connector refreshes the bank about once a day
 API_STALE_AFTER = timedelta(hours=2)  # a bank's API not read for this long: its balances are old
 API_STALE_HIGH_AFTER = timedelta(hours=24)
 
@@ -160,6 +161,7 @@ class ConnectionOut(BaseModel):
     status_changed_at: datetime | None
     last_ok_at: datetime | None  # for a manual connection: the date its newest data is as of
     manual: bool  # entered by hand: no collector reads it
+    source: str | None  # the connector it is read through ("lunchflow": refreshed about daily)
     display_name: str | None
     # What a bank card needs to be drawn before the logo arrives: the name in effect (yours, else
     # the built-in brand's, else null) and the colours in effect (yours, else the brand's, else
@@ -176,7 +178,8 @@ class ConnectionOut(BaseModel):
     @classmethod
     def from_row(cls, row: Any, now: datetime) -> Self:
         since = row.last_ok_at or row.created_at
-        stale = not row.manual and row.status == "ok" and now - since > API_STALE_AFTER
+        limit = CONNECTOR_STALE_AFTER if row.source else API_STALE_AFTER
+        stale = not row.manual and row.status == "ok" and now - since > limit
         values = {
             name: getattr(row, name)
             for name in cls.model_fields

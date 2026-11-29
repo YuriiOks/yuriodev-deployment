@@ -35,6 +35,7 @@ from src.dashboards.collectors.ical import CalendarCollector, split_feeds
 from src.dashboards.collectors.linear import LinearCollector
 from src.dashboards.finance.base import FinanceCollector
 from src.dashboards.finance.fx import FxCollector
+from src.dashboards.finance.lunchflow import LunchFlowCollector, parse_provider_map
 from src.dashboards.finance.monobank import MonobankProvider
 from src.dashboards.finance.monzo import MonzoProvider
 from src.dashboards.finance.starling import StarlingProvider
@@ -223,6 +224,10 @@ def build_finance_collectors(
         collectors.append(FinanceCollector(starling, months, sleep))
     if settings.wise_token is not None:
         collectors.append(FinanceCollector(WiseProvider(settings.wise_token, sleep), months, sleep))
+    if settings.lunchflow_api_key is not None:
+        own = settings.lunchflow_provider_map
+        mapping = parse_provider_map(own.get_secret_value() if own else None)
+        collectors.append(LunchFlowCollector(settings.lunchflow_api_key, mapping, sleep))
     client_id, secret = settings.monzo_client_id, settings.monzo_client_secret
     if settings.monzo_enabled and sessions and clock and client_id and secret:
         monzo = MonzoProvider(client_id, secret, sessions, clock, sleep)

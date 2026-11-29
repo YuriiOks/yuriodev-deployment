@@ -152,6 +152,11 @@ class Settings(BaseSettings):
     # owner ticks; the owner enters them). Unset means that collector is off.
     starling_token: SecretStr | None = None
     wise_token: SecretStr | None = None
+    # Lunch Flow (a paid connector to UK banks; the owner makes the key in its dashboard). Unset
+    # means no connector. LUNCHFLOW_PROVIDER_MAP is optional JSON {"<lower-case bank name prefix>":
+    # "<provider id>"} for banks that must not be named in the repository (secrets file only).
+    lunchflow_api_key: SecretStr | None = None
+    lunchflow_provider_map: SecretStr | None = None
     # How far back the first import of a new account reaches, in months (0: none, only the
     # newest month). A slow background walk of one statement window at a time.
     finance_backfill_months: int = Field(12, ge=0, le=36)
@@ -289,7 +294,12 @@ class Settings(BaseSettings):
 
     @property
     def finance_enabled(self) -> bool:
-        tokens = (self.monobank_token, self.starling_token, self.wise_token)
+        tokens = (
+            self.monobank_token,
+            self.starling_token,
+            self.wise_token,
+            self.lunchflow_api_key,
+        )
         token_based = self.dashboards_enabled and any(token is not None for token in tokens)
         return token_based or self.monzo_enabled
 
@@ -337,6 +347,8 @@ class Settings(BaseSettings):
         "monobank_token",
         "starling_token",
         "wise_token",
+        "lunchflow_api_key",
+        "lunchflow_provider_map",
         "monzo_client_id",
         "monzo_client_secret",
         mode="before",

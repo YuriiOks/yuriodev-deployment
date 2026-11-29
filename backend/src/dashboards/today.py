@@ -39,7 +39,7 @@ from src.dashboards.finance import service as finance_service
 from src.dashboards.finance.brands import BRANDS, NEUTRAL
 from src.dashboards.finance.bundles import icons_version, logos_bundle
 from src.dashboards.finance.models import Recurring
-from src.dashboards.finance.schemas import API_STALE_AFTER
+from src.dashboards.finance.schemas import API_STALE_AFTER, CONNECTOR_STALE_AFTER
 from src.dashboards.models import Area, Event, Task
 from src.dashboards.service import guarded, task_order
 from src.dashboards.streak import Streak, current, record
@@ -834,7 +834,8 @@ def _connection_rows(
     rows: list[tuple[tuple[int, float, str], TodayRow]] = []
     for link in links:
         since = link.last_ok_at or link.created_at
-        stale = not link.manual and link.status == "ok" and now - since > API_STALE_AFTER
+        limit = CONNECTOR_STALE_AFTER if link.source else API_STALE_AFTER
+        stale = not link.manual and link.status == "ok" and now - since > limit
         needs_a_look = stale or link.status != "ok"
         newest = balance_date.get(link.id) if link.manual else link.last_ok_at
         group = 0 if needs_a_look else 2 if link.manual else 1

@@ -1,0 +1,342 @@
+"""The Lunch Flow collector against a real Postgres and the service faked in its documented
+shapes: banks mapped to provider connections, names that are IBANs, the daily cadence, consent
+that ended, a refused key, the takeover of a manual bank and what never reaches a log."""
+
+import logging
+from datetime import timedelta
+
+import httpx
+import pytest
+
+from src.core.http import UpstreamError
+from src.dashboards.collectors.manager import FINANCE_LOCK_KEY, CollectorManager
+from src.dashboards.finance.lunchflow import (
+    parse_provider_map,
+    provider_for,
+    secret_like,
+    transaction_id,
+)
+from tests.banks_support import IBAN_NAME, FakeLunchFlow, lf_account, lf_tx, lunchflow_collector
+from tests.collectors_support import json_response
+from tests.dashboards_support import AUTH, execute, running, scalar
+
+pytestmark = pytest.mark.anyio
+
+ACCOUNTS_URL = "/api/dashboards/v1/finance/accounts"
+
+
+def client_for(handler):
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+def sample() -> FakeLunchFlow:
+    accounts = [
+        lf_account(501, 77, "Lloyds Personal", "Account 1"),
+        lf_account(601, 88, "Revolut", IBAN_NAME),
+        lf_account(602, 88, "Revolut", IBAN_NAME),
+        lf_account(701, 99, "Example Credit Union", "Joint"),
+    ]
+    fake = FakeLunchFlow(
+        accounts,
+        {
+            "501": [
+                lf_tx("tx_1", "2026-11-20", -4.5),
+                lf_tx("tx_2", "2026-11-18", -12.34, "Tesco Express"),
+                lf_tx("tx_3", "2026-11-21", -8.0, "Bike Hire", pending=True),
+                lf_tx("tx_old", "2026-05-01", -1.0, "Ancient Shop"),
+            ],
+            "601": [lf_tx("tx_9", "2026-11-19", 2500.0, "Globex Ltd")],
+        },
+    )
+    fake.balances["602"] = {"balance": {"amount": 10.0, "currency": "EUR"}}
+    fake.balances["701"] = {"amount": 55.5}  # no currency anywhere but the transactions
+    fake.txs["701"] = []
+    return fake
+
+
+async def test_banks_become_connections_of_their_provider_with_safe_names(
+    db_url, make_dashboards_app, clock
+):
+    fake = sample()
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as http, client_for(fake) as client:
+        finance = lunchflow_collector()
+        counts = await finance.collect(client, app.state.dashboards.sessions, clock.now)
+        shown = (await http.get(ACCOUNTS_URL)).text
+
+    assert counts["calls"] == 1 + 2 * 4
+    links = await scalar(
+        db_url,
+        "SELECT string_agg(provider || ':' || ref || ':' || source || ':' || status || ':' || "
+        "coalesce(display_name, '-'), ',' ORDER BY ref) FROM finance.connection",
+    )
+    # the bank without a currency anywhere is skipped, so it has no connection
+    assert links == "lloyds:lf-77:lunchflow:ok:-,revolut:lf-88:lunchflow:ok:-"
+    rows = await scalar(
+        db_url,
+        "SELECT string_agg(provider || ':' || name || ':' || currency || ':' || balance || ':' || "
+        "coalesce(mask_last4, '-'), ',' ORDER BY external_id) FROM finance.account",
+    )
+    assert rows == (
+        "lloyds:Lloyds Bank · GBP:GBP:123456:-,"
+        "revolut:Revolut · GBP:GBP:123456:1234,"
+        "revolut:Revolut · EUR:EUR:1000:1234"
+    )
+    assert counts["skipped"] == 1
+    for place in (shown, await scalar(db_url, "SELECT string_agg(name, ',') FROM finance.account")):
+        assert IBAN_NAME not in place
+        assert "TEST1234" not in place
+    assert '"source":"lunchflow"' in shown.replace(" ", "")
+    assert await scalar(db_url, "SELECT count(*) FROM finance.transaction") == 4  # old one dropped
+    assert fake.keys_seen and set(fake.keys_seen) == {fake.KEY}
+    assert all(c[0] == "GET" and c[1] == "www.lunchflow.app" for c in fake.calls)
+    tx = await scalar(
+        db_url,
+        "SELECT amount::text || ':' || category || ':' || pending::text FROM finance.transaction "
+        "WHERE external_id = 'tx_2'",
+    )
+    assert tx == "-1234:groceries:false"
+
+
+async def test_the_service_that_honours_dates_gives_the_same_answer(
+    db_url, make_dashboards_app, clock
+):
+    fake = sample()
+    fake.honour_dates = True
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+    assert await scalar(db_url, "SELECT count(*) FROM finance.transaction") == 4
+    sent = [c[3] for c in fake.calls if c[2].endswith("/transactions")]
+    assert all(p["include_pending"] == "true" and "from" in p and "to" in p for p in sent)
+
+
+async def test_it_reads_a_few_times_a_day_and_dedupes_by_id_and_drops_a_vanished_hold(
+    db_url, make_dashboards_app, clock
+):
+    fake = sample()
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        sessions = app.state.dashboards.sessions
+        finance = lunchflow_collector()
+        await finance.collect(client, sessions, clock.now)
+        clock.now += timedelta(hours=5)
+        quiet = await finance.collect(client, sessions, clock.now)
+        fake.txs["501"] = [
+            lf_tx("tx_1", "2026-11-20", -4.5),
+            lf_tx("tx_2", "2026-11-18", -12.34, "Tesco Express"),
+            lf_tx("tx_4", "2026-11-22", -8.0, "Bike Hire"),  # the hold came back posted, new id
+        ]
+        clock.now += timedelta(hours=2)
+        again = await finance.collect(client, sessions, clock.now)
+
+    assert quiet["calls"] == 0
+    assert again["added"] == 1
+    state = await scalar(
+        db_url,
+        "SELECT pending::text || ':' || declined::text FROM finance.transaction "
+        "WHERE external_id = 'tx_3'",
+    )
+    assert state == "false:true"  # the hold the bank dropped is not money out
+    ones = "SELECT count(*) FROM finance.transaction WHERE external_id = 'tx_1'"
+    assert await scalar(db_url, ones) == 1
+
+
+async def test_a_consent_that_ended_needs_attention_and_comes_back_when_renewed(
+    db_url, make_dashboards_app, clock
+):
+    fake = sample()
+    fake.accounts[0]["status"] = "EXPIRED"
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        sessions = app.state.dashboards.sessions
+        finance = lunchflow_collector()
+        await finance.collect(client, sessions, clock.now)
+        first = await scalar(
+            db_url,
+            "SELECT status || ':' || last_error FROM finance.connection WHERE provider = 'lloyds'",
+        )
+        fake.accounts[0]["status"] = "ACTIVE"
+        clock.now += timedelta(hours=7)
+        await finance.collect(client, sessions, clock.now)
+
+    assert first == "needs_reconsent:consent"
+    assert await scalar(
+        db_url, "SELECT status FROM finance.connection WHERE provider = 'lloyds'"
+    ) == "ok"
+
+
+async def test_a_bank_answering_forbidden_is_that_banks_consent_not_the_key(
+    db_url, make_dashboards_app, clock
+):
+    fake = sample()
+    for account in ("601", "602"):
+        fake.failures[f"/api/v1/accounts/{account}/balance"] = json_response({"error": "gone"}, 403)
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+
+    status = "SELECT status FROM finance.connection WHERE provider = 'PROVIDER'"
+    assert await scalar(db_url, status.replace("PROVIDER", "revolut")) == "needs_reconsent"
+    assert await scalar(db_url, status.replace("PROVIDER", "lloyds")) == "ok"
+
+
+async def test_a_refused_key_marks_every_bank_and_waits(db_url, make_dashboards_app, clock):
+    fake = sample()
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        sessions = app.state.dashboards.sessions
+        finance = lunchflow_collector()
+        await finance.collect(client, sessions, clock.now)
+        finance._key = type(finance._key)("wrong")
+        clock.now += timedelta(hours=7)
+        with pytest.raises(UpstreamError) as raised:
+            await finance.collect(client, sessions, clock.now)
+        waiting = await finance.collect(client, sessions, clock.now + timedelta(minutes=5))
+
+    assert raised.value.kind == "auth"
+    assert waiting["calls"] == 0
+    states = await scalar(
+        db_url, "SELECT string_agg(DISTINCT status || last_error, ',') FROM finance.connection"
+    )
+    assert states == "needs_reconsentauth"
+
+
+async def test_a_redirect_is_never_followed_and_the_key_is_not_forwarded(
+    db_url, make_dashboards_app, clock
+):
+    seen: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, request.headers.get("x-api-key")))
+        return httpx.Response(308, headers={"location": "https://evil.example/api/v1/accounts"})
+
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(handler) as client:
+        with pytest.raises(UpstreamError) as raised:
+            await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+
+    assert raised.value.kind == "bad_status"
+    assert [host for host, _ in seen] == ["www.lunchflow.app"]
+
+
+MANUAL = (
+    "INSERT INTO finance.connection (id, provider, ref, status, manual, display_name, brand_bg, "
+    "brand_fg) VALUES ('00000000-0000-4000-8000-0000000000bb', 'lloyds', 'manualref', 'ok', true, "
+    "'Lloyds', '#006a4d', '#ffffff')",
+    "INSERT INTO finance.account (id, connection_id, provider, external_id, name, currency, "
+    "balance, balance_at, kind, backfill_done) VALUES (gen_random_uuid(), "
+    "'00000000-0000-4000-8000-0000000000bb', 'lloyds', 'manual-1', 'Typed by hand', 'GBP', 99900, "
+    "now(), 'current', true)",
+)
+
+
+async def test_a_manual_bank_is_taken_over_and_a_new_manual_one_is_refused(
+    db_url, make_dashboards_app, clock
+):
+    await execute(db_url, *MANUAL)
+    fake = sample()
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as http, client_for(fake) as client:
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+        refused = await http.post(
+            "/api/dashboards/v1/finance/manual/connections", json={"provider": "lloyds"}
+        )
+
+    assert refused.status_code == 422
+    count = "SELECT count(*) FROM finance.connection WHERE provider = 'lloyds'"
+    assert await scalar(db_url, count) == 1
+    kept = await scalar(
+        db_url,
+        "SELECT archived::text || ':' || balance FROM finance.account "
+        "WHERE external_id = 'manual-1'",
+    )
+    assert kept == "true:99900"
+    total = await scalar(
+        db_url,
+        "SELECT sum(balance) FROM finance.account WHERE provider = 'lloyds' AND NOT archived",
+    )
+    assert total == 123456  # only the connector's balance counts
+
+
+async def test_a_connector_bank_is_not_stale_after_a_day_but_is_after_two(
+    db_url, make_dashboards_app, clock
+):
+    fake = sample()
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as http, client_for(fake) as client:
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+        clock.now += timedelta(hours=20)
+        fresh = (await http.get(ACCOUNTS_URL)).json()
+        clock.now += timedelta(hours=20)
+        old = (await http.get(ACCOUNTS_URL)).json()
+
+    assert {c["stale"] for c in fresh["connections"]} == {False}
+    assert {c["stale"] for c in old["connections"]} == {True}
+
+
+async def test_the_owners_own_map_and_unknown_banks(db_url, make_dashboards_app, clock):
+    fake = sample()
+    app = make_dashboards_app(db_url)
+    own = parse_provider_map('{"example credit": "my-union"}')
+    async with running(app, AUTH), client_for(fake) as client:
+        fake.balances["701"] = {"balance": {"amount": 55.5, "currency": "GBP"}}
+        await lunchflow_collector(own).collect(client, app.state.dashboards.sessions, clock.now)
+    assert await scalar(
+        db_url, "SELECT count(*) FROM finance.connection WHERE provider = 'my-union'"
+    ) == 1
+    assert provider_for("Some New Bank Ltd", {}) == "some-new-bank-ltd"
+    assert provider_for("Lloyds Business", {}) == "lloyds"
+    assert provider_for("Revolut", own) == "revolut"
+    assert parse_provider_map("not json") == {}
+    assert parse_provider_map("[1]") == {}
+    assert parse_provider_map('{"a": "Bad Id", "": "x", "b": 3}') == {}
+    assert secret_like("GB00TEST12345678901234")
+    assert secret_like("1234 5678 9012")
+    assert not secret_like("Account 1")
+    assert not secret_like(5)
+    assert transaction_id("tx_1") == "tx_1"
+    assert transaction_id("a b/c").startswith("h")
+    assert transaction_id(42) == "42"
+    for bad in (True, None, ""):
+        with pytest.raises(UpstreamError):
+            transaction_id(bad)
+
+
+async def test_a_rate_limit_pauses_and_nothing_private_reaches_the_log(
+    db_url, make_dashboards_app, clock, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    sentinel = "TEXT-SENTINEL-6612"
+    fake = sample()
+    fake.txs["501"] = [lf_tx("tx_s", "2026-11-20", -76543.21, sentinel)]
+    state = {"limited": 0}
+    original = fake.__call__
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/transactions") and state["limited"] == 0:
+            state["limited"] = 1
+            body = {"error": sentinel + FakeLunchFlow.KEY}
+            return json_response(body, 429, {"retry-after": "90"})
+        return original(request)
+
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as http, client_for(handler) as client:
+        manager = CollectorManager(
+            app.state.dashboards,
+            [lunchflow_collector()],
+            client,
+            clock,
+            interval=1,
+            lock_key=FINANCE_LOCK_KEY,
+        )
+        await manager.tick()
+        clock.now += timedelta(hours=7)
+        await manager.tick()
+        await http.get(ACCOUNTS_URL)
+
+    limited = [r for r in caplog.records if getattr(r, "event", "") == "collector.upstream_error"]
+    assert [(r.kind, r.paused_s) for r in limited] == [("rate_limited", 90)]
+    joined = "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
+    for leaked in (sentinel, FakeLunchFlow.KEY, IBAN_NAME, "76543", "TEST1234"):
+        assert leaked not in joined

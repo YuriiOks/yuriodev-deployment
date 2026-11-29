@@ -77,6 +77,7 @@ from src.dashboards.finance.recurring_schemas import (
 from src.dashboards.finance.schemas import (
     API_STALE_AFTER,
     API_STALE_HIGH_AFTER,
+    CONNECTOR_STALE_AFTER,
     DisplayOut,
     display_fields,
 )
@@ -1058,10 +1059,11 @@ async def _conditions(
             not link.manual
             and link.status == "ok"
             and link.id in open_links
-            and now - stamp > API_STALE_AFTER
+            and now - stamp > (CONNECTOR_STALE_AFTER if link.source else API_STALE_AFTER)
         ):
             since = stamp.astimezone(zone).date()
-            late = now - stamp > API_STALE_HIGH_AFTER
+            high_after = CONNECTOR_STALE_AFTER * 3 if link.source else API_STALE_HIGH_AFTER
+            late = now - stamp > high_after
             items.append(
                 _item(
                     display,

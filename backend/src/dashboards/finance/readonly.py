@@ -1,4 +1,4 @@
-"""The only way the token-based bank providers (Starling, Wise) reach their bank.
+"""The only way the token-based bank providers (Starling, Wise, Lunch Flow) reach their bank.
 
 - The host is one of `BANK_HOSTS`, fixed in code: a path can never change it, and the scheme is
   always https. Redirects are not followed by the shared client (`core.http`).
@@ -19,7 +19,9 @@ from src.core.http import UpstreamError, get_json_capped
 
 STARLING_HOST = "api.starlingbank.com"
 WISE_HOST = "api.wise.com"
-BANK_HOSTS = frozenset({STARLING_HOST, WISE_HOST})
+# lunchflow.app answers 308 to this host: the key is never sent through a redirect.
+LUNCHFLOW_HOST = "www.lunchflow.app"
+BANK_HOSTS = frozenset({STARLING_HOST, WISE_HOST, LUNCHFLOW_HOST})
 _FORBIDDEN = ("//", "..", "?", "#", "\\", " ", "@", "%")
 
 

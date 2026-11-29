@@ -264,3 +264,89 @@ def activity(
 
 def wise_collector() -> FinanceCollector:
     return FinanceCollector(WiseProvider(SecretStr(WISE_KEY), no_sleep), 0, no_sleep)
+
+
+IBAN_NAME = "GB00TEST12345678901234"  # invented, IBAN-shaped: must never be stored or shown
+
+
+def lf_account(
+    account_id: int, connection: int, institution: str, name: str, **extra: Any
+) -> dict[str, Any]:
+    return {
+        "id": account_id,
+        "connection_id": connection,
+        "name": name,
+        "institution_name": institution,
+        "institution_logo": "https://storage.googleapis.com/sample/logo.png",
+        "provider": "gocardless",
+        "status": "ACTIVE",
+        **extra,
+    }
+
+
+def lf_tx(
+    key: str, day: str, amount: float, merchant: str = "Corner Cafe", *, pending: bool = False
+) -> dict[str, Any]:
+    return {
+        "id": key,
+        "accountId": 501,
+        "amount": amount,
+        "currency": "GBP",
+        "date": day,
+        "merchant": merchant,
+        "description": f"Card payment {merchant}",
+        "isPending": pending,
+    }
+
+
+class FakeLunchFlow:
+    """Lunch Flow's personal API: `x-api-key`, accounts, balance, transactions. Returns every
+    transaction when `honour_dates` is false (the FAQ's reading), else filters by from/to."""
+
+    KEY = "lunchflow-test-key-7788"
+
+    def __init__(self, accounts: list[dict[str, Any]], txs: dict[str, list[dict[str, Any]]]):
+        self.accounts = accounts
+        self.txs = txs
+        self.balances: dict[str, dict[str, Any]] = {}
+        self.honour_dates = False
+        self.failures: dict[str, httpx.Response] = {}
+        self.calls: list[tuple[str, str, str, dict[str, str]]] = []
+        self.keys_seen: list[str | None] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        params = dict(request.url.params)
+        path = request.url.path
+        self.calls.append((request.method, request.url.host, path, params))
+        self.keys_seen.append(request.headers.get("x-api-key"))
+        if request.url.host != "www.lunchflow.app":
+            return httpx.Response(308, headers={"location": "https://www.lunchflow.app" + path})
+        if request.headers.get("x-api-key") != self.KEY:
+            return json_response({"error": "Unauthorized"}, 401)
+        if path in self.failures_by_path():
+            return self.failures_by_path()[path]
+        if path == "/api/v1/accounts":
+            return json_response({"accounts": self.accounts, "total": len(self.accounts)})
+        parts = path.split("/")
+        if len(parts) == 6 and parts[4] != "":
+            account = parts[4]
+            if parts[5] == "balance":
+                body = self.balances.get(
+                    account, {"balance": {"amount": 1234.56, "currency": "GBP"}}
+                )
+                return json_response(body)
+            if parts[5] == "transactions":
+                rows = self.txs.get(account, [])
+                if self.honour_dates and "from" in params:
+                    rows = [r for r in rows if params["from"] <= r["date"] <= params["to"]]
+                return json_response({"transactions": rows, "total": len(rows)})
+        return json_response({"error": "not found"}, 404)
+
+    def failures_by_path(self) -> dict[str, httpx.Response]:
+        return self.failures
+
+
+def lunchflow_collector(own: dict[str, str] | None = None) -> Any:
+    from src.dashboards.finance.lunchflow import LunchFlowCollector
+
+    return LunchFlowCollector(SecretStr(FakeLunchFlow.KEY), own, no_sleep)
