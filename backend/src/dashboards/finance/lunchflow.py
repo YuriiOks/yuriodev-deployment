@@ -35,7 +35,7 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
@@ -485,7 +485,7 @@ async def upsert_transactions(
         fresh["category"] = case(
             (Transaction.internal_transfer, Transaction.category), else_=chunk.excluded.category
         )
-        outcome = (
+        outcome: Sequence[Any] = (
             await session.execute(
                 chunk.on_conflict_do_update(
                     index_elements=[Transaction.account_id, Transaction.external_id], set_=fresh
