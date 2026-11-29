@@ -694,13 +694,13 @@ async def test_a_skipped_row_names_its_field_and_json_type_but_never_a_value(
     db_url, make_dashboards_app, clock, caplog
 ):
     caplog.set_level(logging.DEBUG)
-    secret = "VALUE-SENTINEL-2291"
+    sentinel = "VALUE-SENTINEL-2291"
     fake = sample()
     fake.txs["501"] = [
         {**lf_tx("a", "2026-11-20", -1.0), "date": None},
-        {**lf_tx("b", "2026-11-20", -1.0), "amount": secret},
+        {**lf_tx("b", "2026-11-20", -1.0), "amount": sentinel},
         {**lf_tx("c", "2026-11-20", -1.0), "amount": True},
-        secret,
+        sentinel,
         lf_tx("ok", "2026-11-20", -4.5),
     ]
     app = make_dashboards_app(db_url)
@@ -718,7 +718,7 @@ async def test_a_skipped_row_names_its_field_and_json_type_but_never_a_value(
         ("amount", "boolean"): 1,
         ("row", "string"): 1,
     }
-    assert secret not in "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
+    assert sentinel not in "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
 
 
 async def test_a_failing_account_is_logged_by_kind_only(db_url, make_dashboards_app, clock, caplog):
