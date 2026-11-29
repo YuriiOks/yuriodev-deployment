@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import { fill } from '../../../services/dashboards/calendarLabels';
@@ -48,6 +48,18 @@ const AttentionRow: React.FC<RowContext & { item: AttentionItem }> = ({ item, re
   const subject = useSubject(item, recurring, accounts, logos);
   const fact = useFact(item, mode);
   const [menu, setMenu] = useState(false);
+  const menuId = useId();
+  const dots = useRef<HTMLButtonElement>(null);
+  const rowRef = useRef<HTMLLIElement>(null);
+  // The menu closes with Escape (focus goes back to its button) and with a press outside the row.
+  useEffect(() => {
+    if (!menu) return undefined;
+    const outside = (event: PointerEvent) => {
+      if (rowRef.current && !rowRef.current.contains(event.target as Node)) setMenu(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [menu]);
   const [limitForm, setLimitForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<'failed' | 'moved' | null>(null);
@@ -126,7 +138,19 @@ const AttentionRow: React.FC<RowContext & { item: AttentionItem }> = ({ item, re
   );
 
   return (
-    <li className={styles.arow} data-kind={item.kind} data-state={item.state}>
+    <li
+      ref={rowRef}
+      className={styles.arow}
+      data-kind={item.kind}
+      data-state={item.state}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && menu) {
+          event.stopPropagation();
+          setMenu(false);
+          dots.current?.focus();
+        }
+      }}
+    >
       <span className={styles.arowIcon}>{subjectIcon}</span>
       <span className={styles.arowMain}>
         <strong className={styles.arowName}>{subject.name}</strong>
@@ -135,7 +159,7 @@ const AttentionRow: React.FC<RowContext & { item: AttentionItem }> = ({ item, re
       <span className={styles.arowActions}>
         {primary}
         {!hidden && (
-          <button type="button" className={styles.dots} aria-expanded={menu} aria-label={fill(r.more, { name: subject.name })} onClick={() => setMenu((open) => !open)}>
+          <button ref={dots} type="button" className={styles.dots} aria-expanded={menu} aria-controls={menu ? menuId : undefined} aria-label={fill(r.more, { name: subject.name })} onClick={() => setMenu((open) => !open)}>
             <span aria-hidden="true">⋯</span>
           </button>
         )}
@@ -144,7 +168,7 @@ const AttentionRow: React.FC<RowContext & { item: AttentionItem }> = ({ item, re
         <LimitForm account={subject.account} onDone={(saved) => { setLimitForm(false); if (saved) void onAccountChanged(); }} />
       )}
       {menu && !hidden && (
-        <div role="group" aria-label={fill(r.more, { name: subject.name })} className={styles.arowMenu}>
+        <div id={menuId} role="group" aria-label={fill(r.more, { name: subject.name })} className={styles.arowMenu}>
           {paymentLink && (
             <Link className={styles.small} to={paymentLink}>
               {r.openPayment}

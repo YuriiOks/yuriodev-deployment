@@ -179,10 +179,13 @@ const DashboardsMoney = () => {
   const oldest = summary.value?.asOfOldest ?? null;
   const staleSince = (accounts.value?.connections ?? []).flatMap((link) => (link.stale && link.staleSince ? [link.staleSince] : [])).sort()[0] ?? (oldest && Date.now() - Date.parse(oldest) > STALE_AFTER_MS ? oldest : null);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshedOnce, setRefreshedOnce] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
+    setRefreshedOnce(false);
     try {
       await dataChanged();
+      setRefreshedOnce(true);
     } finally {
       setRefreshing(false);
     }
@@ -264,6 +267,10 @@ const DashboardsMoney = () => {
           {refreshing ? m.refreshing : m.refresh}
         </button>
       )}
+      {/* The result of a Refresh, said once to a screen reader (a failure is the alert line's job). */}
+      <span aria-live="polite" className="sr-only">
+        {!refreshing && refreshedOnce && outdated.length === 0 ? m.refreshed : ''}
+      </span>
       {staleSince && <span className={styles.stale}>{fill(m.staleBanks, { when: freshLabel(staleSince, lang) })}</span>}
     </>
   );
