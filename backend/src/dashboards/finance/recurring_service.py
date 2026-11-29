@@ -1054,28 +1054,32 @@ async def _conditions(
                         provider=link.provider,
                     )
                 )
-        elif not link.manual and link.status == "ok" and link.id in open_links:
-            if now - stamp > API_STALE_AFTER:
-                since = stamp.astimezone(zone).date()
-                late = now - stamp > API_STALE_HIGH_AFTER
-                items.append(
-                    _item(
-                        display,
-                        f"stale_connection:{link.id}:{since}",
-                        "stale_connection",
-                        f"The balances of {label} have not been read since {since}",
-                        ("connection", link.id),
-                        {
-                            "provider": link.provider,
-                            "last_error": link.last_error,
-                            "since": str(since),
-                            "hours_old": int((now - stamp).total_seconds() // 3600),
-                        },
-                        severity="high" if late else "medium",
-                        name=label,
-                        provider=link.provider,
-                    )
+        elif (
+            not link.manual
+            and link.status == "ok"
+            and link.id in open_links
+            and now - stamp > API_STALE_AFTER
+        ):
+            since = stamp.astimezone(zone).date()
+            late = now - stamp > API_STALE_HIGH_AFTER
+            items.append(
+                _item(
+                    display,
+                    f"stale_connection:{link.id}:{since}",
+                    "stale_connection",
+                    f"The balances of {label} have not been read since {since}",
+                    ("connection", link.id),
+                    {
+                        "provider": link.provider,
+                        "last_error": link.last_error,
+                        "since": str(since),
+                        "hours_old": int((now - stamp).total_seconds() // 3600),
+                    },
+                    severity="high" if late else "medium",
+                    name=label,
+                    provider=link.provider,
                 )
+            )
     items.sort(key=_order)
     return items
 
