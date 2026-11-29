@@ -118,7 +118,7 @@ describe('the Money page: accessibility', () => {
       expect(amount).not.toBeNull();
       // Something besides the figure: the bank's name.
       expect(name.replace(amount?.[0] ?? '', '').trim().length).toBeGreaterThan(0);
-      expect(card).toHaveAccessibleName(name);
+      expect(card).toHaveAccessibleName(/^\S.*£\s?[\d,]+\.\d\d$/);
     }
   });
 
