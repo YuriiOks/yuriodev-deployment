@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLogoBundle } from './useImageBundles';
 import { fetchCategories, fetchFinanceAccounts, fetchFinanceSummary, fetchProvidersAnswer, fetchTransactions, type Category, type FinanceAccounts, type FinanceCategories, type FinanceSummary, type FinanceTransaction, type ProviderLogo, type ProvidersAnswer } from '../services/dashboards/financeApi';
 
@@ -77,7 +77,6 @@ export function useKeepLast<T>(slot: { readonly status: LoadStatus; readonly val
 const loadAccounts = (signal: AbortSignal) => fetchFinanceAccounts(signal);
 const loadSummary = (signal: AbortSignal) => fetchFinanceSummary(signal);
 const loadProviders = (signal: AbortSignal) => fetchProvidersAnswer(signal);
-const loadCategories = (signal: AbortSignal) => fetchCategories(undefined, signal);
 
 /** The banks' logos by provider id (GET /finance/providers), fetched once: they are big and the accounts answer does not repeat them. A failure only means the text names stay. */
 export function useProviderLogos(enabled: boolean): Kept<Record<string, ProviderLogo>> {
@@ -88,7 +87,11 @@ export function useProviderLogos(enabled: boolean): Kept<Record<string, Provider
 }
 
 /** This month's spend per currency and category, with the month before beside it (GET /finance/categories). */
-export const useFinanceCategories = (enabled: boolean) => useKeepLast(useOnce<FinanceCategories>(loadCategories, enabled));
+export const useFinanceCategories = (enabled: boolean, month?: string | null) => {
+  // A new month is a new question: the last answer stays on screen (its own month in its title) until the new one is in.
+  const load = useCallback((signal: AbortSignal) => fetchCategories(month ?? undefined, signal), [month]);
+  return useKeepLast(useOnce<FinanceCategories>(load, enabled));
+};
 
 /** The accounts with the state of each bank link (GET /finance/accounts). Each request has its own loading and error state. */
 export const useFinanceAccounts = (enabled: boolean) => useKeepLast(useOnce<FinanceAccounts>(loadAccounts, enabled));
@@ -124,9 +127,13 @@ interface Pages {
  * `loadMore` with the server's cursor. While a new filter (or a refresh) is on its way the last rows stay (`refreshing`: the page dims them);
  * the loading state is only for the very first load. `refresh` is a counter the page raises to ask again (after a bank's data changed).
  */
-export function useTransactions(account: string | null, category: Category | null, q: string, enabled: boolean, refresh = 0): TransactionsState {
+/** The days of one month, "YYYY-MM" (both ends included), as the transactions request asks for them. */
+export const monthRange = (month: string): { from: string; to: string } => ({ from: `${month}-01`, to: `${month}-${String(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()).padStart(2, '0')}` });
+
+export function useTransactions(account: string | null, category: Category | null, q: string, enabled: boolean, refresh = 0, month: string | null = null): TransactionsState {
   const [token, setToken] = useState(0);
-  const key = `${account ?? ''}|${category ?? ''}|${q}|${token}|${refresh}`;
+  const key = `${account ?? ''}|${category ?? ''}|${q}|${token}|${refresh}|${month ?? ''}`;
+  const range = useMemo(() => (month ? monthRange(month) : null), [month]);
   const [pages, setPages] = useState<Pages | null>(null);
   const [more, setMore] = useState<{ key: string; busy: boolean; failed: boolean }>({ key: '', busy: false, failed: false });
   // The request for the next page: dropped when the filter changes, so a late answer never lands on another filter's list.
@@ -135,7 +142,7 @@ export function useTransactions(account: string | null, category: Category | nul
   useEffect(() => {
     if (!enabled) return undefined;
     const controller = new AbortController();
-    fetchTransactions({ account, category, q }, controller.signal).then(
+    fetchTransactions({ account, category, q, ...range }, controller.signal).then(
       (page) => {
         if (!controller.signal.aborted) setPages({ key, ok: true, items: page.transactions, cursor: page.nextCursor, pages: 1 });
       },
@@ -148,7 +155,7 @@ export function useTransactions(account: string | null, category: Category | nul
       moreRequest.current?.abort();
       moreRequest.current = null;
     };
-  }, [account, category, q, key, enabled]);
+  }, [account, category, q, range, key, enabled]);
 
   // The rows of the last answer stay on screen while the next is asked for (a failed answer has none to keep).
   const current = pages;
@@ -159,7 +166,7 @@ export function useTransactions(account: string | null, category: Category | nul
     const controller = new AbortController();
     moreRequest.current = controller;
     setMore({ key, busy: true, failed: false });
-    fetchTransactions({ account, category, q, cursor }, controller.signal).then(
+    fetchTransactions({ account, category, q, cursor, ...range }, controller.signal).then(
       (page) => {
         if (controller.signal.aborted) return;
         setPages((previous) => (previous && previous.key === key ? { key, ok: true, items: [...previous.items, ...page.transactions], cursor: page.nextCursor, pages: previous.pages + 1 } : previous));
@@ -169,7 +176,7 @@ export function useTransactions(account: string | null, category: Category | nul
         if (!controller.signal.aborted) setMore({ key, busy: false, failed: true });
       },
     );
-  }, [account, category, q, key, current, fresh, more.busy]);
+  }, [account, category, q, range, key, current, fresh, more.busy]);
 
   const mine = more.key === key;
   return {

@@ -13,7 +13,7 @@ import { cx } from '../../../utils/cx';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
 import BankMark from './BankMark';
-import { dayTitle, localDay, timeLabel } from './labels';
+import { dayTitle, localDay, monthTitle, timeLabel } from './labels';
 import { bankLabel } from './providers';
 import styles from './Money.module.css';
 
@@ -214,19 +214,30 @@ export interface MoneyTransactionsProps {
   refresh?: number;
   /** The owner's category of a line changed: the spending report is asked again. */
   onCategoriesChanged?: () => void;
+  /** A category to start with (the spending report's rows open the list filtered to one): a new value replaces the choice. */
+  presetCategory?: Category | null;
+  /** Only the lines of this month ("YYYY-MM", from the spending report); the chip that says so removes it. */
+  month?: string | null;
+  onMonth?: (month: string | null) => void;
 }
 
 /**
  * The transactions, newest first: the bank as chips (all banks, or one), then, inside a bank, an account choice; a text search
  * (applied after a short pause in typing) and "Load more" by the server's cursor. Each row names its bank and account.
  */
-const MoneyTransactions: React.FC<MoneyTransactionsProps> = ({ banks, categories, mode, logos, enabled, bank: provider, onBank: setProvider, refresh = 0, onCategoriesChanged }) => {
+const MoneyTransactions: React.FC<MoneyTransactionsProps> = ({ banks, categories, mode, logos, enabled, bank: provider, onBank: setProvider, refresh = 0, onCategoriesChanged, presetCategory = null, month = null, onMonth }) => {
   const { t, lang } = useDashboardLang();
   const m = t.money;
   const searchMax = useLimit('transactions', 'search', 200);
   const id = useId();
   const [account, setAccount] = useState<string | null>(null);
-  const [category, setCategory] = useState<Category | null>(null);
+  const [category, setCategory] = useState<Category | null>(presetCategory);
+  // The address names a category to open the list with: a new name replaces the chip that was chosen.
+  const [seenPreset, setSeenPreset] = useState<Category | null>(presetCategory);
+  if (presetCategory !== seenPreset) {
+    setSeenPreset(presetCategory);
+    setCategory(presetCategory);
+  }
   const [typed, setTyped] = useState('');
   const [query, setQuery] = useState('');
   useEffect(() => {
@@ -237,7 +248,7 @@ const MoneyTransactions: React.FC<MoneyTransactionsProps> = ({ banks, categories
   const allAccounts = banks.flatMap((bank) => bank.accounts);
   const byId = new Map(allAccounts.map((item) => [item.id, item]));
   const bank = banks.find((candidate) => candidate.provider === provider) ?? null;
-  const list = useTransactions(account, category, query, enabled, refresh);
+  const list = useTransactions(account, category, query, enabled, refresh, month);
   // A chip group that scrolls sideways keeps the pressed chip in view when the choice changes.
   const bankChips = useRef<HTMLDivElement>(null);
   const categoryChips = useRef<HTMLDivElement>(null);
@@ -302,6 +313,13 @@ const MoneyTransactions: React.FC<MoneyTransactionsProps> = ({ banks, categories
               </button>
             ))}
         </div>
+        {month && (
+          <div role="group" aria-label={m.monthLabel} className={styles.chips}>
+            <button type="button" className={cx(styles.chip, styles.chipOn)} aria-pressed="true" aria-label={fill(m.monthFilterOff, { month: monthTitle(month, lang) })} onClick={() => onMonth?.(null)}>
+              {monthTitle(month, lang)} <span aria-hidden="true">×</span>
+            </button>
+          </div>
+        )}
         {chipCategories.length > 0 && (
           <div role="group" aria-label={m.categoryFilter} className={styles.chips} ref={categoryChips}>
             <button type="button" className={cx(styles.chip, category === null && styles.chipOn)} aria-pressed={category === null} onClick={() => setCategory(null)}>

@@ -57,3 +57,9 @@ export function monthName(month: string, lang: string): string {
 export function monthTitle(month: string, lang: string): string {
   return capitalized(monthName(month, lang));
 }
+
+/** The month before or after a "YYYY-MM" one. */
+export const shiftMonth = (month: string, by: number): string => {
+  const index = Number(month.slice(0, 4)) * 12 + (Number(month.slice(5, 7)) - 1) + by;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+};

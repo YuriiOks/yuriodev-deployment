@@ -22,7 +22,7 @@ import MoneyUpcoming, { UpcomingToolbar } from '../components/dashboards/Money/M
 import MoneyWallet from '../components/dashboards/Money/MoneyWallet';
 import RecurringManager from '../components/dashboards/Money/RecurringManager';
 import money from '../components/dashboards/Money/Money.module.css';
-import type { ProviderLogo } from '../services/dashboards/financeApi';
+import { CATEGORIES, type Category, type ProviderLogo } from '../services/dashboards/financeApi';
 import { fill } from '../services/dashboards/calendarLabels';
 import { hasConversion } from '../services/dashboards/display';
 import { readMoneyDisplay, writeMoneyDisplay, type MoneyDisplay } from '../services/dashboards/preferences';
@@ -73,7 +73,18 @@ const DashboardsMoney = () => {
   const notToday = live && view !== 'today';
   const accounts = useFinanceAccounts(notToday);
   const summary = useFinanceSummary(notToday);
-  const spend = useFinanceCategories(shows(['spending', 'transactions', 'all']));
+  // The month of the spending report and of the transactions it opens lives in the address (?month=YYYY-MM, never after this month).
+  const monthParam = params.get('month');
+  const month = monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) && monthParam <= todayIso().slice(0, 7) ? monthParam : null;
+  const categoryParam = params.get('category');
+  const presetCategory: Category | null = CATEGORIES.find((candidate) => candidate === categoryParam) ?? null;
+  const setMonth = (next: string | null) => {
+    const kept = new URLSearchParams(params);
+    if (next) kept.set('month', next);
+    else kept.delete('month');
+    setParams(kept, { replace: true });
+  };
+  const spend = useFinanceCategories(shows(['spending', 'transactions', 'all']), view === 'spending' ? month : null);
   const providers = useProviderLogos(shows(['wallet', 'payments', 'transactions', 'attention', 'all']));
   const logos = providers.value ?? NO_LOGOS;
   // The opened bank is kept in the address (?bank=), and the last one opened is remembered for the next visit; with neither, the wallet opens its first bank (the one that needs attention, else the biggest).
@@ -245,7 +256,7 @@ const DashboardsMoney = () => {
             </div>
             {spend.status === 'loading' && <LoadingBlock rows={3} />}
             {spend.status === 'error' && <InlineError message={m.spendFailed} onRetry={spend.reload} />}
-            {spend.value && <MoneyCategories data={spend.value} mode={mode} />}
+            {spend.value && <MoneyCategories data={spend.value} mode={mode} month={month} onMonth={setMonth} />}
           </section>
   );
   const transactionsSection = (
@@ -255,7 +266,7 @@ const DashboardsMoney = () => {
                 {m.transactionsTitle}
               </h2>
             </div>
-            <MoneyTransactions bank={txBank} onBank={setTxBank} refresh={txKey} onCategoriesChanged={() => void spend.reload()} banks={banks} logos={logos} categories={spend.value?.currencies.flatMap((block) => block.categories.filter((row) => row.spent > 0).map((row) => row.category)) ?? []} mode={mode} enabled={live} />
+            <MoneyTransactions presetCategory={presetCategory} month={view === 'transactions' ? month : null} onMonth={setMonth} bank={txBank} onBank={setTxBank} refresh={txKey} onCategoriesChanged={() => void spend.reload()} banks={banks} logos={logos} categories={spend.value?.currencies.flatMap((block) => block.categories.filter((row) => row.spent > 0).map((row) => row.category)) ?? []} mode={mode} enabled={live} />
           </section>
   );
   // How fresh the data is, Refresh, and the pounds / account currency switch: quiet controls (Today's header row, and the other views' header).
