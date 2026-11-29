@@ -142,6 +142,8 @@ MERCHANT_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "pay in 3",
         ),
     ),
+    # car hire before housing: "rent" is a whole word in "Enterprise Rent-A-Car"
+    ("transport", ("enterprise rent a car", "hertz", "avis")),
     (
         "housing_utilities",
         (
@@ -192,9 +194,6 @@ MERCHANT_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "transport",
         (
-            "enterprise rent a car",
-            "hertz",
-            "avis",
             "tfl",
             "transport for london",
             "trainline",
