@@ -4,8 +4,8 @@
 collectors use (`categories.categorize`): for every line that has no category yet, and for every
 line that has a provider code (or comes from a collector) and is not a move between own
 accounts, so a fixed or extended rule reaches the lines already stored. It runs after the
-migrations, in batches, writes only the lines whose category changes, never touches an owner's override, and is a no-op once nothing
-changes. `pair_own_transfers` finds the two legs of a move between two accounts of the same owner
+migrations, in batches, writes only the lines whose category changes, never touches an owner's
+override, and is a no-op once nothing changes. `pair_own_transfers` finds the two legs of a move between two accounts of the same owner
 at a provider that does not say so.
 """
 
