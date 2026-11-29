@@ -72,6 +72,78 @@ MONZO_CATEGORIES = {
     "income": "income",
 }
 
+# Starling's `spendingCategory` (https://api.starlingbank.com/api/openapi.json, feed items) and Wise's
+# activity `type` (https://docs.wise.com/api-reference/legacy/activity/activitylist). The column
+# `category_code` holds 16 characters, so the keys are cut to 16 too: a re-run of the rules from
+# the stored code (`maintenance.recompute_categories`) must find the same entry.
+STARLING_CATEGORIES = {
+    key[:16]: value
+    for key, value in {
+        "EATING_OUT": "eating_out",
+        "COFFEE": "eating_out",
+        "DRINKS": "eating_out",
+        "TAKEAWAY": "eating_out",
+        "GROCERIES": "groceries",
+        "TRANSPORT": "transport",
+        "TAXI": "transport",
+        "CAR": "transport",
+        "FUEL": "transport",
+        "BIKE": "transport",
+        "SUBSCRIPTIONS": "subscriptions",
+        "MEDICAL": "health",
+        "PERSONAL_CARE": "health",
+        "WELLBEING": "health",
+        "FITNESS": "health",
+        "SHOPPING": "shopping",
+        "CLOTHES": "shopping",
+        "GIFTS": "shopping",
+        "IMPULSE_BUY": "shopping",
+        "TREATS": "shopping",
+        "PETS": "shopping",
+        "ENTERTAINMENT": "entertainment",
+        "HOLIDAYS": "entertainment",
+        "GAMING": "entertainment",
+        "HOBBY": "entertainment",
+        "GAMBLING": "entertainment",
+        "CELEBRATION": "entertainment",
+        "WEDDING": "entertainment",
+        "BUCKET_LIST": "entertainment",
+        "MORTGAGE": "housing_utilities",
+        "RENT": "housing_utilities",
+        "HOME": "housing_utilities",
+        "INSURANCE": "housing_utilities",
+        "MAINTENANCE_AND_REPAIRS": "housing_utilities",
+        "DIY": "housing_utilities",
+        "GARDEN": "housing_utilities",
+        "DEBT_REPAYMENT": "debt",
+        "INCOME": "income",
+        "REVENUE": "income",
+        "OTHER_INCOME": "income",
+        "CASH": "cash",
+        "PERSONAL_TRANSFERS": "transfers_out",
+        "PAYMENTS": "transfers_out",
+        "SAVING": "transfers_out",
+        "INVESTMENTS": "transfers_out",
+    }.items()
+}
+WISE_TYPES = {
+    key[:16]: value
+    for key, value in {
+        "CASH_WITHDRAWAL": "cash",
+        "BALANCE_INTEREST": "income",
+        "BALANCE_CASHBACK": "income",
+        "CARD_CASHBACK": "income",
+        "REWARD": "income",
+        "FEE_REFUND": "income",
+        "EXCESS_REFUND": "income",
+        "BALANCE_DEPOSIT": "income",
+        "TRANSFER": "transfers_out",
+        "BATCH_TRANSFER": "transfers_out",
+        "SCHEDULED_SEND_ORDER": "transfers_out",
+        "CLAIMABLE_SEND_ORDER": "transfers_out",
+    }.items()
+}
+
 # ISO 18245 merchant category codes: (first, last, category), the first range that matches wins.
 MCC_RANGES: tuple[tuple[int, int, str], ...] = (
     (4814, 4814, "housing_utilities"),  # telecommunication services
@@ -308,6 +380,17 @@ def category_from_monzo(code: str | None) -> str | None:
     return MONZO_CATEGORIES.get(code) if code else None
 
 
+def category_from_provider(provider: str, code: str | None) -> str | None:
+    """The provider's own label or code, through its table."""
+    if provider == "monzo":
+        return category_from_monzo(code)
+    if provider == "starling":
+        return STARLING_CATEGORIES.get(code) if code else None
+    if provider == "wise":
+        return WISE_TYPES.get(code) if code else None
+    return category_from_mcc(code)
+
+
 def category_from_mcc(code: str | None) -> str | None:
     if not code or not code.isdigit():
         return None
@@ -328,7 +411,7 @@ def categorize(
         return "transfers"
     if amount < 0 and (named := category_from_merchant(merchant)) is not None:
         return named
-    found = category_from_monzo(code) if provider == "monzo" else category_from_mcc(code)
+    found = category_from_provider(provider, code)
     if found is None or found == "other" or (found == "transfers_out" and amount > 0):
         return "income" if amount > 0 else "other"
     return found

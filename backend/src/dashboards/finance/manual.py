@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.errors import AppError
-from src.dashboards.finance.brands import COLLECTOR_PROVIDERS, readable
+from src.dashboards.finance.brands import COLLECTOR_PROVIDERS, TOKEN_PROVIDERS, readable
 from src.dashboards.finance.categories import categorize, merchant_name
 from src.dashboards.finance.fx import KNOWN_CURRENCIES, exponent
 from src.dashboards.finance.logos import PROVIDER_ID
@@ -233,6 +233,12 @@ async def create_connection(session: AsyncSession, data: ConnectionIn) -> Connec
     if not PROVIDER_ID.fullmatch(data.provider):
         raise invalid("A provider id is lower-case letters, digits and hyphens")
     if data.provider in COLLECTOR_PROVIDERS:
+        raise invalid("That bank is connected through its own API")
+    if data.provider in TOKEN_PROVIDERS and await session.scalar(
+        select(Connection.id).where(
+            Connection.provider == data.provider, Connection.manual.is_(False)
+        )
+    ):
         raise invalid("That bank is connected through its own API")
     background, foreground = _brand(data.brand_bg, data.brand_fg)
     link = Connection(

@@ -15,11 +15,17 @@ from typing import Literal
 
 # Providers with a collector of their own: an account of theirs is never entered by hand.
 COLLECTOR_PROVIDERS = frozenset({"monobank", "monzo"})
+# Banks that also have a token-based collector but were (and, while no token is set, still may be)
+# entered by hand: a manual connection of one is taken over when the collector first reads the
+# bank (`takeover.py`), and a new one is refused once an API connection exists.
+TOKEN_PROVIDERS = frozenset({"starling", "wise"})
 # How a link that needs approving again is mended: through the bank's own consent page, or by
 # putting a new token in the server's settings.
 RECONNECT: dict[str, tuple[Literal["oauth", "token"], str | None]] = {
     "monzo": ("oauth", "/api/dashboards/v1/finance/monzo/connect"),
     "monobank": ("token", None),
+    "starling": ("token", None),
+    "wise": ("token", None),
 }
 HEX = re.compile(r"#[0-9a-f]{6}")
 MIN_CONTRAST = 3.0
