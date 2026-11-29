@@ -20,6 +20,4 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "connection", sa.Column("source", sa.String(24), nullable=True), schema="finance"
-    )
+    op.add_column("connection", sa.Column("source", sa.String(24), nullable=True), schema="finance")

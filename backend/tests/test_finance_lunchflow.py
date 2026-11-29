@@ -162,9 +162,10 @@ async def test_a_consent_that_ended_needs_attention_and_comes_back_when_renewed(
         await finance.collect(client, sessions, clock.now)
 
     assert first == "needs_reconsent:consent"
-    assert await scalar(
-        db_url, "SELECT status FROM finance.connection WHERE provider = 'lloyds'"
-    ) == "ok"
+    assert (
+        await scalar(db_url, "SELECT status FROM finance.connection WHERE provider = 'lloyds'")
+        == "ok"
+    )
 
 
 async def test_a_bank_answering_forbidden_is_that_banks_consent_not_the_key(
@@ -283,9 +284,10 @@ async def test_the_owners_own_map_and_unknown_banks(db_url, make_dashboards_app,
     async with running(app, AUTH), client_for(fake) as client:
         fake.balances["701"] = {"balance": {"amount": 55.5, "currency": "GBP"}}
         await lunchflow_collector(own).collect(client, app.state.dashboards.sessions, clock.now)
-    assert await scalar(
-        db_url, "SELECT count(*) FROM finance.connection WHERE provider = 'my-union'"
-    ) == 1
+    assert (
+        await scalar(db_url, "SELECT count(*) FROM finance.connection WHERE provider = 'my-union'")
+        == 1
+    )
     assert provider_for("Some New Bank Ltd", {}) == "some-new-bank-ltd"
     assert provider_for("Lloyds Business", {}) == "lloyds"
     assert provider_for("Revolut", own) == "revolut"
