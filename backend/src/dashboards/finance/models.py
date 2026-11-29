@@ -69,6 +69,8 @@ class Connection(FinanceBase):
     # date its newest data is as of, and the owner may name it and colour it himself.
     manual: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     display_name: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # The connector a bank is read through (migration `dashboards_0026`): `lunchflow`, else null.
+    source: Mapped[str | None] = mapped_column(String(24), nullable=True)
     brand_bg: Mapped[str | None] = mapped_column(String(7), nullable=True)
     brand_fg: Mapped[str | None] = mapped_column(String(7), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

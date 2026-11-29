@@ -881,6 +881,8 @@ anywhere the server is not behind Cloudflare Access.
 |---|---|---|
 | `MONOBANK_TOKEN` | unset | Monobank personal API token (a read-only credential, but it shows your whole history: secrets file only). Unset means no collector and no outbound call. |
 | `STARLING_TOKEN` | unset | Starling personal access token (read-only scopes; secrets file only). Unset means no Starling collector. See "Starling and Wise" below. |
+| `LUNCHFLOW_API_KEY` | unset | Lunch Flow REST API key (secrets file only). Unset means no connector. See "Lunch Flow" below. |
+| `LUNCHFLOW_PROVIDER_MAP` | unset | Optional JSON `{"<lower-case bank name prefix>": "<provider id>"}` for a bank that must not be named in the repository (secrets file only). |
 | `WISE_TOKEN` | unset | Wise personal API token (secrets file only). Unset means no Wise collector. |
 | `FINANCE_BACKFILL_MONTHS` | 12 | How far back a new account's first import reaches (0 to 36). 0 fetches only the newest month. |
 | `FINANCE_POLL_INTERVAL_SECONDS` | 90 | Seconds between collector ticks (60 to 3600). Each tick makes at most one provider request. |
@@ -1394,6 +1396,36 @@ pages for profiles, balances and activities.
   carry over. A new manual connection of that bank is then refused.
 - A 401/403 sets the connection to `needs_reconsent` (retried every 20 minutes, not a storm);
   a 429 pauses the collector for `Retry-After` (at least 60 s).
+
+
+### Lunch Flow (connector)
+
+One collector (`finance/lunchflow.py`) reads every bank the owner connected in Lunch Flow
+(https://docs.lunchflow.app/llms-full.txt, REST API destination, read 2026-11-29). Read-only: GET
+only, to `www.lunchflow.app` (the bare host answers 308; redirects are never followed, so the key
+is never forwarded), `x-api-key` header. Each Lunch Flow account becomes an account of a connection
+of the underlying bank's provider id (`connection.source = lunchflow`, so the page can say "via a
+connector, refreshed daily"): `Lloyds*`, `Barclays*`, `Aqua*`, `Revolut*`, `PayPal*` by name prefix,
+then the owner's `LUNCHFLOW_PROVIDER_MAP`, else a slug of the institution name with its own name
+and the neutral colours. The bank list is not fixed: a new bank in Lunch Flow appears by itself.
+
+- Lunch Flow refreshes a bank about once a day and a PSD2 consent lasts 90 days. The collector
+  reads at most four times a day, never asks Lunch Flow to refresh, and a bank is `stale` only
+  after 30 hours. A consent that ended (account `status` says so, or the bank answers 401/403/404)
+  sets that bank's connection to `needs_reconsent` (the `reconsent` attention item, naming the
+  bank); renewing it in Lunch Flow brings it back at the next read. A refused key marks every
+  bank read through it.
+- `GET /accounts/{id}/transactions` is sent `include_pending=true` and `from`/`to`; the reference
+  says dates filter, the destination FAQ says they do not (all accessible transactions, about 90
+  days, come back), so the answer is filtered here too. Lines are keyed by Lunch Flow's id; a hold
+  the service stops listing is marked declined (a posted line can arrive with a new id).
+- An account `name` can be an IBAN or a person's name: it is never stored or shown. The display
+  name is "<bank> \u00b7 <currency>" and only the last four digits of an IBAN-like value are kept.
+  The logo URL is never fetched. Balance currency comes from the balance answer, else the account,
+  else a transaction; with none, the account is skipped, never guessed.
+- A manual connection of the same provider is taken over on the first successful read (accounts
+  archived and kept, name and colours carried over); a new manual one is refused afterwards.
+- No automatic own-transfer pairing: Lunch Flow gives no merchant category code.
 
 ### Monzo (OAuth, your own account)
 
