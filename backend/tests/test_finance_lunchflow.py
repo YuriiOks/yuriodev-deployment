@@ -733,3 +733,45 @@ async def test_a_failing_account_is_logged_by_kind_only(db_url, make_dashboards_
         r for r in caplog.records if getattr(r, "event", "") == "finance.lunchflow_account_failed"
     ]
     assert (failed.account, failed.kind, failed.status) == ("601", "bad_json", 200)
+
+
+TODAY_URL = "/api/dashboards/v1/today?scope=money"
+
+
+async def test_the_money_page_never_presents_available_funds_as_owned_money(
+    db_url, make_dashboards_app, clock
+):
+    fake = sample()
+    fake.accounts = [
+        lf_account(501, 77, "Lloyds Personal", "Account 1"),
+        lf_account(601, 88, "Revolut", "Main"),
+    ]
+    fake.balances["501"] = {"balance": {"amount": 437.03, "currency": "GBP"}}
+    fake.balances["601"] = {"balance": {"amount": 20.0, "currency": "GBP"}}
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as http, client_for(fake) as client:
+        sessions = app.state.dashboards.sessions
+        await lunchflow_collector().collect(client, sessions, clock.now)
+        before = (await http.get(TODAY_URL)).json()
+        accounts = (await http.get(ACCOUNTS_URL)).json()["accounts"]
+        lloyds = next(a for a in accounts if a["provider"] == "lloyds")
+        await http.patch(f"{ACCOUNTS_URL}/{lloyds['id']}", json={"overdraft_limit": 190_000})
+        after = (await http.get(TODAY_URL)).json()
+
+    def facts(body: dict, provider: str) -> dict:
+        return next(r["facts"] for r in body["today"] if r["facts"]["provider"] == provider)
+
+    # both banks report available funds only: nothing is owned money yet
+    assert facts(before, "lloyds")["balances"] == []
+    assert facts(before, "lloyds")["available"] == [{"currency": "GBP", "amount": 43703}]
+    assert facts(before, "lloyds")["unknown_accounts"] == 1
+    assert facts(before, "lloyds")["source"] == "lunchflow"
+    assert before["summary"]["facts"]["complete"] is False
+    assert before["summary"]["facts"]["total"] == 0
+    # a limit makes the Lloyds ledger known (437.03 less 1,900.00); Revolut is still unknown
+    assert facts(after, "lloyds")["balances"] == [{"currency": "GBP", "amount": -146297}]
+    assert facts(after, "lloyds")["available"] == []
+    assert facts(after, "lloyds")["unknown_accounts"] == 0
+    assert facts(after, "revolut")["unknown_accounts"] == 1
+    assert after["summary"]["facts"]["complete"] is False
+    assert after["summary"]["facts"]["total"] == -146297
