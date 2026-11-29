@@ -6,6 +6,7 @@ import { useAssistant } from '../../../hooks/useAssistant';
 import type { AssistantConfirm, AssistantScope } from '../../../services/dashboards/assistantApi';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import type { AssistantStrings } from '../../../services/dashboards/assistantStrings';
+import AnswerText from './AnswerText';
 import styles from './Ask.module.css';
 
 const LIMIT = 2000;
@@ -75,8 +76,8 @@ const Confirm: React.FC<{ confirm: AssistantConfirm; busy: boolean; onDecide: (d
 };
 
 /**
- * "Ask Claude" on a Today view: a question box, three suggested questions, and the answer streaming in as plain text (line breaks kept, never
- * read as markup). A tool at work is a quiet line; Stop aborts; the conversation goes on for follow-ups until "New conversation". A write the
+ * "Ask Claude" on a Today view: a question box, three suggested questions, and the answer streaming in as text (line breaks kept, a little
+ * markdown tidied by `AnswerText`, never read as markup). A tool at work is a quiet line; Stop aborts; the conversation goes on for follow-ups until "New conversation". A write the
  * assistant wants to make is shown in words and happens only on Approve. Every refusal and failure is the page's own text.
  */
 const AskCard: React.FC<{ scope: AssistantScope }> = ({ scope }) => {
@@ -111,7 +112,7 @@ const AskCard: React.FC<{ scope: AssistantScope }> = ({ scope }) => {
           {assistant.turns.map((turn) => (
             <div key={turn.id} className={styles.turn}>
               <strong className={styles.question}>{turn.question}</strong>
-              {turn.answer && <p className={styles.answer}>{turn.answer}</p>}
+              {turn.answer && <AnswerText text={turn.answer} />}
               {turn.stop === 'aborted' && <span className={styles.note}>{s.stopped}</span>}
               {turn.stop === 'cap' && <span className={styles.note}>{s.stops.cap}</span>}
               {turn.stop === 'refused' && <span className={styles.note}>{s.stops.refused}</span>}

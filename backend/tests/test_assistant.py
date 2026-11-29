@@ -147,6 +147,13 @@ async def test_a_plain_answer_streams_and_the_request_has_the_documented_shape(
     assert "2026-11-22" in body["system"]
     assert "financial advice" in body["system"]
     assert "did not get from a tool result" in body["system"]
+    # The answer is plain text in a narrow card: the prompt forbids markdown and fixes the house forms.
+    assert "no markdown syntax at all" in body["system"]
+    assert 'start with "- "' in body["system"]
+    assert "ending with a colon" in body["system"]
+    assert "£134.00, €0.21, ₴4,000.00" in body["system"]
+    assert "≈" in body["system"]
+    assert '"29 Nov"' in body["system"]
     assert body["messages"] == [{"role": "user", "content": "What is due?"}]
     assert [t["name"] for t in body["tools"]] == [
         "today",
