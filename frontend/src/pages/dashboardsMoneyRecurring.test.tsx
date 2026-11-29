@@ -910,11 +910,14 @@ describe('the Money page: the recurring manager, the rest', () => {
     renderAt(`${PATH}?view=recurring`);
     const panel = await managerPanel();
     const gym = (await panel.findByText('Gym')).closest('li') as HTMLElement;
-    await user.click(within(gym).getByRole('button', { name: 'Deactivate: Gym' }));
+    // The row's own buttons only show from 64rem (CSS); the menu is the way at any width.
+    await user.click(within(gym).getByRole('button', { name: 'Actions: Gym' }));
+    await user.click(within(gym).getByRole('menuitem', { name: 'Deactivate' }));
     await waitFor(() => expect(api.callsTo('PATCH', '/finance/recurring/r-2')[0]?.body).toEqual({ is_active: false }));
     // Switched off, it is still where it was, with the way back.
-    expect(await within((await panel.findByText('Gym')).closest('li') as HTMLElement).findByRole('button', { name: 'Activate: Gym' })).toBeInTheDocument();
-    await user.click(within(gym).getByRole('button', { name: 'Delete: Gym' }));
+    await user.click(within((await panel.findByText('Gym')).closest('li') as HTMLElement).getByRole('button', { name: 'Actions: Gym' }));
+    expect(await within(gym).findByRole('menuitem', { name: 'Activate' })).toBeInTheDocument();
+    await user.click(within(gym).getByRole('menuitem', { name: 'Delete' }));
     expect(within(gym).getByText('Delete Gym for good?')).toBeInTheDocument();
     expect(api.callsTo('DELETE', '/finance/recurring/r-2')).toHaveLength(0);
     await user.click(within(gym).getByRole('button', { name: 'Yes, delete' }));
@@ -931,7 +934,7 @@ describe('the Money page: the recurring manager, the rest', () => {
     const form = within(panel.getByRole('form', { name: 'Add payment' }));
     await user.clear(form.getByLabelText('Currency'));
     await user.type(form.getByLabelText('Currency'), 'EUR');
-    const account = form.getByLabelText('Account');
+    const account = form.getByLabelText('Paying account');
     const options = within(account).getAllByRole('option');
     const linked = options.find((option) => option.textContent?.includes('GBP'));
     if (linked) await user.selectOptions(account, linked as HTMLOptionElement);
