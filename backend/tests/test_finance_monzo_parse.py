@@ -234,7 +234,7 @@ def test_a_pot_knows_its_account_and_its_goal_when_there_is_one():
     [
         ("groceries", -500, "groceries"),
         ("general", 700, "income"),
-        ("bills", -9_000, "housing_utilities"),
+        ("bills", -9_000, "other"),
     ],
 )
 def test_a_transaction_gets_a_normalised_category_and_keeps_monzos_own(code, amount, category):

@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.http import UpstreamError, get_json_capped
 from src.dashboards.finance.base import AccountData, ProviderDefaults, TransactionData
-from src.dashboards.finance.categories import categorize
+from src.dashboards.finance.categories import categorize, merchant_name
 from src.dashboards.finance.monzo_auth import (
     API_URL,
     TokenView,
@@ -417,5 +417,7 @@ def parse_transaction(row: Any, account_currency: str) -> TransactionData:
         internal_transfer=internal,
         declined=declined,
         settled_at=settled,
-        category=categorize("monzo", code, amount, internal),
+        category=categorize(
+            "monzo", code, amount, internal, merchant_name(name, text(row.get("description"), 500))
+        ),
     )

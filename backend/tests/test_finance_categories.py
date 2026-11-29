@@ -109,7 +109,7 @@ def test_a_card_payment_is_sorted_by_its_merchant_category_code(code, expected):
         ("eating_out", -100, "eating_out"),
         ("groceries", -100, "groceries"),
         ("transport", -100, "transport"),
-        ("bills", -100, "housing_utilities"),
+        ("bills", -100, "other"),  # a grab bag: not housing as a whole
         ("entertainment", -100, "entertainment"),
         ("holidays", -100, "entertainment"),
         ("shopping", -100, "shopping"),
@@ -314,3 +314,105 @@ async def test_the_tools(db_url, make_dashboards_app):
     assert "Invalid category" in bad_category.content[0].text
     assert bad_month.is_error
     assert "Invalid month" in bad_month.content[0].text
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Clearpay", "debt"),
+        ("CLEARPAY GBP", "debt"),
+        ("Klarna*Store Example", "debt"),
+        ("Zilch Technology", "debt"),
+        ("PAYPAL *PAYIN3", "debt"),
+        ("PayPal Pay in 3", "debt"),
+        ("Bupa Insurance Service", "health"),
+        ("Boots Pharmacy", "health"),
+        ("Corner Pharmacy", "health"),
+        ("Netflix.com", "subscriptions"),
+        ("APPLE.COM/BILL", "subscriptions"),
+        ("Google Play Store", "subscriptions"),
+        ("Microsoft 365 Family", "subscriptions"),
+        ("Tesco Stores 1234", "groceries"),
+        ("SAINSBURY'S S/MKTS", "groceries"),
+        ("Lidl GB", "groceries"),
+        ("Uber *Trip", "transport"),
+        ("TfL Travel Charge", "transport"),
+        ("Trainline", "transport"),
+        ("Uber Eats", "eating_out"),  # a more specific rule comes before "uber"
+        ("Tesco Mobile", "housing_utilities"),  # and before "tesco"
+        ("Enterprise Rent-A-Car", "transport"),  # and before "rent"
+        ("Westshire Council Tax", "housing_utilities"),
+        ("British Gas", "housing_utilities"),
+        ("Octopus Energy", "housing_utilities"),
+        ("Thames Water", "housing_utilities"),
+        ("Virgin Media", "housing_utilities"),
+        ("EE Limited", "housing_utilities"),
+        ("Monthly rent", "housing_utilities"),
+    ],
+)
+def test_a_well_known_merchant_is_sorted_by_name_before_the_banks_category(name, expected):
+    # whatever the bank called it: Monzo's "bills" and a card's utility code both lose to the name
+    assert categorize("monzo", "bills", -1_000, False, name) == expected
+    assert categorize("monobank", "4900", -1_000, False, name) == expected
+    assert categorize("monzo", None, -1_000, False, name.upper()) == expected
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Greenfield Cafe", "Bolton Books", "Parent Teacher Fund", "Notional Ltd", "Eerie", None, ""],
+)
+def test_a_name_matches_whole_words_only(name):
+    assert categorize("monzo", "shopping", -1_000, False, name) == "shopping"
+
+
+def test_the_banks_category_still_decides_for_an_unknown_merchant():
+    assert categorize("monzo", "groceries", -100, False, "Corner Shop Example") == "groceries"
+    assert categorize("monobank", "5812", -100, False, "Corner Cafe") == "eating_out"
+    assert categorize("monzo", "bills", -100, False, "Some Merchant") == "other"
+
+
+def test_a_move_between_own_accounts_and_money_in_are_not_sorted_by_name():
+    assert categorize("monzo", "bills", -100, True, "Clearpay") == "transfers"
+    assert categorize("monzo", "general", 5_000, False, "Clearpay") == "income"
+
+
+def test_a_payment_to_a_person_is_not_decided_by_its_reference():
+    from src.dashboards.finance.categories import merchant_name
+
+    assert merchant_name("A Person", "rent for november") == "A Person"
+    assert merchant_name(None, "Netflix") == "Netflix"
+    assert merchant_name(None, "") is None
+    assert categorize("monzo", "general", -100, False, merchant_name("A Person", "rent")) == "other"
+
+
+async def test_the_rules_reach_stored_lines_and_never_an_owners_choice(db_url, make_dashboards_app):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH):
+        await seed(app)
+        await execute(
+            db_url,
+            "UPDATE finance.account SET provider = 'monzo'",
+            "UPDATE finance.transaction "
+            "SET category_code = 'bills', category = 'housing_utilities'",
+            "UPDATE finance.transaction SET counterparty = 'Clearpay' WHERE external_id = 'ext-1'",
+            "UPDATE finance.transaction SET counterparty = 'Bupa Insurance Service' "
+            "WHERE external_id = 'ext-2'",
+            "UPDATE finance.transaction SET category_override = 'shopping' "
+            "WHERE external_id = 'ext-2'",
+            "UPDATE finance.transaction SET counterparty = 'Unknown Utility Ltd' "
+            "WHERE external_id = 'ext-4'",
+        )
+        changed = await recompute_categories(app.state.dashboards.sessions)
+        again = await recompute_categories(app.state.dashboards.sessions)
+        rows = await scalar(
+            db_url,
+            "SELECT string_agg(external_id || '=' || category || '/' "
+            "|| coalesce(category_override, '-'), ',' ORDER BY external_id) "
+            "FROM finance.transaction WHERE NOT internal_transfer AND amount < 0",
+        )
+
+    assert again == 0
+    assert changed >= 3
+    assert "ext-1=debt/-" in rows
+    assert "ext-2=health/shopping" in rows  # the derived one moves, the owner's choice stays
+    assert "ext-4=other/-" in rows  # "bills" no longer means housing as a whole
