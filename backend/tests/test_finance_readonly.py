@@ -139,17 +139,18 @@ def test_wise_parsers_refuse_a_malformed_answer():
 
 
 def test_starling_parsers_refuse_a_malformed_answer():
-    for call, body in (
-        (starling.parse_listing, {}),
-        (starling.parse_listing, {"accounts": [1]}),
-        (starling.parse_feed, []),
-        (starling.parse_feed, {"feedItems": [1]}),
-        (starling.parse_spaces, []),
-        (starling.parse_spaces, {"savingsGoals": [1]}),
-        (starling.parse_spaces, {"spendingSpaces": [1]}),
-    ):
+    calls = (
+        lambda: starling.parse_listing({}),
+        lambda: starling.parse_listing({"accounts": [1]}),
+        lambda: starling.parse_feed([], "GBP"),
+        lambda: starling.parse_feed({"feedItems": [1]}, "GBP"),
+        lambda: starling.parse_spaces([], "p"),
+        lambda: starling.parse_spaces({"savingsGoals": [1]}, "p"),
+        lambda: starling.parse_spaces({"spendingSpaces": [1]}, "p"),
+    )
+    for call in calls:
         with pytest.raises(UpstreamError):
-            call(body, *(["x"] if call is starling.parse_spaces else []))  # type: ignore[call-arg]
+            call()
     with pytest.raises(UpstreamError):
         starling.parse_account({"type": "PRIMARY"}, [], None)
     with pytest.raises(UpstreamError):
