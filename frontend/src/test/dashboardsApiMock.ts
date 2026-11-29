@@ -6,7 +6,7 @@ import { localDate } from '../services/dashboards/liveTime';
  * every call, applies writes to its own lists so a re-read sees them, and can be told which requests to refuse.
  */
 
-export type FailKey = 'bootstrap' | 'summary' | 'tasks' | 'events' | 'create' | 'patch' | 'delete' | 'createEvent' | 'projects' | 'createProject' | 'patchProject' | 'financeAccounts' | 'financeSummary' | 'financeTransactions' | 'financeMore' | 'financeCategories' | 'financeProviders' | 'financeRecurring' | 'financeUpcoming' | 'financeAttention' | 'today' | 'recurringWrite' | 'recurringIssues' | 'attentionWrite' | 'manualWrite' | 'manualConnection' | 'manualAccount';
+export type FailKey = 'bootstrap' | 'summary' | 'tasks' | 'events' | 'create' | 'patch' | 'delete' | 'createEvent' | 'projects' | 'createProject' | 'patchProject' | 'financeAccounts' | 'financeSummary' | 'financeTransactions' | 'financeMore' | 'financeCategories' | 'financeProviders' | 'financeRecurring' | 'financeUpcoming' | 'financeAttention' | 'today' | 'recurringWrite' | 'recurringIssues' | 'attentionWrite' | 'manualWrite' | 'manualConnection' | 'manualAccount' | 'accountPatch';
 
 export interface Call {
   readonly method: string;
@@ -292,6 +292,29 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
     if (path === '/finance/manual/currencies') {
       if (!api.finance.manualCurrencies) return json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
       return json({ currencies: api.finance.manualCurrencies.map((code) => ({ code, exponent: 2 })) });
+    }
+    const accountPatch = /^\/finance\/accounts\/([\w-]+)$/.exec(path);
+    if (accountPatch && method === 'PATCH') {
+      const account = api.finance.accounts.find((row) => row.id === accountPatch[1]);
+      if (!account) return json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
+      if (api.fail.has('accountPatch')) return failure();
+      if (typeof body?.overdraft_limit === 'number') {
+        const limit = body.overdraft_limit;
+        account.overdraft_limit = limit;
+        account.overdraft_limit_source = 'owner';
+        // As the server does: with only available funds known, the owner's limit makes the balance derived (available less the limit).
+        if (account.balance_basis === 'available' || account.balance_basis === 'derived') {
+          const reported = typeof account.available_amount === 'number' ? account.available_amount : (account.available_minor as number);
+          account.available_amount = reported;
+          account.available_minor = reported;
+          account.balance_basis = 'derived';
+          account.balance_derived = true;
+          account.balance = reported - limit;
+          account.own_balance_minor = reported - limit - ((account.credit_limit as number) ?? 0);
+          account.display_own_balance_minor = null;
+        }
+      }
+      return json(account);
     }
     const connectionPatch = /^\/finance\/manual\/connections\/([\w-]+)$/.exec(path);
     if (connectionPatch && method === 'PATCH') {

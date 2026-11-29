@@ -55,8 +55,8 @@ describe('display', () => {
   it('in pounds: sums the converted accounts into one approximate figure with the originals behind it, and leaves a currency with no rate as it is', () => {
     const shown = shownTotals(accounts, 'base');
     expect(shown).toEqual([
-      { amount: 44300, currency: 'GBP', approx: true, originals: [{ amount: 650000, currency: 'UAH' }, { amount: 21000, currency: 'USD' }], pots: 5000, potsApprox: false },
-      { amount: 99900, currency: 'JPY', approx: false, originals: [], pots: 0, potsApprox: false },
+      { amount: 44300, currency: 'GBP', approx: true, originals: [{ amount: 650000, currency: 'UAH' }, { amount: 21000, currency: 'USD' }], pots: 5000, potsApprox: false, uncounted: 0 },
+      { amount: 99900, currency: 'JPY', approx: false, originals: [], pots: 0, potsApprox: false, uncounted: 0 },
     ]);
     expect(unconvertedCurrencies(accounts)).toEqual(['JPY']);
   });
@@ -70,8 +70,16 @@ describe('display', () => {
     ]);
   });
 
+  it('never adds an account whose balance is unknown (only available funds), and counts it as left out', () => {
+    const known = acct('k', 'GBP', 10000, { amount: 10000, currency: 'GBP' });
+    const unknown = acct('u', 'GBP', 43700, null, { basis: 'available' });
+    expect(shownTotals([known, unknown], 'native')).toEqual([{ amount: 10000, currency: 'GBP', approx: false, originals: [], pots: 0, potsApprox: false, uncounted: 1 }]);
+    expect(shownTotals([known, unknown], 'base')[0]).toMatchObject({ amount: 10000, uncounted: 1 });
+    expect(shownTotals([unknown], 'native')).toEqual([{ amount: 0, currency: 'GBP', approx: false, originals: [], pots: 0, potsApprox: false, uncounted: 1 }]);
+  });
+
   it('is exact, not approximate, when every converted account is already in the display currency', () => {
-    expect(shownTotals([acct('a', 'GBP', 100, gbp(100))], 'base')).toEqual([{ amount: 100, currency: 'GBP', approx: false, originals: [], pots: 0, potsApprox: false }]);
+    expect(shownTotals([acct('a', 'GBP', 100, gbp(100))], 'base')).toEqual([{ amount: 100, currency: 'GBP', approx: false, originals: [], pots: 0, potsApprox: false, uncounted: 0 }]);
   });
 
   it('gives the grand total from the server when it has one, else from the converted accounts, else none', () => {

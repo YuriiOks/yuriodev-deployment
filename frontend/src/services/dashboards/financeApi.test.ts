@@ -42,9 +42,9 @@ describe('finance parsers', () => {
       ],
     });
     expect(parsed?.connections).toEqual([
-      { id: null, provider: 'acme-bank', status: 'ok', lastOkAt: '2026-11-23T09:00:00Z', manual: false, displayName: null, lastError: 'timeout', stale: true, staleSince: '2026-11-22T09:00:00Z' },
-      { id: null, provider: 'globex-bank', status: 'needs_reconsent', lastOkAt: null, manual: false, displayName: null, lastError: null, stale: false, staleSince: null },
-      { id: 'c-9', provider: 'hand-bank', status: 'ok', lastOkAt: '2026-11-01T00:00:00Z', manual: true, displayName: 'Hand Bank', lastError: null, stale: false, staleSince: null },
+      { id: null, provider: 'acme-bank', status: 'ok', lastOkAt: '2026-11-23T09:00:00Z', manual: false, displayName: null, lastError: 'timeout', stale: true, staleSince: '2026-11-22T09:00:00Z', source: null },
+      { id: null, provider: 'globex-bank', status: 'needs_reconsent', lastOkAt: null, manual: false, displayName: null, lastError: null, stale: false, staleSince: null, source: null },
+      { id: 'c-9', provider: 'hand-bank', status: 'ok', lastOkAt: '2026-11-01T00:00:00Z', manual: true, displayName: 'Hand Bank', lastError: null, stale: false, staleSince: null, source: null },
     ]);
     expect(parseAccounts({ nope: [] })).toBeNull();
     expect(parseAccounts(null)).toBeNull();
@@ -171,7 +171,7 @@ describe('finance parsers', () => {
     expect(parseTransactions({ transactions: [], next_cursor: null })?.nextCursor).toBeNull();
     expect(parseTransactions({})).toBeNull();
     const summary = parseSummary({ month: '2026-11', as_of: null, currencies: [{ currency: 'GBP', accounts: 2, balance: 100, own_balance: 90, spent: 10, received: 20 }, { currency: 'zz' }] });
-    expect(summary?.currencies).toEqual([{ currency: 'GBP', accounts: 2, balance: 100, ownBalance: 90, spent: 10, received: 20 }]);
+    expect(summary?.currencies).toEqual([{ currency: 'GBP', accounts: 2, balance: 100, ownBalance: 90, spent: 10, received: 20, balanceComplete: true }]);
     expect(summary?.month).toBe('2026-11');
     const read = parseSummary({ currencies: [], as_of: '2026-11-20T09:00:00Z', as_of_newest: '2026-11-24T10:30:00Z', as_of_oldest: '2026-11-20T09:00:00Z' });
     expect(read).toMatchObject({ asOf: '2026-11-20T09:00:00Z', asOfNewest: '2026-11-24T10:30:00Z', asOfOldest: '2026-11-20T09:00:00Z' });

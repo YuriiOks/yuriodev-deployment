@@ -1,6 +1,6 @@
 import type { Converted, FinanceAccount, FinanceSummary } from './financeApi';
 import type { MoneyDisplay } from './preferences';
-import { isPot, type Bank } from './wallet';
+import { isPot, isUnknown, isEmpty, type Bank } from './wallet';
 
 /** One figure on screen: an amount in a currency; `approx` when it was converted (shown with "≈"), with the originals it stands for. */
 export interface Shown {
@@ -13,6 +13,8 @@ export interface Shown {
   readonly pots: number;
   /** The pots part is itself approximate: a pot in another currency was converted into it (the rest may be plain). */
   readonly potsApprox: boolean;
+  /** Open accounts of this currency left out of the figure because their balance is unknown (only available funds are reported). */
+  readonly uncounted: number;
 }
 
 /** An open account the server really converted (it is in another currency than the display one) and has a display figure for. */
@@ -30,9 +32,16 @@ export function hasConversion(accounts: readonly FinanceAccount[]): boolean {
  */
 export function shownTotals(accounts: readonly FinanceAccount[], mode: MoneyDisplay): Shown[] {
   const open = accounts.filter((account) => !account.archived);
-  const natives = new Map<string, { amount: number; pots: number }>();
+  const natives = new Map<string, { amount: number; pots: number; uncounted: number }>();
+  const skipped = new Map<string, number>();
   const converted = new Map<string, { amount: number; pots: number; approx: boolean; potsApprox: boolean; originals: Map<string, number> }>();
   for (const account of open) {
+    // An unknown balance is not money owned: it is counted as left out and never added.
+    if (isUnknown(account)) {
+      skipped.set(account.currency, (skipped.get(account.currency) ?? 0) + 1);
+      if (!natives.has(account.currency) && !converted.has(account.currency)) natives.set(account.currency, { amount: 0, pots: 0, uncounted: 0 });
+      continue;
+    }
     const useDisplay = mode === 'base' && account.display !== null;
     const target = useDisplay ? (account.display as Converted) : { amount: account.ownBalance, currency: account.currency };
     const pots = isPot(account) ? target.amount : 0;
@@ -47,7 +56,7 @@ export function shownTotals(accounts: readonly FinanceAccount[], mode: MoneyDisp
       }
       converted.set(target.currency, entry);
     } else {
-      const entry = natives.get(target.currency) ?? { amount: 0, pots: 0 };
+      const entry = natives.get(target.currency) ?? { amount: 0, pots: 0, uncounted: 0 };
       entry.amount += target.amount;
       entry.pots += pots;
       natives.set(target.currency, entry);
@@ -60,6 +69,7 @@ export function shownTotals(accounts: readonly FinanceAccount[], mode: MoneyDisp
     originals: [...entry.originals.entries()].map(([code, amount]) => ({ amount, currency: code })),
     pots: entry.pots,
     potsApprox: entry.potsApprox,
+    uncounted: 0,
   }));
   // A currency the server did convert into is one figure with its converted parts; an unconverted account of that same currency joins it.
   const rest: Shown[] = [];
@@ -69,11 +79,17 @@ export function shownTotals(accounts: readonly FinanceAccount[], mode: MoneyDisp
       const index = fromConverted.indexOf(into);
       fromConverted[index] = { ...into, amount: into.amount + entry.amount, pots: into.pots + entry.pots };
     } else {
-      rest.push({ amount: entry.amount, currency, approx: false, originals: [], pots: entry.pots, potsApprox: false });
+      rest.push({ amount: entry.amount, currency, approx: false, originals: [], pots: entry.pots, potsApprox: false, uncounted: 0 });
     }
   }
+  // Which figure each skipped account belongs to: its own currency's, or the display currency's when that currency was converted into it.
+  const allShown = [...fromConverted, ...rest];
+  for (const [code, count] of skipped) {
+    const own = allShown.find((shown) => shown.currency === code) ?? allShown.find((shown) => shown.originals.some((original) => original.currency === code));
+    if (own) allShown[allShown.indexOf(own)] = { ...own, uncounted: own.uncounted + count };
+  }
   // The display currency first (the converted accounts are one figure in it), then the currencies that could not be converted, in the order they came.
-  return [...fromConverted, ...rest];
+  return allShown;
 }
 
 /**
@@ -84,7 +100,7 @@ export function shownTotals(accounts: readonly FinanceAccount[], mode: MoneyDisp
 export function sortBanks(banks: readonly Bank[]): Bank[] {
   const rank = (bank: Bank) => {
     const open = bank.accounts.filter((account) => !account.archived);
-    const empty = open.every((account) => account.balance === 0 && account.ownBalance === 0);
+    const empty = open.every(isEmpty);
     // The size is told in the display currency (what the server converted); an account it could not convert has no size to compare.
     const size = open.reduce((sum, account) => sum + (account.display?.amount ?? 0), 0);
     return [bank.connection?.status === 'needs_reconsent' ? 0 : 1, empty ? 1 : 0, -Math.abs(size)] as const;
@@ -94,6 +110,9 @@ export function sortBanks(banks: readonly Bank[]): Bank[] {
     .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.key[2] - b.key[2] || a.index - b.index)
     .map(({ bank }) => bank);
 }
+
+/** How many open accounts a total leaves out (only available funds are known for them). */
+export const uncountedCount = (accounts: readonly FinanceAccount[]): number => accounts.filter((account) => !account.archived && isUnknown(account)).length;
 
 /** The grand total in the display currency: the server's when it sends one, else the converted accounts' sum; null when nothing was converted. */
 export function grandTotal(accounts: readonly FinanceAccount[], summary: FinanceSummary | null): { amount: number; currency: string; approx: boolean } | null {

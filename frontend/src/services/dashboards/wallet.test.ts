@@ -46,8 +46,8 @@ describe('wallet', () => {
       acct('card', { ownBalance: -3000, balance: 7000, creditLimit: 10000 }),
     ]);
     expect(totals).toEqual([
-      { currency: 'GBP', own: 4000, pots: 2000, accounts: 3 },
-      { currency: 'EUR', own: 700, pots: 0, accounts: 1 },
+      { currency: 'GBP', own: 4000, pots: 2000, accounts: 3, uncounted: 0 },
+      { currency: 'EUR', own: 700, pots: 0, accounts: 1, uncounted: 0 },
     ]);
   });
 

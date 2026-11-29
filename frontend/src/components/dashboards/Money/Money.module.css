@@ -1232,3 +1232,58 @@
   height: 100%;
   object-fit: contain;
 }
+
+/* Money a bank reports only as "available" (overdraft included): quiet, neither debt nor money. */
+.availableAmount {
+  composes: dashNum from '../../../assets/styles/dashboard-type.module.css';
+  color: var(--dash-t2);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.bankAvailable {
+  composes: dashNum from '../../../assets/styles/dashboard-type.module.css';
+  font-size: var(--dash-fs-title);
+  font-weight: 700;
+  line-height: var(--dash-lh-title);
+  white-space: nowrap;
+}
+
+.derivedMark {
+  margin-inline-start: var(--space-1);
+  color: var(--dash-t2);
+  cursor: help;
+}
+
+.incomplete {
+  position: relative;
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  font-weight: 400;
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.incompleteTip {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: 2;
+  display: none;
+  width: max-content;
+  max-width: 16rem;
+  padding: var(--space-1) var(--space-2);
+  color: var(--dash-t1);
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-edge);
+  border-radius: var(--dash-r-control);
+  text-decoration: none;
+  white-space: normal;
+}
+
+.incomplete:hover .incompleteTip,
+.incomplete:focus .incompleteTip {
+  display: block;
+}

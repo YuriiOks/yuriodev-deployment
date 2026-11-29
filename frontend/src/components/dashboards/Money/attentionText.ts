@@ -53,6 +53,8 @@ export function useSentence(item: AttentionItem, name: string, mode: MoneyDispla
     case 'overdraft':
       return own === null ? fill(r.needsLook, { name }) : fill(r.sentence.overdraft, { name, over: own });
     case 'overdrawn':
+      // A bank that reports only available funds (no balance, no amount): the server says so in its facts.
+      if (item.facts.balance_basis === 'available') return fill(t.money.basis.attention.sentence, { name });
       return own === null ? fill(r.needsLook, { name }) : fill(r.sentence.overdrawn, { name, over: own });
     case 'reconsent':
       return fill(r.sentence.reconsent, { bank: name });
@@ -99,6 +101,7 @@ export function useFact(item: AttentionItem, mode: MoneyDisplay): string {
     case 'overdraft':
       return own === null ? r.needsLookShort : fill(r.fact.overdraft, { over: own });
     case 'overdrawn':
+      if (item.facts.balance_basis === 'available') return t.money.basis.attention.fact;
       return own === null ? r.needsLookShort : fill(r.fact.overdrawn, { over: own });
     case 'reconsent':
       return r.fact.reconsent;
@@ -146,7 +149,7 @@ export function useCardFact(item: AttentionItem, mode: MoneyDisplay): string {
     case 'overdraft':
       return own === null ? r.needsLookShort : fill(r.card.overdraft, { over: own });
     case 'overdrawn':
-      return r.card.overdrawn;
+      return item.facts.balance_basis === 'available' ? t.money.basis.attention.card : r.card.overdrawn;
     case 'reconsent':
       return r.card.reconsent;
     case 'stale_statement': {
@@ -208,7 +211,7 @@ export function useDetailRows(item: AttentionItem, mode: MoneyDisplay): DetailRo
       add(d.overBy, money(num(f.over_by), item.currency));
       break;
     case 'overdrawn':
-      add(d.balance, money(num(f.balance), item.currency));
+      if (f.balance_basis !== 'available') add(d.balance, money(num(f.balance), item.currency));
       add(d.overdraftLimit, d.none);
       break;
     case 'reconsent':
