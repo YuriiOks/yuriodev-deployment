@@ -725,7 +725,7 @@ async def upsert_transactions(
             "original_currency": None,
             "description": i.description,
             "counterparty": i.counterparty,
-            "category_code": None,
+            "category_code": i.category_code,
             "balance_after": None,
             "pending": i.pending,
             "internal_transfer": False,

@@ -517,7 +517,7 @@ async def test_one_odd_row_is_skipped_and_a_null_id_gets_a_stable_key(
     assert counts["skipped"] >= 3  # three rows, plus the account without a currency
     ids = await scalar(
         db_url,
-        "SELECT string_agg(external_id, ',' ORDER BY external_id) FROM finance.transaction t "
+        "SELECT string_agg(t.external_id, ',' ORDER BY t.external_id) FROM finance.transaction t "
         "JOIN finance.account a ON a.id = t.account_id WHERE a.external_id = 'lf-501'",
     )
     assert ids is not None
@@ -545,8 +545,8 @@ async def test_a_settled_line_replaces_a_pending_one_that_had_no_id(
 
     rows = await scalar(
         db_url,
-        "SELECT string_agg(external_id || ':' || pending::text, ',') FROM finance.transaction t "
-        "JOIN finance.account a ON a.id = t.account_id WHERE a.external_id = 'lf-501'",
+        "SELECT string_agg(t.external_id || ':' || t.pending::text, ',') "
+        "FROM finance.transaction t JOIN finance.account a ON a.id = t.account_id WHERE a.external_id = 'lf-501'",
     )
     assert rows == "real_1:false"
 
