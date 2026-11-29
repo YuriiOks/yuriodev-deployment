@@ -60,6 +60,10 @@ class AccountOut(BaseModel):
     currency: str
     mask_last4: str | None
     balance: int  # exactly as the provider sends it: with a credit card it includes the limit
+    # `ledger`: a booked balance; `available`: the bank only gave what can be spent (overdraft
+    # included) and no overdraft limit is set, so the ledger is unknown; `derived`: that figure
+    # less the owner's overdraft limit.
+    balance_basis: Literal["ledger", "available", "derived"]
     credit_limit: int
     own_balance_minor: int  # balance minus credit_limit: the owner's own money
     balance_at: datetime
@@ -111,6 +115,8 @@ class AccountOut(BaseModel):
         # What can be spent: the balance plus the overdraft of a current or business account (a
         # credit card's balance already counts its limit, a pot or jar has no overdraft).
         available = row.balance + ((limit or 0) if row.kind in OVERDRAFT_KINDS else 0)
+        if row.balance_basis != "ledger" and row.available_amount is not None:
+            available = row.available_amount  # the bank's own "can be spent"
         values["overdraft_limit"] = limit
         values["overdraft_limit_bank"] = bank
         source = "owner" if owner is not None else "bank" if bank is not None else None

@@ -100,10 +100,19 @@ async def get_json_capped(
     params: Mapping[str, str | int] | None = None,
     max_bytes: int = MAX_BODY_BYTES,
     deadline: float = TOTAL_DEADLINE_SECONDS,
+    parse_float: Callable[[str], Any] | None = None,
 ) -> tuple[Any, httpx.Headers]:
-    """GET `url` and parse a JSON body of at most `max_bytes`; raise UpstreamError otherwise."""
+    """GET `url` and parse a JSON body of at most `max_bytes`; raise UpstreamError otherwise.
+    `parse_float=Decimal` keeps decimal numbers exact (money never passes through a float)."""
     return await request_json_capped(
-        client, "GET", url, headers=headers, params=params, max_bytes=max_bytes, deadline=deadline
+        client,
+        "GET",
+        url,
+        headers=headers,
+        params=params,
+        max_bytes=max_bytes,
+        deadline=deadline,
+        parse_float=parse_float,
     )
 
 
@@ -172,6 +181,7 @@ async def request_json_capped(
     form: Mapping[str, str] | None = None,
     max_bytes: int = MAX_BODY_BYTES,
     deadline: float = TOTAL_DEADLINE_SECONDS,
+    parse_float: Callable[[str], Any] | None = None,
 ) -> tuple[Any, httpx.Headers]:
     """Send the request and parse a 200 JSON body of at most `max_bytes`; raise UpstreamError
     otherwise."""
@@ -188,7 +198,7 @@ async def request_json_capped(
         accepts=is_json,
     )
     try:
-        return json.loads(body), response_headers
+        return json.loads(body, parse_float=parse_float), response_headers
     except ValueError:  # json.JSONDecodeError and UnicodeDecodeError
         raise UpstreamError("bad_json", 200) from None
 

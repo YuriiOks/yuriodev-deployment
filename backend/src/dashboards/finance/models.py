@@ -98,6 +98,11 @@ class Account(FinanceBase):
     mask_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     balance: Mapped[int] = mapped_column(BigInteger, nullable=False)
     credit_limit: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    # Where `balance` comes from (migration `dashboards_0027`): `ledger` (booked), `available`
+    # (the bank only gave what can be spent, overdraft included: `available_amount`) or `derived`
+    # (that figure less the owner's overdraft limit).
+    balance_basis: Mapped[str] = mapped_column(String(12), nullable=False, server_default="ledger")
+    available_amount: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     balance_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # How a page presents it (migration `dashboards_0011`): the kind, a pot's current account and

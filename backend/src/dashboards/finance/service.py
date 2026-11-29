@@ -125,6 +125,10 @@ async def set_overdraft(
     if row.kind not in OVERDRAFT_KINDS and limit is not None:
         raise invalid("Only a current or business account has an overdraft")
     row.overdraft_limit_override = limit
+    if row.balance_basis != "ledger" and row.available_amount is not None:
+        # only an available figure is known: the ledger is it less the limit the owner now says
+        row.balance = row.available_amount - (limit or 0)
+        row.balance_basis = "available" if limit is None else "derived"
     if commit:
         await session.commit()
     oldest = await session.scalar(

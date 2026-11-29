@@ -184,10 +184,11 @@ def parse_profiles(body: Any) -> list[tuple[int, bool]]:
 def minor_units(value: object, currency: str) -> int:
     """A decimal number of the answer as exact minor units; one with more decimals than the
     currency has, a bool or a huge one is refused."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    if isinstance(value, bool) or not isinstance(value, int | float | Decimal):
         raise bad()
     try:
-        scaled = Decimal(repr(value)) * (10 ** exponent(currency))
+        exact = value if isinstance(value, Decimal) else Decimal(repr(value))
+        scaled = exact * (10 ** exponent(currency))
     except InvalidOperation:
         raise bad() from None
     if scaled != scaled.to_integral_value() or abs(scaled) >= MAX_MINOR:

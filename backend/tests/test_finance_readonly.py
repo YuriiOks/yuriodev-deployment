@@ -1,6 +1,7 @@
 """The bank providers can only read: GET, a fixed host, https, a path that stays on it."""
 
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -36,6 +37,17 @@ def recording():
         return json_response({"ok": True})
 
     return seen, httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+async def test_bank_get_keeps_decimal_numbers_exact():
+    def handler(request: httpx.Request) -> httpx.Response:
+        stream = httpx.ByteStream(b'{"amount": 437.03, "n": 3}')
+        return httpx.Response(200, headers={"content-type": "application/json"}, stream=stream)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        body = await bank_get(client, WISE_HOST, "/x", headers={})
+    assert body == {"amount": Decimal("437.03"), "n": 3}
+    assert isinstance(body["amount"], Decimal)
 
 
 async def test_bank_get_sends_one_get_over_https_to_the_fixed_host():
@@ -89,6 +101,7 @@ def test_the_provider_modules_cannot_send_anything_but_a_get():
 @pytest.mark.parametrize(
     ("value", "currency", "expected"),
     [
+        (Decimal("310.86"), "GBP", 31086),
         (310.86, "GBP", 31086),
         (12.5, "EUR", 1250),
         (0, "GBP", 0),
