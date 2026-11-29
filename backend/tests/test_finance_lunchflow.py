@@ -688,3 +688,48 @@ async def test_the_overdraft_limit_of_the_manual_account_is_carried_over_on_take
         "FROM finance.account WHERE external_id = 'lf-501'",
     )
     assert state == "-146297:derived:190000"
+
+
+async def test_a_skipped_row_names_its_field_and_json_type_but_never_a_value(
+    db_url, make_dashboards_app, clock, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    secret = "VALUE-SENTINEL-2291"
+    fake = sample()
+    fake.txs["501"] = [
+        {**lf_tx("a", "2026-11-20", -1.0), "date": None},
+        {**lf_tx("b", "2026-11-20", -1.0), "amount": secret},
+        {**lf_tx("c", "2026-11-20", -1.0), "amount": True},
+        secret,
+        lf_tx("ok", "2026-11-20", -4.5),
+    ]
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+
+    skipped = {
+        (r.field, r.json_type): r.count
+        for r in caplog.records
+        if getattr(r, "event", "") == "finance.lunchflow_rows_skipped"
+    }
+    assert skipped == {
+        ("date", "null"): 1,
+        ("amount", "string"): 1,
+        ("amount", "boolean"): 1,
+        ("row", "string"): 1,
+    }
+    assert secret not in "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
+
+
+async def test_a_failing_account_is_logged_by_kind_only(db_url, make_dashboards_app, clock, caplog):
+    caplog.set_level(logging.DEBUG)
+    fake = sample()
+    fake.failures["/api/v1/accounts/601/transactions"] = json_response({"oops": 1})
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH), client_for(fake) as client:
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+
+    (failed,) = [
+        r for r in caplog.records if getattr(r, "event", "") == "finance.lunchflow_account_failed"
+    ]
+    assert (failed.account, failed.kind, failed.status) == ("601", "bad_json", 200)
