@@ -824,10 +824,21 @@ def _connection_rows(
     then the banks we read (most recently read first), then the hand-entered ones (the newest
     balance date first), each with what it holds."""
     held: dict[uuid.UUID, Counter[str]] = defaultdict(Counter)
+    available: dict[uuid.UUID, Counter[str]] = defaultdict(Counter)
+    unknown: Counter[uuid.UUID] = Counter()
     balance_date: dict[uuid.UUID, datetime] = {}
     for account in accounts:
         if not account.archived:
-            held[account.connection_id][account.currency] += account.balance - account.credit_limit
+            if account.balance_basis == "available":
+                # Only what can be spent is known (an overdraft is in it): never owned money.
+                shown = account.available_amount
+                figure = account.balance if shown is None else shown
+                available[account.connection_id][account.currency] += figure
+                unknown[account.connection_id] += 1
+            else:
+                held[account.connection_id][account.currency] += (
+                    account.balance - account.credit_limit
+                )
             known = balance_date.get(account.connection_id)
             if known is None or account.balance_at > known:
                 balance_date[account.connection_id] = account.balance_at
@@ -856,9 +867,14 @@ def _connection_rows(
                 "stale": stale,
                 "colors": provider_colors(link.provider, link),
                 "provider_name": provider_name(link.provider, link),
+                "source": link.source,
                 "balances": [
                     {"currency": c, "amount": a} for c, a in sorted(held[link.id].items())
                 ],
+                "available": [
+                    {"currency": c, "amount": a} for c, a in sorted(available[link.id].items())
+                ],
+                "unknown_accounts": unknown[link.id],
             },
         )
         rows.append((key, row))

@@ -75,7 +75,9 @@ def register(
     @server.tool(structured_output=False)
     async def finance_balances() -> str:
         """Per currency: the total balance of the open accounts and the money spent and received
-        this month (in the configured time zone), all in minor units."""
+        this month (in the configured time zone), all in minor units. An account of which only the
+        available funds are known (balance_basis "available") is left out of the totals and the
+        answer says so (balance_complete false)."""
         async with scope("finance_balances") as (session, now):
             display = await service.display_for(session, display_currency, now)
             summary = await service.summary(session, now, zone, display)
