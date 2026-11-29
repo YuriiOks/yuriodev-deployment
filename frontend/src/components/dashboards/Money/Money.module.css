@@ -1090,10 +1090,62 @@
 }
 
 .spendRow {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/* The category's name is the row's one link, stretched over the whole row. */
+.spendName::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.spendRow:hover .spendName {
+  text-decoration: underline;
+}
+
+.monthStep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.monthName {
+  min-width: 8rem;
+  color: var(--dash-t1);
+  font-weight: 700;
+  text-align: center;
+}
+
+.monthButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--dash-edge);
+  border-radius: var(--dash-r-control);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-title);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.monthButton:hover:not(:disabled) {
+  background: var(--dash-chip);
+  color: var(--dash-t1);
+}
+
+.monthButton:disabled {
+  cursor: default;
+  opacity: 0.4;
 }
 
 .spendBody {
@@ -1114,6 +1166,7 @@
 .spendName {
   color: var(--dash-t1);
   font-weight: 700;
+  text-decoration: none;
 }
 
 .spendNumbers {

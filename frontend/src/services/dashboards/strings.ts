@@ -218,6 +218,13 @@ export interface Strings {
     readonly spendNothing: string;
     readonly spendFailed: string;
     readonly spendNote: string;
+    readonly monthLabel: string;
+    readonly monthPrevious: string;
+    readonly monthNext: string;
+    /** A category row of the spending report: it opens the transactions of that category and month. */
+    readonly spendOpen: string;
+    /** The month chip of the transactions list ("{month}") and the label of the button that removes it. */
+    readonly monthFilterOff: string;
     readonly vsPrevious: string;
     readonly vsPreviousBy: string;
     readonly spendLessBy: string;
@@ -559,6 +566,11 @@ export const STRINGS: Record<Lang, Strings> = {
       spendNothing: 'Трат в этом месяце пока нет.',
       spendFailed: 'Не удалось загрузить траты по категориям.',
       spendNote: 'Переводы между своими счетами и копилками в траты не входят.',
+      monthLabel: 'Месяц',
+      monthPrevious: 'Предыдущий месяц',
+      monthNext: 'Следующий месяц',
+      spendOpen: 'Операции: {category}, {month}',
+      monthFilterOff: 'Показать все месяцы: {month}',
       vsPrevious: 'было {amount}',
       vsPreviousBy: 'к {date} было {amount}',
       spendLessBy: 'на {percent}% меньше, чем к {date} за {previous}',
@@ -896,6 +908,11 @@ export const STRINGS: Record<Lang, Strings> = {
       spendNothing: 'No spending this month yet.',
       spendFailed: 'Could not load spending by category.',
       spendNote: 'Transfers between your own accounts and pots are not counted as spending.',
+      monthLabel: 'Month',
+      monthPrevious: 'Previous month',
+      monthNext: 'Next month',
+      spendOpen: 'Transactions: {category}, {month}',
+      monthFilterOff: 'Show all months: {month}',
       vsPrevious: 'was {amount}',
       vsPreviousBy: 'by {date} was {amount}',
       spendLessBy: '{percent}% less than {previous} by {date}',
