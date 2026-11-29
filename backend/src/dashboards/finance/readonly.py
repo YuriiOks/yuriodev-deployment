@@ -43,7 +43,9 @@ async def bank_get(
     ):
         raise UpstreamError("bad_request")  # a bug, never input: no part of it is repeated
     body, _ = await get_json_capped(
-        client, f"https://{host}{path}", headers=headers,
+        client,
+        f"https://{host}{path}",
+        headers=headers,
         params=params,
         parse_float=Decimal,
         max_bytes=max_bytes,
