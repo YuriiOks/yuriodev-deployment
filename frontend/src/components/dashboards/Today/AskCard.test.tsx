@@ -96,10 +96,11 @@ describe('Ask Claude', () => {
       stream.close();
     });
     await waitFor(() => expect(card.queryByText('Looking at the tasks…')).toBeNull());
-    const answer = card.getByText(/Two tasks:/);
-    // Text, with its line breaks; markup in it is shown as typed, never drawn.
-    expect(answer.textContent).toBe('Two tasks:\n- <b>File the form</b>\n- Book the dentist');
-    expect(answer.querySelector('b')).toBeNull();
+    const answer = card.getByText('Two tasks:');
+    // A "- " run is a real list; markup in it is shown as typed, never drawn.
+    const items = card.getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['<b>File the form</b>', 'Book the dentist']);
+    expect(answer.closest('div')?.querySelector('b')).toBeNull();
     expect(card.getByText('Requests left today: 29')).toBeInTheDocument();
     await waitFor(() => expect(card.getByLabelText('Question')).toHaveFocus());
     // Enter sends and goes on in the same conversation; Shift+Enter is a new line.
@@ -113,6 +114,35 @@ describe('Ask Claude', () => {
     // "New conversation" forgets it.
     await user.click(card.getByRole('button', { name: 'New conversation' }));
     expect(card.queryByText('Second.')).toBeNull();
+  });
+
+  it('tidies a little markdown while it streams: a chunk that ends mid-marker shows it as typed until its partner arrives, then bold; a heading is a bold label and bullets are a list', async () => {
+    const stream = controlled();
+    fakeServer([() => stream.response]);
+    const user = userEvent.setup();
+    renderCard();
+    const card = within(screen.getByRole('region', { name: 'Ask Claude' }));
+    await user.click(card.getByRole('button', { name: 'What is overdue?' }));
+    await act(async () => {
+      stream.push('meta', { conversation_id: 'c-1', model: 'm' });
+      stream.push('delta', { text: 'You paid **10 pay' });
+    });
+    // Unpaired marker: text as typed, nothing thrown, nothing bold.
+    expect(await card.findByText('You paid **10 pay')).toBeInTheDocument();
+    expect(document.querySelector('strong strong')).toBeNull();
+    await act(async () => {
+      stream.push('delta', { text: 'ments** today.\n## Today (29 Nov)\n• one\n• two' });
+    });
+    const bold = await card.findByText('10 payments');
+    expect(bold.tagName).toBe('STRONG');
+    expect(card.getByText('Today (29 Nov)').tagName).toBe('P');
+    expect(card.queryByText(/##/)).toBeNull();
+    expect(card.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['one', 'two']);
+    expect(card.queryByText(/\*\*/)).toBeNull();
+    await act(async () => {
+      stream.push(...done());
+      stream.close();
+    });
   });
 
   it('shows a write to confirm in words (an event with its local date, start and end and a warning when it is in the past), writes nothing until Approve, and goes on with the answer', async () => {
