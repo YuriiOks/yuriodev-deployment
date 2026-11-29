@@ -11,6 +11,7 @@
 """
 
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -40,5 +41,7 @@ async def bank_get(
         or any(token in path for token in _FORBIDDEN)
     ):
         raise UpstreamError("bad_request")  # a bug, never input: no part of it is repeated
-    body, _ = await get_json_capped(client, f"https://{host}{path}", headers=headers, params=params)
+    body, _ = await get_json_capped(
+        client, f"https://{host}{path}", headers=headers, params=params, parse_float=Decimal
+    )
     return body

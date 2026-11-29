@@ -1423,6 +1423,18 @@ and the neutral colours. The bank list is not fixed: a new bank in Lunch Flow ap
   name is "<bank> \u00b7 <currency>" and only the last four digits of an IBAN-like value are kept.
   The logo URL is never fetched. Balance currency comes from the balance answer, else the account,
   else a transaction; with none, the account is skipped, never guessed.
+- **Balance basis** (migration `dashboards_0027`, `account.balance_basis` / `available_amount`): the
+  API's own balance is AVAILABLE funds, arranged overdraft included (a current account at -1,500
+  shows +437). The balance call is made with `include_raw=true` and the raw payload is searched
+  for balance objects (`balanceType`, `balanceAmount`, `creditLimitIncluded`): a booked one
+  (`interimBooked`, else `closingBooked`) that does not include the credit limit is the ledger
+  (`ledger`). With only an available figure the account is `available` (the balance is that
+  figure, the page should say "available" and not call it the balance) and `available_minor` is
+  it; once the owner sets an overdraft limit (`PATCH /finance/accounts/{id}`) the ledger is
+  `derived` = available less the limit, now and at every read. JSON decimals are read as exact
+  `Decimal`s (never floats); no `from`/`to` is sent (the whole answer, about two years, is
+  taken and deduped by id). A pending line that comes back posted under a new id (same amount,
+  within 3 days, matching description) settles its own row instead of adding a second.
 - A manual connection of the same provider is taken over on the first successful read (accounts
   archived and kept, name and colours carried over); a new manual one is refused afterwards.
 - No automatic own-transfer pairing: Lunch Flow gives no merchant category code.

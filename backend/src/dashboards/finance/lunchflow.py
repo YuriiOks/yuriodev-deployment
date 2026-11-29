@@ -37,6 +37,7 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import httpx
@@ -59,7 +60,6 @@ SOURCE = "lunchflow"
 READS_PER_DAY = 4
 READ_EVERY = timedelta(hours=24 / READS_PER_DAY)
 CALL_GAP = timedelta(seconds=2)
-HISTORY = timedelta(days=100)  # asked for; the service returns about 90 days
 INSERT_CHUNK = 500
 # Public brands by lower-case name prefix. A bank that must not be named in the repository has no
 # entry: the owner maps it in `LUNCHFLOW_PROVIDER_MAP` (a secret setting), else it gets a slug.
@@ -131,6 +131,84 @@ def mask_of(row: Mapping[str, Any]) -> str | None:
     return tail_digits(row.get("name")) if secret_like(row.get("name")) else None
 
 
+BOOKED = ("interimBooked", "closingBooked")  # a booked balance, best first
+AVAILABLE = ("interimAvailable", "forwardAvailable")
+
+
+def raw_balances(value: Any, found: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Every object of the raw provider payload that is a balance (`balanceType` and
+    `balanceAmount`), wherever the payload nests them."""
+    found = [] if found is None else found
+    if isinstance(value, dict):
+        if "balanceType" in value and "balanceAmount" in value:
+            found.append(value)
+        else:
+            for item in value.values():
+                raw_balances(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            raw_balances(item, found)
+    return found
+
+
+def decimal_of(value: object) -> object:
+    """A GoCardless amount is a string ("-1500.12"): the same exact Decimal as a JSON number."""
+    if isinstance(value, str):
+        try:
+            return Decimal(value.strip())
+        except InvalidOperation:
+            raise bad() from None
+    return value
+
+
+def balances_of(body: Any, currency: str) -> tuple[int | None, int]:
+    """(ledger, available) in minor units. The API's own number is AVAILABLE funds (it includes an
+    arranged overdraft); a ledger balance is taken only from a booked balance of the raw payload
+    that does not include the credit limit."""
+    available = minor_units(amount_of(amount_of(body)), currency)
+    raw = body.get("raw") if isinstance(body, dict) else None
+    found = [
+        item
+        for item in raw_balances(raw)
+        if isinstance(item["balanceAmount"], dict)
+        and item["balanceAmount"].get("currency", currency) == currency
+    ]
+
+    def minor(item: dict[str, Any]) -> int:
+        return minor_units(decimal_of(item["balanceAmount"].get("amount")), currency)
+
+    ledger: int | None = None
+    for wanted in BOOKED:
+        hit = next(
+            (
+                i
+                for i in found
+                if i["balanceType"] == wanted and i.get("creditLimitIncluded") is not True
+            ),
+            None,
+        )
+        if hit is not None:
+            ledger = minor(hit)
+            break
+    for wanted in AVAILABLE:
+        hit = next((i for i in found if i["balanceType"] == wanted), None)
+        if hit is not None:
+            available = minor(hit)
+            break
+    return ledger, available
+
+
+def shown_balance(ledger: int | None, available: int, override: int | None) -> tuple[int, str]:
+    """(balance, basis). A booked balance is the ledger. With only an available figure the
+    ledger is derived as available minus the owner's overdraft limit when he has set one, else the
+    available figure stands and is marked so."""
+    if ledger is not None:
+        return ledger, "ledger"
+    if override is not None:
+        return available - override, "derived"
+    return available, "available"
+
+
 def consent_ended(status: object) -> bool:
     return isinstance(status, str) and any(word in status.lower() for word in ENDED)
 
@@ -194,6 +272,10 @@ def parse_transaction(row: Any, currency: str) -> TransactionData:
     )
 
 
+# currency, the booked (ledger) balance when the raw payload has one, the available figure, lines
+Read = tuple[str, int | None, int, list[TransactionData]]
+
+
 class LunchFlowCollector:
     name = SOURCE
 
@@ -254,7 +336,7 @@ class LunchFlowCollector:
             provider = provider_for(institution, self._own)
             link_ref = f"lf-{safe_id(str(row.get('connection_id', account_id)))}"
             ended = consent_ended(row.get("status"))
-            read: tuple[str, int, list[TransactionData]] | None = None
+            read: Read | None = None
             if not ended:
                 try:
                     read = await self._read_account(client, row, account_id, now, counts)
@@ -281,31 +363,26 @@ class LunchFlowCollector:
         account_id: str,
         now: datetime,
         counts: dict[str, int],
-    ) -> tuple[str, int, list[TransactionData]] | None:
+    ) -> Read | None:
         await self._sleep(CALL_GAP.total_seconds())
-        balance = await self._get(client, f"/accounts/{account_id}/balance")
+        balance = await self._get(
+            client, f"/accounts/{account_id}/balance", {"include_raw": "true"}
+        )
         counts["calls"] += 1
         await self._sleep(CALL_GAP.total_seconds())
-        start = (now - HISTORY).date().isoformat()
-        params: dict[str, str | int] = {
-            "include_pending": "true",
-            "from": start,
-            "to": now.date().isoformat(),
-        }
-        body = await self._get(client, f"/accounts/{account_id}/transactions", params)
+        # No `from`/`to`: the reference and the FAQ disagree, and a service that honours them would
+        # cut the two years it returns whole; every read gets everything and the lines dedupe.
+        body = await self._get(
+            client, f"/accounts/{account_id}/transactions", {"include_pending": "true"}
+        )
         counts["calls"] += 1
         rows = rows_of(body, "transactions")
         currency = self._currency(row, balance, rows)
         if currency is None:
             return None  # no currency anywhere: nothing is guessed
-        minor = minor_units(amount_of(amount_of(balance)), currency)
-        floor = (now - HISTORY).date()
-        items = [
-            item
-            for item in (parse_transaction(r, currency) for r in rows)
-            if item.booked_at.date() >= floor
-        ]
-        return currency, minor, items
+        ledger, available = balances_of(balance, currency)
+        items = [parse_transaction(r, currency) for r in rows]
+        return currency, ledger, available, items
 
     @staticmethod
     def _currency(row: dict[str, Any], balance: Any, rows: list[Any]) -> str | None:
@@ -328,7 +405,7 @@ class LunchFlowCollector:
         provider: str,
         institution: str,
         link_ref: str,
-        read: tuple[str, int, list[TransactionData]] | None,
+        read: Read | None,
         ended: bool,
         now: datetime,
     ) -> tuple[int, int]:
@@ -346,17 +423,25 @@ class LunchFlowCollector:
                 return 0, 0
             if read is None:
                 return 0, 0
-            currency, balance, items = read
+            currency, ledger, available, items = read
             mask = mask_of(row)
             kind_text = str(row.get("type", row.get("account_type", ""))).lower()
             kind = "credit_card" if any(h in kind_text for h in CREDIT_HINTS) else "current"
             external = f"lf-{safe_id(str(row.get('id')))}"
+            override = await session.scalar(
+                select(Account.overdraft_limit_override).where(
+                    Account.provider == provider, Account.external_id == external
+                )
+            )
+            balance, basis = shown_balance(ledger, available, override)
             values = {
                 "name": f"{shown} · {currency}",
                 "type": None,
                 "currency": currency,
                 "mask_last4": mask,
                 "balance": balance,
+                "balance_basis": basis,
+                "available_amount": available,
                 "credit_limit": 0,
                 "balance_at": now,
                 "kind": kind,
@@ -445,6 +530,80 @@ class LunchFlowCollector:
                 link.last_error = kind
 
 
+MATCH_DAYS = 3
+
+
+def same_text(first: str, second: str) -> bool:
+    one = " ".join(re.findall(r"[a-z0-9]+", first.lower()))
+    two = " ".join(re.findall(r"[a-z0-9]+", second.lower()))
+    return bool(one and two and (one == two or one in two or two in one))
+
+
+async def match_settled(
+    session: AsyncSession, account_id: uuid.UUID, items: list[TransactionData]
+) -> None:
+    """A pending line can come back posted under a new id. A posted line that is new, and a held
+    one the service no longer lists with the same amount, within three days and a matching
+    description, are one payment: the held row takes the new id (so the upsert settles it in
+    place, keeping what the owner did to it) instead of a second row being added."""
+    ids = [item.external_id for item in items]
+    known: set[str] = set()
+    for index in range(0, len(ids), INSERT_CHUNK):
+        known.update(
+            await session.scalars(
+                select(Transaction.external_id).where(
+                    Transaction.account_id == account_id,
+                    Transaction.external_id.in_(ids[index : index + INSERT_CHUNK]),
+                )
+            )
+        )
+    fresh = sorted(
+        (i for i in items if not i.pending and i.external_id not in known),
+        key=lambda i: i.booked_at,
+    )
+    if not fresh:
+        return
+    listed = set(ids)
+    held = [
+        row
+        for row in (
+            await session.execute(
+                select(
+                    Transaction.id,
+                    Transaction.external_id,
+                    Transaction.amount,
+                    Transaction.booked_at,
+                    Transaction.description,
+                ).where(
+                    Transaction.account_id == account_id,
+                    Transaction.pending.is_(True),
+                    Transaction.declined.is_(False),
+                )
+            )
+        ).all()
+        if row.external_id not in listed
+    ]
+    used: set[uuid.UUID] = set()
+    for item in fresh:
+        near = [
+            (abs((row.booked_at - item.booked_at).total_seconds()), row)
+            for row in held
+            if row.id not in used
+            and row.amount == item.amount
+            and abs((row.booked_at - item.booked_at).days) <= MATCH_DAYS
+            and same_text(row.description, item.description)
+        ]
+        if not near:
+            continue
+        _, best = min(near, key=lambda pair: pair[0])
+        used.add(best.id)
+        await session.execute(
+            update(Transaction)
+            .where(Transaction.id == best.id)
+            .values(external_id=item.external_id)
+        )
+
+
 async def upsert_transactions(
     session: AsyncSession, account_id: uuid.UUID, items: list[TransactionData]
 ) -> tuple[int, int]:
@@ -452,6 +611,7 @@ async def upsert_transactions(
     pending line the service no longer lists was dropped by the bank and is marked so."""
     if not items:
         return 0, 0
+    await match_settled(session, account_id, items)
     rows = [
         {
             "account_id": account_id,
