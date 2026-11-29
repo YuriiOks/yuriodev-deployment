@@ -127,8 +127,8 @@ def test_wise_parsers_refuse_a_malformed_answer():
         parse_balances([{"id": 0}], False)
     with pytest.raises(UpstreamError):
         parse_balances([{"id": 5, "currency": "GBP", "amount": 3}], False)
+    wrong = {"id": 5, "currency": "GBP", "amount": {"currency": "EUR", "value": 1}}
     with pytest.raises(UpstreamError):
-        wrong = {"id": 5, "currency": "GBP", "amount": {"currency": "EUR", "value": 1}}
         parse_balances([wrong], False)
     hidden = [{"id": 5, "currency": "GBP", "visible": False}]
     assert parse_balances(hidden, False) == []
