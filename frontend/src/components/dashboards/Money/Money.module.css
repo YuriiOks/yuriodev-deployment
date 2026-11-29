@@ -1270,7 +1270,7 @@
   position: absolute;
   inset-block-start: 100%;
   inset-inline-start: 0;
-  z-index: 2;
+  z-index: var(--z-raised);
   display: none;
   width: max-content;
   max-width: 16rem;
