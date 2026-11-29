@@ -263,14 +263,6 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       }
       return json({ items: found, missing: keys.filter((key) => !found.some((entry) => entry.key === key)), accepted });
     }
-    const accountPatch = /^\/finance\/accounts\/([\w-]+)$/.exec(path);
-    if (accountPatch && method === 'PATCH') {
-      if (api.fail.has('attentionWrite')) return failure();
-      const account = api.finance.accounts.find((row) => row.id === accountPatch[1]);
-      if (!account) return json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
-      Object.assign(account, body);
-      return json(account);
-    }
     const attentionAction = /^\/finance\/attention\/(snooze|dismiss|restore)$/.exec(path);
     if (attentionAction && method === 'POST') {
       if (api.fail.has('attentionWrite')) return failure();
@@ -297,7 +289,8 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
     if (accountPatch && method === 'PATCH') {
       const account = api.finance.accounts.find((row) => row.id === accountPatch[1]);
       if (!account) return json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
-      if (api.fail.has('accountPatch')) return failure();
+      if (api.fail.has('accountPatch') || api.fail.has('attentionWrite')) return failure();
+      Object.assign(account, body);
       if (typeof body?.overdraft_limit === 'number') {
         const limit = body.overdraft_limit;
         account.overdraft_limit = limit;
