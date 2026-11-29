@@ -72,8 +72,8 @@ MONZO_CATEGORIES = {
     "income": "income",
 }
 
-# Starling's `spendingCategory` (https://api.starlingbank.com/api/openapi.json, feed items) and Wise's
-# activity `type` (https://docs.wise.com/api-reference/legacy/activity/activitylist). The column
+# Starling's `spendingCategory` (https://api.starlingbank.com/api/openapi.json) and Wise's activity
+# `type` (https://docs.wise.com/api-reference/legacy/activity/activitylist). The column
 # `category_code` holds 16 characters, so the keys are cut to 16 too: a re-run of the rules from
 # the stored code (`maintenance.recompute_categories`) must find the same entry.
 STARLING_CATEGORIES = {

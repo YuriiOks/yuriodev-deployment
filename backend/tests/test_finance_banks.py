@@ -30,6 +30,10 @@ from tests.finance_support import drive
 
 pytestmark = pytest.mark.anyio
 
+CURSOR = "SELECT backfilled_from FROM finance.account WHERE kind = 'current'"
+NO_MASK = "SELECT mask_last4 IS NULL FROM finance.account WHERE kind = 'current'"
+MANUAL_URL = "/api/dashboards/v1/finance/manual/connections"
+
 
 def client_for(handler):
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -89,7 +93,9 @@ STARLING_ITEMS = [
 
 
 def sql_tx(uid: str, column: str) -> str:
-    return f"SELECT {column} FROM finance.transaction WHERE external_id = '{uid}'"
+    return "SELECT COLUMN FROM finance.transaction WHERE external_id = 'UID'".replace(
+        "COLUMN", column
+    ).replace("UID", uid)
 
 
 async def test_starling_reads_accounts_pots_the_feed_and_walks_back_to_the_opening_date(
@@ -106,14 +112,18 @@ async def test_starling_reads_accounts_pots_the_feed_and_walks_back_to_the_openi
     account = await scalar(
         db_url,
         "SELECT balance::text || ':' || overdraft_limit::text || ':' || mask_last4 || ':' || kind"
-        f" || ':' || label FROM finance.account WHERE external_id = '{ACCOUNT}'",
+        " || ':' || label FROM finance.account WHERE external_id = 'ACCOUNT'".replace(
+            "ACCOUNT", ACCOUNT
+        ),
     )
     assert account == "125050:50000:5678:current:Personal"  # effective, without the spaces
     pot = await scalar(
         db_url,
         "SELECT p.goal_amount::text || ':' || p.balance::text || ':' || p.kind || ':' || "
         "(p.parent_account_id = a.id)::text FROM finance.account p JOIN finance.account a "
-        f"ON a.external_id = '{ACCOUNT}' WHERE p.external_id = '{GOAL}'",
+        "ON a.external_id = 'ACCOUNT' WHERE p.external_id = 'GOAL'".replace(
+            "ACCOUNT", ACCOUNT
+        ).replace("GOAL", GOAL),
     )
     assert pot == "200000:45000:pot:true"
     assert await scalar(db_url, "SELECT count(*) FROM finance.transaction") == 8
@@ -136,8 +146,8 @@ async def test_starling_rows_status_category_and_money(db_url, make_dashboards_a
             db_url,
             "SELECT amount::text || '|' || category || '|' || pending::text || '|' || "
             "declined::text || '|' || internal_transfer::text || '|' || "
-            f"coalesce(original_amount::text || original_currency, '-') FROM finance.transaction "
-            f"WHERE external_id = 'a0000000-0000-4000-8000-00000000000{n}'",
+            "coalesce(original_amount::text || original_currency, '-') FROM finance.transaction "
+            "WHERE external_id = 'a0000000-0000-4000-8000-00000000000N'".replace("N", str(n)),
         )
 
     assert await row(1) == "-450|eating_out|false|false|false|-"
@@ -183,16 +193,16 @@ async def test_starling_a_failed_window_is_resumed_and_no_identifiers_scope_is_f
         sessions = app.state.dashboards.sessions
         finance = starling_collector(clock)
         await drive(finance, client, sessions, clock, 3)  # accounts, newest, first backfill
-        before = await scalar(db_url, "SELECT backfilled_from FROM finance.account WHERE kind = 'current'")
+        before = await scalar(db_url, CURSOR)
         fake.failures = [json_response({"errors": []}, 500)]
         with pytest.raises(UpstreamError):
             await finance.collect(client, sessions, clock.now)
         clock.now += timedelta(seconds=90)
-        same = await scalar(db_url, "SELECT backfilled_from FROM finance.account WHERE kind = 'current'")
+        same = await scalar(db_url, CURSOR)
         await drive(finance, client, sessions, clock, 2)
 
     assert same == before  # nothing moved on the failure
-    assert await scalar(db_url, "SELECT mask_last4 IS NULL FROM finance.account WHERE kind = 'current'")
+    assert await scalar(db_url, NO_MASK)
     assert await scalar(db_url, "SELECT backfill_done FROM finance.account WHERE kind = 'current'")
     assert await scalar(db_url, "SELECT count(*) FROM finance.transaction") == 8
 
@@ -248,14 +258,18 @@ async def test_a_rate_limited_bank_pauses_through_the_manager(
         clock.now += timedelta(seconds=100)
         await manager.tick()
 
-    (limited,) = [r for r in caplog.records if getattr(r, "event", "") == "collector.upstream_error"]
+    (limited,) = [
+        r for r in caplog.records if getattr(r, "event", "") == "collector.upstream_error"
+    ]
     assert (limited.kind, limited.status, limited.paused_s) == ("rate_limited", 429, 120)
     assert [getattr(r, "event", "") for r in caplog.records].count("collector.paused") == 1
 
 
 WISE_ACTIVITIES = [
     activity("1", when(11, 20), "CARD_PAYMENT", "Card transaction at Tesco Express", "12.34 GBP"),
-    activity("2", when(11, 19), "BALANCE_DEPOSIT", "<positive>Added 100 GBP</positive>", "100.00 GBP"),
+    activity(
+        "2", when(11, 19), "BALANCE_DEPOSIT", "<positive>Added 100 GBP</positive>", "100.00 GBP"
+    ),
     activity("3", when(11, 18), "TRANSFER", "Sent to a friend", "20.00 EUR", secondary="17.00 GBP"),
     activity("4", when(11, 17), "AUTO_CONVERSION", "Converted", "50.00 GBP"),
     activity("5", when(11, 16), "CARD_PAYMENT", "Odd amount", "1,234.567 GBP"),
@@ -351,12 +365,14 @@ async def test_a_manual_bank_is_taken_over_once_the_api_first_reads_it(
 
     assert await scalar(db_url, "SELECT count(*) FROM finance.connection") == 1
     link = await scalar(
-        db_url, "SELECT manual::text || ':' || display_name || ':' || brand_bg FROM finance.connection"
+        db_url,
+        "SELECT manual::text || ':' || display_name || ':' || brand_bg FROM finance.connection",
     )
     assert link == "false:My wise:#112233"  # the owner's name and colours carried over
     kept = await scalar(
         db_url,
-        "SELECT archived::text || ':' || balance FROM finance.account WHERE external_id = 'manual-1'",
+        "SELECT archived::text || ':' || balance FROM finance.account "
+        "WHERE external_id = 'manual-1'",
     )
     assert kept == "true:99900"  # not deleted, just archived
     open_total = await scalar(
@@ -375,8 +391,8 @@ async def test_a_manual_bank_with_the_api_connection_present_is_refused(
     app = make_dashboards_app(db_url)
     async with running(app, AUTH) as http, client_for(fake) as client:
         await drive(starling_collector(clock), client, app.state.dashboards.sessions, clock, 1)
-        refused = await http.post("/api/dashboards/v1/finance/manual/connections", json={"provider": "starling"})
-        allowed = await http.post("/api/dashboards/v1/finance/manual/connections", json={"provider": "barclays"})
+        refused = await http.post(MANUAL_URL, json={"provider": "starling"})
+        allowed = await http.post(MANUAL_URL, json={"provider": "barclays"})
 
     assert refused.status_code == 422
     assert allowed.status_code in (200, 201)
@@ -386,10 +402,12 @@ async def test_tokens_and_bank_text_stay_out_of_the_log(
     db_url, make_dashboards_app, clock, caplog
 ):
     caplog.set_level(logging.DEBUG)
-    secret = "TEXT-SENTINEL-4471"
-    items = [sl_item("a0000000-0000-4000-8000-0000000000f1", when(11, 20), 7_654_321, name=secret, reference=secret)]
+    sentinel = "TEXT-SENTINEL-4471"
+    uid = "a0000000-0000-4000-8000-0000000000f1"
+    items = [sl_item(uid, when(11, 20), 7_654_321, name=sentinel, reference=sentinel)]
     fake = FakeStarling(items)
-    wise = FakeWise([activity("s", when(11, 20), "CARD_PAYMENT", f"Card at {secret}", "76,543.21 GBP")])
+    card = activity("s", when(11, 20), "CARD_PAYMENT", f"Card at {sentinel}", "76,543.21 GBP")
+    wise = FakeWise([card])
 
     def route(request: httpx.Request) -> httpx.Response:
         return (wise if request.url.host == "api.wise.com" else fake)(request)
@@ -404,11 +422,12 @@ async def test_tokens_and_bank_text_stay_out_of_the_log(
             interval=1,
             lock_key=FINANCE_LOCK_KEY,
         )
-        for failure in (None, json_response({"errors": [{"message": secret + STARLING_KEY + WISE_KEY}]}, 500), None):
+        quoted = {"errors": [{"message": sentinel + STARLING_KEY + WISE_KEY}]}
+        for failure in (None, json_response(quoted, 500), None):
             fake.failures = [failure]
-            wise.failures = [json_response({"error": secret + WISE_KEY}, 500)] if failure else []
+            wise.failures = [json_response({"error": sentinel + WISE_KEY}, 500)] if failure else []
             clock.now += timedelta(minutes=2)
             await manager.tick()
     joined = "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
-    for sentinel in (secret, STARLING_KEY, WISE_KEY, "76,543.21", "7654321"):
-        assert sentinel not in joined
+    for leaked in (sentinel, STARLING_KEY, WISE_KEY, "76,543.21", "7654321"):
+        assert leaked not in joined

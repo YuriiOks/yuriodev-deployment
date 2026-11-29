@@ -66,7 +66,7 @@ async def test_bank_get_refuses_anything_that_could_leave_the_host(host, path):
             await bank_get(client, host, path, headers={})
     assert raised.value.kind == "bad_request"
     assert not seen
-    assert BANK_HOSTS == {STARLING_HOST, WISE_HOST}
+    assert {STARLING_HOST, WISE_HOST} == BANK_HOSTS
 
 
 def test_the_provider_modules_cannot_send_anything_but_a_get():
@@ -82,7 +82,13 @@ def test_the_provider_modules_cannot_send_anything_but_a_get():
 
 @pytest.mark.parametrize(
     ("value", "currency", "expected"),
-    [(310.86, "GBP", 31086), (12.5, "EUR", 1250), (0, "GBP", 0), (1000, "JPY", 1000), (-4.1, "GBP", -410)],
+    [
+        (310.86, "GBP", 31086),
+        (12.5, "EUR", 1250),
+        (0, "GBP", 0),
+        (1000, "JPY", 1000),
+        (-4.1, "GBP", -410),
+    ],
 )
 def test_wise_amounts_become_exact_minor_units(value, currency, expected):
     assert minor_units(value, currency) == expected
@@ -122,7 +128,8 @@ def test_wise_parsers_refuse_a_malformed_answer():
     with pytest.raises(UpstreamError):
         parse_balances([{"id": 5, "currency": "GBP", "amount": 3}], False)
     with pytest.raises(UpstreamError):
-        parse_balances([{"id": 5, "currency": "GBP", "amount": {"currency": "EUR", "value": 1}}], False)
+        wrong = {"id": 5, "currency": "GBP", "amount": {"currency": "EUR", "value": 1}}
+        parse_balances([wrong], False)
     hidden = [{"id": 5, "currency": "GBP", "visible": False}]
     assert parse_balances(hidden, False) == []
     assert parse_profiles([{"id": 3, "type": "business"}]) == [(3, True)]
@@ -156,6 +163,6 @@ def test_starling_parsers_refuse_a_malformed_answer():
     with pytest.raises(UpstreamError):
         starling.parse_item(row, "GBP")
     with pytest.raises(UpstreamError):
-        starling.parse_item({**row, "direction": "IN"}, "EUR")  # an account's feed is its own currency
+        starling.parse_item({**row, "direction": "IN"}, "EUR")  # a feed is in its own currency
     inactive = {"savingsGoals": [{"state": "ARCHIVED"}], "spendingSpaces": [{"state": "ARCHIVED"}]}
     assert starling.parse_spaces(inactive, "p") == []
