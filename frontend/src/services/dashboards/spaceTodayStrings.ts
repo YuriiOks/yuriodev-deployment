@@ -47,6 +47,8 @@ export interface SpaceTodayStrings {
   readonly todayTitle: string;
   readonly todayLink: string;
   readonly todayEmpty: string;
+  /** "and {n} more": the link under a short list to the full view. */
+  readonly todayMore: string;
   readonly busy: string;
   readonly failed: string;
 }
@@ -108,6 +110,7 @@ export const SPACE_TODAY_RU: SpaceTodayStrings = {
   todayTitle: 'Сегодня',
   todayLink: 'Календарь →',
   todayEmpty: 'Сегодня событий нет.',
+  todayMore: 'и ещё {n}',
   busy: 'Занято',
   failed: 'Не удалось загрузить часть данных.',
 };
@@ -169,6 +172,7 @@ export const SPACE_TODAY_EN: SpaceTodayStrings = {
   todayTitle: 'Today',
   todayLink: 'Calendar →',
   todayEmpty: 'No events today.',
+  todayMore: 'and {n} more',
   busy: 'Busy',
   failed: 'Part of the data could not be loaded.',
 };

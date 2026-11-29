@@ -45,6 +45,8 @@ export interface TodayStrings {
   readonly insight: { readonly rose: string; readonly roseText: string; readonly top: string; readonly topText: string };
   readonly banksTitle: string;
   readonly banksLink: string;
+  /** "and {n} more": the link under a short list of banks to the full view. */
+  readonly banksMore: string;
   readonly banksEmpty: string;
   readonly bank: { readonly look: string; readonly updated: string; readonly byHand: string; readonly never: string; readonly owed: string };
   readonly failed: string;
@@ -101,6 +103,7 @@ export const TODAY_RU: TodayStrings = {
   },
   banksTitle: 'Банки сегодня',
   banksLink: 'Кошелёк →',
+  banksMore: 'и ещё {n}',
   banksEmpty: 'Банков пока нет.',
   bank: { look: 'нужен взгляд', updated: 'обновлён {when}', byHand: 'баланс введён вручную {date}', never: 'данных ещё нет', owed: 'долг {amount}' },
   failed: 'Не удалось загрузить часть данных.',
@@ -157,6 +160,7 @@ export const TODAY_EN: TodayStrings = {
   },
   banksTitle: 'Banks today',
   banksLink: 'Wallet →',
+  banksMore: 'and {n} more',
   banksEmpty: 'No banks yet.',
   bank: { look: 'needs a look', updated: 'updated {when}', byHand: 'balance entered by hand {date}', never: 'no data yet', owed: 'owed {amount}' },
   failed: 'Part of the data could not be loaded.',

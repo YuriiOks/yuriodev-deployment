@@ -80,6 +80,8 @@ export interface TodayData {
   readonly stats: readonly TodayStatEntry[];
   readonly breakdown: { readonly code: string; readonly rows: readonly TodayRowEntry[]; readonly insight: TodayInsight | null };
   readonly today: readonly TodayEvent[];
+  /** How many rows the server had for "today" before it cut the list (0 from an older server): more than `today` shows means there are more. */
+  readonly todayTotal: number;
   /** The versions of the image bundles the answer expects, when it names them (null today: the stored copies are drawn). */
   readonly logosVersion: string | null;
   readonly iconsVersion: string | null;
@@ -135,6 +137,7 @@ export function parseToday(body: unknown): TodayData | null {
       return [{ key, kind: str(raw.kind) ?? '', subject: subject(raw.subject), facts: facts(raw.facts), primary, secondary: str(raw.secondary), link: { kind: str(link.kind) ?? '', id: str(link.id), url: str(link.url) } }];
     }),
     queueTotal: int(body.queue_total) ?? 0,
+    todayTotal: int(body.today_total) ?? 0,
     soon: list(body.soon).flatMap((raw): TodaySoonEntry[] => {
       if (!isObject(raw)) return [];
       const key = str(raw.key);

@@ -17,7 +17,7 @@ import AskCard from './AskCard';
 import StreakCard from './StreakCard';
 import { partOfDay } from '../Money/todayModel';
 import styles from './Today.module.css';
-import TodayLayout, { SideCard, SideRow, TodayCard, TodaySoonRow, type TodayAction } from './TodayLayout';
+import TodayLayout, { SideCard, SideMore, SideRow, TodayCard, TodaySoonRow, type TodayAction } from './TodayLayout';
 
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
@@ -246,6 +246,7 @@ const SpaceToday: React.FC<SpaceTodayProps> = ({ space, data, failed, areas, nav
           {data?.assistantEnabled && space !== 'work-2' && <AskCard scope={space} />}
           <SideCard title={s.todayTitle} linkLabel={s.todayLink} linkTo={pagePath('dashboards-calendar')}>
             {events.length === 0 ? <p>{s.todayEmpty}</p> : events.map((event, index) => <SideRow key={`${event.subject.id ?? index}`} when={eventTime(event)} what={event.facts.busy_only === true ? s.busy : (event.subject.name ?? '')} />)}
+            <SideMore shown={events.length} total={data?.todayTotal ?? 0} label={s.todayMore} to={pagePath('dashboards-calendar')} />
           </SideCard>
           {data?.streak && <StreakCard streak={data.streak} today={data.date} />}
         </>
