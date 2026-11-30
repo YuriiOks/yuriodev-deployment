@@ -31,6 +31,7 @@ from src.dashboards.finance.schemas import (
     display_fields,
     provider_totals,
 )
+from src.dashboards.finance.subscriptions import subscriptions_report
 
 type Scope = Callable[[str], AbstractAsyncContextManager[tuple[AsyncSession, datetime]]]
 
@@ -38,8 +39,8 @@ INSTRUCTIONS = (
     " Read-only bank data (finance): accounts with balances, this month's totals and a "
     "transaction search. Amounts are integers in minor units (1250 is 12.50) with an ISO 4217 "
     "currency, signed: money out is negative. Recurring payments (finance_recurring, "
-    "finance_upcoming, finance_attention) are the owner's own notes: a payment is a positive "
-    "amount in minor units."
+    "finance_upcoming, finance_attention, finance_subscriptions) are the owner's own notes: a "
+    "payment is a positive amount in minor units."
 )
 
 
@@ -243,6 +244,20 @@ def register(
         async with scope("finance_upcoming") as (session, now):
             display = await service.display_for(session, display_currency, now)
             found = await recurring_service.upcoming(session, now, zone, display, days)
+            return _json(found.model_dump(mode="json"))
+
+    @server.tool(structured_output=False)
+    async def finance_subscriptions() -> str:
+        """The owner's active subscriptions and whether the bank's own lines show them: each with
+        its amount, currency, monthly equivalent, paying account and a status (seen this period,
+        late, missed, not_seen: no charge found in any account the dashboard reads, ambiguous:
+        found on several accounts), the last matched charge, totals (planned per month, seen this
+        month, the planned amount of the not_seen ones) and untracked: recent charges that look
+        like subscriptions and match no recurring payment (candidates only). It first links the
+        payments whose account it can tell and matches charges, so a call can save that."""
+        async with scope("finance_subscriptions") as (session, now):
+            display = await service.display_for(session, display_currency, now)
+            found = await subscriptions_report(session, now, zone, display)
             return _json(found.model_dump(mode="json"))
 
     @server.tool(structured_output=False)

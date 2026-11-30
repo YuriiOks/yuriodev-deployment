@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.dashboards.finance.brands import COLLECTOR_PROVIDERS, TOKEN_PROVIDERS
 from src.dashboards.finance.categories import categorize, merchant_name
-from src.dashboards.finance.models import Account, Transaction
+from src.dashboards.finance.models import Account, Transaction, subscription_match_ids
 
 BATCH = 1000
 # The codes (ISO 18245) a money transfer carries, the only lines that can be one leg of a move
@@ -78,6 +78,7 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
                     Transaction.category,
                     Transaction.counterparty,
                     Transaction.description,
+                    Transaction.id.in_(subscription_match_ids()).label("pays_subscription"),
                 )
                 .join(Account, Account.id == Transaction.account_id)
                 .where(
@@ -105,13 +106,16 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
             last = rows[-1].id
             changes: list[dict[str, object]] = []
             for row in rows:
-                now = categorize(
-                    row.provider,
-                    row.category_code,
-                    row.amount,
-                    row.internal_transfer,
-                    merchant_name(row.counterparty, row.description),
-                )
+                if row.pays_subscription and not row.internal_transfer:
+                    now = "subscriptions"  # a matched subscription charge: the match decides
+                else:
+                    now = categorize(
+                        row.provider,
+                        row.category_code,
+                        row.amount,
+                        row.internal_transfer,
+                        merchant_name(row.counterparty, row.description),
+                    )
                 if now != row.category:
                     changes.append({"row_id": row.id, "new_category": now})
             if changes:

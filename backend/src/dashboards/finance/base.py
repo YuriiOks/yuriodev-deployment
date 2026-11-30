@@ -37,7 +37,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.http import UpstreamError
 from src.dashboards.finance.maintenance import pair_own_transfers
-from src.dashboards.finance.models import Account, Connection, Transaction
+from src.dashboards.finance.models import (
+    Account,
+    Connection,
+    Transaction,
+    subscription_match_ids,
+)
 from src.dashboards.finance.takeover import take_over_manual
 
 logger = logging.getLogger("yuriodev.finance")
@@ -443,6 +448,8 @@ class FinanceCollector:
                 )
                 fresh["category"] = case(
                     (Transaction.internal_transfer, Transaction.category),
+                    # a line that paid a subscription stays `subscriptions` when fetched again
+                    (Transaction.id.in_(subscription_match_ids()), Transaction.category),
                     else_=chunk.excluded.category,
                 )
                 outcome: Sequence[Any] = (
