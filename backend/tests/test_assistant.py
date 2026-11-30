@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from src.dashboards.assistant.claude_api import MessageBuilder
-from src.dashboards.assistant.tools import Ctx, render, scrub, tools_for
+from src.dashboards.assistant.tools import Ctx, render, scrub, slim_recurring, tools_for
 from src.dashboards.models import Task
 from tests.dashboards_support import AUTH, execute, running, scalar
 from tests.finance_support import seed
@@ -445,6 +445,17 @@ async def test_the_money_page_has_the_finance_tools_and_no_task_tools(
     assert events[-1][1]["stop"] == "end_turn"
     result = api.requests[1]["body"]["messages"][-1]["content"][0]["content"]
     assert '"currencies"' in result
+
+
+def test_a_recurring_payment_goes_to_the_model_without_its_picture_or_empty_fields():
+    row = {
+        "name": "Streaming",
+        "amount": 999,
+        "notes": None,
+        "icon_url": "data:image/png;base64,AAAA",
+        "color": "#123456",
+    }
+    assert slim_recurring(row) == {"name": "Streaming", "amount": 999}
 
 
 def test_tool_results_are_scrubbed_and_capped():

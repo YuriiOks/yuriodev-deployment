@@ -398,7 +398,22 @@ async def _recurring(ctx: Ctx, _: dict[str, Any]) -> Any:
     async with session_scope(ctx.runtime) as session:
         display = await _display(session, ctx)
         rows = await recurring_service.list_recurring(session, ctx.now, ctx.zone, True)
-        return [RecurringOut.from_row(r, display, today).model_dump(mode="json") for r in rows]
+        return [
+            slim_recurring(RecurringOut.from_row(r, display, today).model_dump(mode="json"))
+            for r in rows
+        ]
+
+
+# What the model does not need of a recurring payment: its picture (a data URI is thousands of
+# characters, and a long list was cut off at the cap because of them) and the import's own keys.
+RECURRING_NOISE = frozenset(
+    {"icon_url", "icon_state", "icon_error", "color", "external_ref", "website"}
+)
+
+
+def slim_recurring(row: dict[str, Any]) -> dict[str, Any]:
+    """A recurring payment as the model reads it: no picture fields and no empty ones."""
+    return {k: v for k, v in row.items() if v is not None and k not in RECURRING_NOISE}
 
 
 async def _upcoming(ctx: Ctx, args: dict[str, Any]) -> Any:
