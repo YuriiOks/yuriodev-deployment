@@ -332,6 +332,11 @@ async def test_the_tools(db_url, make_dashboards_app):
         ("APPLE.COM/BILL", "subscriptions"),
         ("Google Play Store", "subscriptions"),
         ("Microsoft 365 Family", "subscriptions"),
+        ("PAYPAL *HETZNER Gunzenhausen DEU", "subscriptions"),  # hosting, paid through PayPal
+        ("LinkedIn Premium", "subscriptions"),
+        ("ZOOM.US 888-799-9666", "subscriptions"),
+        ("CLAUDE.AI SUBSCRIPTION", "subscriptions"),
+        ("Google Workspace Example", "subscriptions"),
         ("Tesco Stores 1234", "groceries"),
         ("SAINSBURY'S S/MKTS", "groceries"),
         ("Lidl GB", "groceries"),
