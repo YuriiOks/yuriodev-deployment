@@ -216,7 +216,7 @@ async def test_discovery_never_takes_a_charge_whose_counterparty_is_only_part_of
         one = await account_of(db_url, "Acme One")
         short = await account_of(db_url, "Zed")
 
-    assert one is None and short is None
+    assert (one, short) == (None, None)
     assert {s["status"] for s in body["subscriptions"]} == {"not_seen"}
 
 
