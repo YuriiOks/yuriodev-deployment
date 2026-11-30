@@ -8,6 +8,7 @@ to 1 says how regular the group is. Money stays integer minor units; only the sc
 import re
 import statistics
 from collections.abc import Sequence
+from itertools import pairwise
 from datetime import date
 from typing import Literal
 
@@ -103,7 +104,7 @@ def analyse(dates: Sequence[date], amounts: Sequence[int]) -> tuple[Frequency, f
     0.3 x min(1, count / 6) + 0.3 x (1 - relative amount spread) + 0.3 x timing regularity
     (1 - stdev / mean of the gaps; 0.5 with one gap, 0 with none) + 0.1 when the frequency is
     regular."""
-    gaps = [(later - earlier).days for earlier, later in zip(dates, dates[1:], strict=False)]
+    gaps = [(later - earlier).days for earlier, later in pairwise(dates)]
     mean_gap = statistics.fmean(gaps) if gaps else 0.0
     frequency = frequency_of_gap(mean_gap) if gaps else "irregular"
     mean_amount = statistics.fmean(amounts)
