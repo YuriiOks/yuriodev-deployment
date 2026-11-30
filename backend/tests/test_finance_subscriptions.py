@@ -199,6 +199,46 @@ async def test_a_payment_the_owner_linked_is_never_moved_and_other_kinds_are_not
     assert by_name(body)["Linked Plan"]["status"] == "not_seen"
 
 
+async def test_discovery_never_takes_a_charge_whose_counterparty_is_only_part_of_the_name(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        await seed(app)
+        await add_transactions(
+            app,
+            tx(60, ACC_A, at(11, 5), -9_000, "Card payment", counterparty="Acme"),
+            tx(61, ACC_A, at(11, 6), -800, "Zed Cloud"),
+        )
+        await add(client, "Acme One", 999, "2026-12-05")
+        await add(client, "Zed", 100, "2026-12-06")  # three letters: too short to look for
+        body = await report(client)
+        one = await account_of(db_url, "Acme One")
+        short = await account_of(db_url, "Zed")
+
+    assert one is None and short is None
+    assert {s["status"] for s in body["subscriptions"]} == {"not_seen"}
+
+
+async def test_a_discovered_payment_keeps_matching_forward_only(db_url, make_dashboards_app):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        await seed(app)
+        await add_transactions(
+            app,
+            tx(60, ACC_A, at(10, 21), -9_000, "Acme One monthly"),
+            tx(61, ACC_A, at(11, 21), -4_000, "Card payment", counterparty="Acme"),
+        )
+        made = await add(client, "Acme One", 999, "2026-11-20")
+        body = await report(client)
+        after = (await client.get(f"{BASE}/recurring/{made['id']}")).json()
+
+    assert after["account_id"] == MAIN
+    assert after["match_text"] == "Acme One"  # what discovery looked for is kept
+    assert after["next_payment_date"] == "2026-11-20"  # the "Acme" charge is not its payment
+    assert by_name(body)["Acme One"]["status"] == "late"
+
+
 # ---- statuses -------------------------------------------------------------------------------
 
 

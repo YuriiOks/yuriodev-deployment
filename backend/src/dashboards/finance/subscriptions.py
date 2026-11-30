@@ -38,6 +38,7 @@ from src.dashboards.finance.recurring import (
     LATE_DAYS,
     frequency_of,
     grace_end,
+    squash,
     text_matches,
 )
 from src.dashboards.finance.recurring_service import (
@@ -53,6 +54,8 @@ from src.dashboards.service import guarded
 
 PERIODS_LOOKED_BACK = 3
 LOOKBACK_FLOOR_DAYS = 30
+MIN_NEEDLE = 4  # letters and digits a name needs to be looked for in every account
+MAX_MATCH_TEXT = 80  # the column's length
 LOOKBACK_CAP_DAYS = 400
 UNTRACKED_DAYS = 400  # about 13 months: enough for a yearly charge to repeat
 MAX_UNTRACKED = 50
@@ -101,6 +104,21 @@ def _needle(row: Recurring) -> tuple[str, bool]:
 def _names(row: Recurring, line: Transaction) -> bool:
     needle, reverse = _needle(row)
     return text_matches(needle, line.counterparty, line.description, reverse=reverse)
+
+
+def _discovery_needle(row: Recurring) -> str | None:
+    """What discovery looks for: `match_text`, else the name (which must fit `match_text`, where
+    it is stored when the payment is linked), at least four letters and digits long."""
+    needle = row.match_text or row.name
+    if len(squash(needle)) < MIN_NEEDLE or len(needle) > MAX_MATCH_TEXT:
+        return None
+    return needle
+
+
+def _discovered(needle: str, line: Transaction) -> bool:
+    """Forward only: the needle inside the line's text, never the counterparty inside the name
+    (a payment "Acme One" must not take every charge of "Acme")."""
+    return text_matches(needle, line.counterparty, line.description, reverse=False)
 
 
 def _gap(row: Recurring, line: Transaction) -> int:
@@ -197,7 +215,12 @@ async def discover(session: AsyncSession, now: datetime, zone: tzinfo) -> dict[u
     result: dict[uuid.UUID, Outcome] = {}
     for row in rows:
         cutoff = now - timedelta(days=lookback_days(row))
-        found = [t for t in lines if t.booked_at >= cutoff and _names(row, t)]
+        needle = _discovery_needle(row)
+        found = (
+            []
+            if needle is None
+            else [t for t in lines if t.booked_at >= cutoff and _discovered(needle, t)]
+        )
         accounts = tuple(sorted({t.account_id for t in found}, key=str))
         if not accounts:
             result[row.id] = ("none", ())
@@ -205,6 +228,10 @@ async def discover(session: AsyncSession, now: datetime, zone: tzinfo) -> dict[u
             result[row.id] = ("ambiguous", accounts)
         else:
             row.account_id = accounts[0]
+            if not row.match_text and needle is not None:
+                # What was looked for is kept, so that `roll_forward` matches this payment the
+                # same way (forward only) and never by a counterparty inside its name.
+                row.match_text = needle
             row.updated_at = now
             result[row.id] = ("linked", accounts)
             _remember(session, row, found, used, taken, now, zone)
