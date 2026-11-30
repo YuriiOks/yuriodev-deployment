@@ -147,6 +147,7 @@ async def test_a_plain_answer_streams_and_the_request_has_the_documented_shape(
     assert "2026-11-22" in body["system"]
     assert "financial advice" in body["system"]
     assert "did not get from a tool result" in body["system"]
+    assert "do not guess why" in body["system"]
     # Plain text in a narrow card: no markdown, the dashboard's own forms.
     assert "no markdown syntax at all" in body["system"]
     assert 'start with "- "' in body["system"]
