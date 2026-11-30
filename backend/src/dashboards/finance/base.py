@@ -448,8 +448,6 @@ class FinanceCollector:
                 )
                 fresh["category"] = case(
                     (Transaction.internal_transfer, Transaction.category),
-                    # a line that paid a subscription stays `subscriptions` when fetched again
-                    (Transaction.id.in_(subscription_match_ids()), Transaction.category),
                     else_=chunk.excluded.category,
                 )
                 outcome: Sequence[Any] = (
@@ -475,6 +473,20 @@ class FinanceCollector:
                     Transaction.external_id.not_in(list(window.items)),
                 )
                 .values(declined=True, pending=False)
+            )
+            # A line that paid a subscription stays `subscriptions` when fetched again (the
+            # upsert above wrote the bank's category over it).
+            await session.execute(
+                update(Transaction)
+                .where(
+                    Transaction.account_id == window.account_id,
+                    Transaction.booked_at >= window.start,
+                    Transaction.booked_at < window.end,
+                    Transaction.internal_transfer.is_(False),
+                    Transaction.category.is_distinct_from("subscriptions"),
+                    Transaction.id.in_(subscription_match_ids()),
+                )
+                .values(category="subscriptions")
             )
             moved = await self._cursor_values(session, window, now)
             await session.execute(
