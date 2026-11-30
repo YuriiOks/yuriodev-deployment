@@ -65,6 +65,8 @@ export interface TodayProps {
   readonly controls?: React.ReactNode;
   /** Where the mark leads (the page above: the way back, so no "Back to" link is needed). */
   readonly markTo?: { readonly to: string; readonly label: string };
+  /** The caller's own top of the page, drawn in place of the header row (a space wears the strip and tabs of its other tabs). */
+  readonly header?: React.ReactNode;
   readonly hello: string;
   /** The one sentence that says what matters now. */
   readonly summary: string;
@@ -153,9 +155,9 @@ export const TodayFrame: React.FC<HeaderProps & { children: React.ReactNode }> =
  * at a time) and a short "due soon" list. Middle: two big figures and one breakdown that ends in a finding. Right: the caller's own cards.
  * Presentational only: it is given everything it shows.
  */
-const TodayLayout: React.FC<TodayProps> = ({ mark, place, placeIsHeading = false, nav, controls, markTo, hello, summary, queue, soon, stats, breakdown, side }) => (
+const TodayLayout: React.FC<TodayProps> = ({ mark, place, placeIsHeading = false, nav, controls, markTo, header, hello, summary, queue, soon, stats, breakdown, side }) => (
   <div className={styles.today}>
-    <TodayHeader mark={mark} place={place} placeIsHeading={placeIsHeading} nav={nav} controls={controls} markTo={markTo} />
+    {header ?? <TodayHeader mark={mark} place={place} placeIsHeading={placeIsHeading} nav={nav} controls={controls} markTo={markTo} />}
     <div className={styles.intro}>
       <h2 className={styles.hello}>
         <span aria-hidden="true" className={styles.hash}>

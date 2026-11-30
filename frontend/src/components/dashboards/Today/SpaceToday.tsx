@@ -1,17 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
+import { useNow } from '../../../hooks/useNow';
 import { useSpaceNames } from '../../../hooks/useSpaceNames';
 import { pagePath } from '../../../data/site';
 import type { TodayData, TodayEvent, TodayQueueEntry, TodaySoonEntry } from '../../../services/dashboards/todayApi';
 import { formatDate } from '../../../services/dashboards/dateFormat';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import type { LiveArea } from '../../../services/dashboards/liveApi';
+import { liveHero } from '../../../services/dashboards/liveLabels';
 import { splitIso } from '../../../services/dashboards/liveTime';
 import type { SpaceTodayStrings } from '../../../services/dashboards/spaceTodayStrings';
 import type { SpaceId, TabId } from '../../../services/dashboards/types';
 import AreaIcon from '../AreaIcon/AreaIcon';
 import ProjectIcon from '../ProjectIcon/ProjectIcon';
 import { areaIconName } from '../../../services/dashboards/areaIcons';
+import SpaceHero from '../SpaceHero/SpaceHero';
 import SpaceTile from '../SpaceTile/SpaceTile';
 import AskCard from './AskCard';
 import StreakCard from './StreakCard';
@@ -142,6 +145,7 @@ const SpaceToday: React.FC<SpaceTodayProps> = ({ space, data, failed, areas, nav
   const { t, lang } = useDashboardLang();
   const s = t.spaceToday;
   const { nameOf } = useSpaceNames();
+  const now = useNow();
   const [firstDone] = useState(doneCount);
   const reload = useRef(onReload);
   useEffect(() => {
@@ -162,6 +166,14 @@ const SpaceToday: React.FC<SpaceTodayProps> = ({ space, data, failed, areas, nav
     const when = text((event as Record<string, unknown>).starts_at);
     const time = when ? splitIso(when)?.time : null;
     return title && time ? fill(s.summary.next, { title, time }) : '';
+  })();
+  // The strip of the space's other tabs, from the same answer: the next event the summary names (no second request).
+  const hero = (() => {
+    const event = summaryFacts.next_event;
+    if (!event || typeof event !== 'object') return null;
+    const title = text((event as Record<string, unknown>).title);
+    const startsAt = text((event as Record<string, unknown>).starts_at);
+    return title && startsAt && !Number.isNaN(Date.parse(startsAt)) ? liveHero({ title, startsAt }, now, t) : null;
   })();
   const open = num(summaryFacts.open) ?? 0;
   const base = !data
@@ -226,6 +238,12 @@ const SpaceToday: React.FC<SpaceTodayProps> = ({ space, data, failed, areas, nav
       place={nameOf(space)}
       placeIsHeading
       nav={nav}
+      header={
+        <div className={styles.spaceTop}>
+          <SpaceHero space={space} hero={hero} />
+          {nav}
+        </div>
+      }
       hello={ownerName ? `${s.greeting[partOfDay(new Date().getHours())]}, ${ownerName}` : s.greeting[partOfDay(new Date().getHours())]}
       summary={[base, next].filter(Boolean).join(' ')}
       queue={{
