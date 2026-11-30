@@ -8,8 +8,8 @@ to 1 says how regular the group is. Money stays integer minor units; only the sc
 import re
 import statistics
 from collections.abc import Sequence
-from itertools import pairwise
 from datetime import date
+from itertools import pairwise
 from typing import Literal
 
 Frequency = Literal["weekly", "monthly", "quarterly", "yearly", "irregular"]
