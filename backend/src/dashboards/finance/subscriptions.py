@@ -405,11 +405,8 @@ async def subscriptions_report(
     ).all()
     reach = await _reach(session, rows, zone)
     ids = {row.account_id for row in rows if row.account_id}
-    providers = dict(
-        (await session.execute(select(Account.id, Account.provider).where(Account.id.in_(ids))))
-        .tuples()
-        .all()
-    )
+    named = await session.execute(select(Account.id, Account.provider).where(Account.id.in_(ids)))
+    providers = {account_id: provider for account_id, provider in named.all()}
     wanted = {row.last_transaction_id for row in rows if row.last_transaction_id}
     last_lines = await session.scalars(select(Transaction).where(Transaction.id.in_(wanted)))
     booked = {t.id: t for t in last_lines}
