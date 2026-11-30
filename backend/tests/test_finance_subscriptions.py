@@ -50,6 +50,18 @@ async def add_transactions(app, *rows):
         session.add_all(rows)
 
 
+async def account_of(db_url, name):
+    """The paying account stored for a payment (invented names only)."""
+    sql = f"SELECT account_id FROM finance.recurring WHERE name = '{name}'"  # noqa: S608
+    return await scalar(db_url, sql)
+
+
+async def category_of(db_url, n):
+    """The stored category of transaction number n of the seed helpers."""
+    sql = f"SELECT category FROM finance.transaction WHERE external_id = 'ext-{n}'"  # noqa: S608
+    return await scalar(db_url, sql)
+
+
 def by_name(body):
     return {s["name"]: s for s in body["subscriptions"]}
 
@@ -88,16 +100,12 @@ async def test_charges_on_one_account_link_the_payment_and_are_remembered(
             tx(60, ACC_A, at(10, 5), -84_000, "Example Hosting"),
             tx(61, ACC_A, at(11, 5), -86_000, "Example Hosting", category_code="5734"),
         )
-        made = await add(client, "Example Hosting", 2_100, "2026-12-05")
+        await add(client, "Example Hosting", 2_100, "2026-12-05")
         first = await report(client)
         second = await report(client)
-        linked = await scalar(
-            db_url, f"SELECT account_id FROM finance.recurring WHERE id = '{made['id']}'"
-        )
+        linked = await account_of(db_url, "Example Hosting")
         matches = await scalar(db_url, "SELECT count(*) FROM finance.recurring_match")
-        marked = await scalar(
-            db_url, "SELECT category FROM finance.transaction WHERE external_id = 'ext-61'"
-        )
+        marked = await category_of(db_url, 61)
 
     item = by_name(first)["Example Hosting"]
     assert str(linked) == MAIN
@@ -130,11 +138,9 @@ async def test_charges_on_several_accounts_link_nothing_and_say_so(db_url, make_
             tx(60, ACC_A, at(11, 5), -9_000, "Acme Streaming"),
             tx(61, ACC_B, at(11, 6), -900, "Acme Streaming"),
         )
-        made = await add(client, "Acme Streaming", 999, "2026-12-05")
+        await add(client, "Acme Streaming", 999, "2026-12-05")
         body = await report(client)
-        linked = await scalar(
-            db_url, f"SELECT account_id FROM finance.recurring WHERE id = '{made['id']}'"
-        )
+        linked = await account_of(db_url, "Acme Streaming")
 
     item = by_name(body)["Acme Streaming"]
     assert linked is None
@@ -176,19 +182,13 @@ async def test_a_payment_the_owner_linked_is_never_moved_and_other_kinds_are_not
             tx(60, ACC_A, at(11, 5), -9_000, "Linked Plan"),
             tx(61, ACC_A, at(11, 6), -7_000, "Acme Electric"),
         )
-        mine = await add(client, "Linked Plan", 999, "2026-12-20", account_id=str(ACC_B))
-        other = await add(client, "Acme Electric", 5_000, "2026-12-20", kind="utility")
+        await add(client, "Linked Plan", 999, "2026-12-20", account_id=str(ACC_B))
+        await add(client, "Acme Electric", 5_000, "2026-12-20", kind="utility")
         body = await report(client)
-        account = await scalar(
-            db_url, f"SELECT account_id FROM finance.recurring WHERE id = '{mine['id']}'"
-        )
+        account = await account_of(db_url, "Linked Plan")
         # every payment with no account is looked for, but only subscriptions are reported
-        electric = await scalar(
-            db_url, f"SELECT account_id FROM finance.recurring WHERE id = '{other['id']}'"
-        )
-        electric_line = await scalar(
-            db_url, "SELECT category FROM finance.transaction WHERE external_id = 'ext-61'"
-        )
+        electric = await account_of(db_url, "Acme Electric")
+        electric_line = await category_of(db_url, 61)
 
     assert str(account) == str(ACC_B)
     assert str(electric) == MAIN
@@ -276,12 +276,7 @@ async def test_a_matched_subscription_line_is_a_subscription_everywhere_and_surv
         await recompute_categories(app.state.dashboards.sessions)
         lines = (await client.get(f"{BASE}/transactions?category=subscriptions")).json()
         categories = (await client.get(f"{BASE}/categories?month=2026-11")).json()
-        stored = [
-            await scalar(
-                db_url, f"SELECT category FROM finance.transaction WHERE external_id = 'ext-{n}'"
-            )
-            for n in (60, 61)
-        ]
+        stored = [await category_of(db_url, 60), await category_of(db_url, 61)]
 
     assert stored == ["subscriptions", "shopping"]  # one line paid the due date; recompute kept it
     assert {t["description"] for t in lines["transactions"]} >= {"Zeta Widgets"}
