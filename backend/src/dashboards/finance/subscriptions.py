@@ -12,9 +12,9 @@ are reported. Nothing is guessed and a payment the owner linked is never touched
 
 `subscriptions_report` is the one function REST, MCP and the assistant call: it runs `discover`
 and `roll_forward` (writes inside a read, idempotent, like `roll_forward` before it) and answers
-with the active subscriptions and their status, totals, and `untracked` candidates: lines of the
-last 60 days that look like subscriptions and match no recurring payment. It creates nothing for
-them.
+with the active subscriptions and their status, totals, and `untracked` candidates: charges of the
+last 13 months that match no recurring payment, grouped and scored by `detection`. It creates
+nothing for them.
 """
 
 import uuid
@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
 from src.dashboards.finance.categories import merchant_name
+from src.dashboards.finance.detection import Frequency, analyse, normalise_merchant
 from src.dashboards.finance.fx import Display
 from src.dashboards.finance.models import Account, Recurring, RecurringMatch, Transaction
 from src.dashboards.finance.recurring import (
@@ -37,7 +38,6 @@ from src.dashboards.finance.recurring import (
     LATE_DAYS,
     frequency_of,
     grace_end,
-    squash,
     text_matches,
 )
 from src.dashboards.finance.recurring_service import (
@@ -54,10 +54,8 @@ from src.dashboards.service import guarded
 PERIODS_LOOKED_BACK = 3
 LOOKBACK_FLOOR_DAYS = 30
 LOOKBACK_CAP_DAYS = 400
-UNTRACKED_DAYS = 60
+UNTRACKED_DAYS = 400  # about 13 months: enough for a yearly charge to repeat
 MAX_UNTRACKED = 50
-REPEAT_GAP_DAYS = (26, 35)  # two charges this far apart (monthly, with the bank's slack)
-REPEAT_TOLERANCE_PERCENT = 5
 
 Status = Literal["seen", "late", "missed", "not_seen", "ambiguous"]
 Outcome = tuple[Literal["linked", "ambiguous", "none"], tuple[uuid.UUID, ...]]
@@ -250,6 +248,7 @@ class SubscriptionItem(BaseModel):
     provider: str | None
     status: Status
     candidate_account_ids: list[uuid.UUID]  # `ambiguous`: the accounts its charges are on
+    category: str | None  # the owner's own free-text category of the payment
     last_matched_on: date | None
     # The last matched charge as the bank booked it (its own currency, which can differ from the
     # plan's: a dollar plan is booked in pounds).
@@ -270,16 +269,22 @@ class SubscriptionTotals(BaseModel):
 
 
 class UntrackedItem(BaseModel):
+    """A candidate subscription found in the bank's lines (nothing is created for it)."""
+
     model_config = _RESPONSE
 
-    counterparty: str
+    name: str  # the normalised merchant name
     currency: str
     count: int
+    frequency: Frequency
+    confidence: float  # 0 to 1: how regular the charges are
+    first_date: date
     last_date: date
     last_amount: int  # positive, as booked
     display_last_amount: int | None
     converted: bool
-    reason: Literal["category", "repeats"]  # category subscriptions, or a monthly repeat
+    provider: str | None  # of the account the last charge was on
+    category: str  # the last charge's category
 
 
 class SubscriptionsOut(BaseModel):
@@ -323,6 +328,9 @@ def _status(
 async def _untracked(
     session: AsyncSession, now: datetime, zone: tzinfo, display: Display
 ) -> list[UntrackedItem]:
+    """Candidates the owner has not entered: money-out lines of the last 13 months that match no
+    recurring payment, grouped by normalised merchant name and currency, kept when a group has
+    two charges or more, or one whose category is already `subscriptions`; best first."""
     today = now.astimezone(zone).date()
     lines = (
         await session.scalars(
@@ -341,51 +349,46 @@ async def _untracked(
     tracked = (await session.scalars(select(Recurring).where(Recurring.is_active.is_(True)))).all()
     groups: dict[tuple[str, str], list[Transaction]] = defaultdict(list)
     for line in lines:
-        if any(_names(row, line) for row in tracked):
-            continue
-        name = merchant_name(line.counterparty, line.description)
-        key = squash(name)
-        if key:
-            groups[(key, line.currency)].append(line)
-    found: list[tuple[date, UntrackedItem]] = []
-    for (_, currency), members in groups.items():
-        by_category = any((m.category_override or m.category) == "subscriptions" for m in members)
-        repeats = _repeats(members, zone)
-        if not (by_category or repeats):
-            continue
+        name = normalise_merchant(merchant_name(line.counterparty, line.description))
+        if name and not any(_names(row, line) for row in tracked):
+            groups[(name, line.currency)].append(line)
+    wanted = {
+        key: members
+        for key, members in groups.items()
+        if len(members) >= 2 or _category_of(members[-1]) == "subscriptions"
+    }
+    last_accounts = {members[-1].account_id for members in wanted.values()}
+    named = await session.execute(
+        select(Account.id, Account.provider).where(Account.id.in_(last_accounts))
+    )
+    providers = {account_id: provider for account_id, provider in named.all()}
+    found: list[UntrackedItem] = []
+    for (name, currency), members in wanted.items():
+        days = [m.booked_at.astimezone(zone).date() for m in members]
+        frequency, confidence = analyse(days, [-m.amount for m in members])
         last = members[-1]
-        day = last.booked_at.astimezone(zone).date()
         found.append(
-            (
-                day,
-                UntrackedItem(
-                    counterparty=merchant_name(last.counterparty, last.description) or "",
-                    currency=currency,
-                    count=len(members),
-                    last_date=day,
-                    last_amount=-last.amount,
-                    display_last_amount=display.convert(-last.amount, currency),
-                    converted=display.converted(currency),
-                    reason="category" if by_category else "repeats",
-                ),
+            UntrackedItem(
+                name=name,
+                currency=currency,
+                count=len(members),
+                frequency=frequency,
+                confidence=confidence,
+                first_date=days[0],
+                last_date=days[-1],
+                last_amount=-last.amount,
+                display_last_amount=display.convert(-last.amount, currency),
+                converted=display.converted(currency),
+                provider=providers.get(last.account_id),
+                category=_category_of(last),
             )
         )
-    found.sort(key=lambda pair: (pair[0], pair[1].counterparty), reverse=True)
-    return [item for _, item in found[:MAX_UNTRACKED]]
+    found.sort(key=lambda u: (-u.confidence, -u.last_date.toordinal(), u.name, u.currency))
+    return found[:MAX_UNTRACKED]
 
 
-def _repeats(members: Sequence[Transaction], zone: tzinfo) -> bool:
-    """Two charges 26 to 35 days apart whose amounts are within 5% of each other."""
-    low, high = REPEAT_GAP_DAYS
-    dated = [(m.booked_at.astimezone(zone).date(), -m.amount) for m in members]
-    for i, (first_day, first_amount) in enumerate(dated):
-        for second_day, second_amount in dated[i + 1 :]:
-            if not low <= (second_day - first_day).days <= high:
-                continue
-            biggest = max(first_amount, second_amount)
-            if abs(first_amount - second_amount) * 100 <= REPEAT_TOLERANCE_PERCENT * biggest:
-                return True
-    return False
+def _category_of(line: Transaction) -> str:
+    return line.category_override or line.category or "other"
 
 
 @guarded
@@ -441,6 +444,7 @@ async def subscriptions_report(
                 account_id=row.account_id,
                 provider=providers.get(row.account_id) if row.account_id else None,
                 status=status,
+                category=row.category,
                 candidate_account_ids=list(outcome[1]) if status == "ambiguous" and outcome else [],
                 last_matched_on=row.last_matched_on,
                 last_matched_amount=None if line is None else abs(line.amount),

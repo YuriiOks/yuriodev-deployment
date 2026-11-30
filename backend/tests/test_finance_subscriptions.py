@@ -7,11 +7,13 @@ Every name and amount is invented.
 
 import json
 import uuid
+from datetime import date, timedelta
 
 import pytest
 from mcp import Client
 
 from src.dashboards.assistant.tools import Ctx, tools_for
+from src.dashboards.finance.detection import analyse, normalise_merchant
 from src.dashboards.finance.maintenance import recompute_categories
 from src.dashboards.finance.subscriptions import monthly_equivalent, period_days
 from tests.dashboards_support import AUTH, running, scalar
@@ -325,17 +327,20 @@ async def test_charges_that_look_like_subscriptions_and_match_nothing_are_candid
         await add(client, "Tracked Radio", 500, "2026-12-03")
         body = await report(client)
 
-    found = {u["counterparty"]: u for u in body["untracked"]}
-    assert [u["counterparty"] for u in body["untracked"]] == [
-        "Gym Example",
-        "Subscription 100% fun",
-        "Mystery Video",
+    found = {u["name"]: u for u in body["untracked"]}
+    assert [u["name"] for u in body["untracked"]] == [
+        "gym example",
+        "subscription 100 fun",
+        "mystery video",
+        "ancient video",
     ]
-    assert found["Gym Example"]["reason"] == "repeats"
-    assert (found["Gym Example"]["count"], found["Gym Example"]["last_amount"]) == (2, 4_600)
-    assert found["Gym Example"]["currency"] == "UAH"
-    assert found["Gym Example"]["display_last_amount"] == 92
-    assert found["Mystery Video"]["reason"] == "category"
+    gym = found["gym example"]
+    assert (gym["count"], gym["frequency"], gym["confidence"]) == (2, "monthly", 0.65)
+    assert (gym["first_date"], gym["last_date"]) == ("2026-10-10", "2026-11-10")
+    assert (gym["last_amount"], gym["currency"], gym["provider"]) == (4_600, "UAH", "sample")
+    assert gym["display_last_amount"] == 92
+    assert found["mystery video"]["confidence"] == 0.35  # one charge, already a subscription
+    assert found["mystery video"]["category"] == "subscriptions"
     assert list(by_name(body)) == ["Tracked Radio"]  # nothing was created for the candidates
 
 
@@ -375,3 +380,30 @@ async def test_the_assistant_reads_subscriptions_on_the_money_and_personal_pages
     assert out["totals"]["not_seen_per_month"]["by_currency"] == [
         {"currency": "USD", "amount": 500}
     ]
+
+
+# ---- detection rules ------------------------------------------------------------------------
+
+
+def test_merchant_names_lose_payment_words_prefixes_references_and_places():
+    assert normalise_merchant("CARD PAYMENT TO Example Video 04/11 GB") == "example video"
+    assert normalise_merchant("PAYPAL *Example Hosting") == "example hosting"
+    assert normalise_merchant("Direct Debit to Acme Water *1234") == "acme water"
+    assert normalise_merchant("POS Example Cloud 889123 London") == "example cloud"
+    assert normalise_merchant("Post Office") == "post office"  # "pos" is a word, not a prefix
+    assert normalise_merchant("London") == "london"  # a name that is only a place stays
+    assert normalise_merchant(None) == ""
+
+
+def test_frequency_and_confidence_follow_the_gaps_and_the_amounts():
+    month = [date(2026, m, 5) for m in range(1, 7)]
+    assert analyse(month, [999] * 6) == ("monthly", 0.99)  # six regular, equal charges
+    week = [date(2026, 1, 1) + timedelta(days=7 * n) for n in range(3)]
+    assert analyse(week, [100, 100, 100])[0] == "weekly"
+    quarter = [date(2026, 1, 1), date(2026, 4, 1)]
+    assert analyse(quarter, [500, 500]) == ("quarterly", 0.65)  # 0.1 + 0.3 + 0.15 + 0.1
+    year = [date(2025, 1, 10), date(2026, 1, 10)]
+    assert analyse(year, [1000, 1000])[0] == "yearly"
+    odd = [date(2026, 1, 1), date(2026, 1, 20)]
+    assert analyse(odd, [100, 100]) == ("irregular", 0.55)
+    assert analyse([date(2026, 1, 1)], [100]) == ("irregular", 0.35)
