@@ -29,9 +29,11 @@ from sqlalchemy import (
     Uuid,
     false,
     func,
+    select,
     true,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.sql import Select
 
 SCHEMA = "finance"
 CONNECTION_STATUSES = ("ok", "needs_reconsent", "paused")
@@ -373,4 +375,14 @@ class RecurringMatch(FinanceBase):
     due_date: Mapped[date] = mapped_column(Date, primary_key=True)
     transaction_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(f"{SCHEMA}.transaction.id", ondelete="CASCADE"), nullable=False
+    )
+
+
+def subscription_match_ids() -> Select[uuid.UUID]:
+    """The transactions that paid a recurring payment of kind `subscription` (a line in
+    `recurring_match`): they are the category `subscriptions`, whatever the bank's code says."""
+    return (
+        select(RecurringMatch.transaction_id)
+        .join(Recurring, Recurring.id == RecurringMatch.recurring_id)
+        .where(Recurring.kind == "subscription")
     )

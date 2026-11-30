@@ -46,6 +46,7 @@ async def test_the_finance_tools_only_read_but_one_notes_a_category(db_url, make
         "finance_update_recurring",
         "finance_upcoming",
         "finance_attention",
+        "finance_subscriptions",
     }  # the owner's own list of payments, also notes
     manual = {
         "finance_add_manual_connection",

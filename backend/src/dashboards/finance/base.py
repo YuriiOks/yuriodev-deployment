@@ -37,7 +37,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.http import UpstreamError
 from src.dashboards.finance.maintenance import pair_own_transfers
-from src.dashboards.finance.models import Account, Connection, Transaction
+from src.dashboards.finance.models import (
+    Account,
+    Connection,
+    Transaction,
+    subscription_match_ids,
+)
 from src.dashboards.finance.takeover import take_over_manual
 
 logger = logging.getLogger("yuriodev.finance")
@@ -468,6 +473,20 @@ class FinanceCollector:
                     Transaction.external_id.not_in(list(window.items)),
                 )
                 .values(declined=True, pending=False)
+            )
+            # A line that paid a subscription stays `subscriptions` when fetched again (the
+            # upsert above wrote the bank's category over it).
+            await session.execute(
+                update(Transaction)
+                .where(
+                    Transaction.account_id == window.account_id,
+                    Transaction.booked_at >= window.start,
+                    Transaction.booked_at < window.end,
+                    Transaction.internal_transfer.is_(False),
+                    Transaction.category.is_distinct_from("subscriptions"),
+                    Transaction.id.in_(subscription_match_ids()),
+                )
+                .values(category="subscriptions")
             )
             moved = await self._cursor_values(session, window, now)
             await session.execute(

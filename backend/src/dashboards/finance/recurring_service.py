@@ -6,8 +6,9 @@ database becomes 503 `dashboards_unavailable` through `guarded`.
 
 Matching a payment to a transaction (`roll_forward`). A payment due on day D is paid when a
 transaction exists that: is money out, not declined and not a move between the owner's accounts;
-is in the payment's currency (or its original currency, for a card payment abroad); is on the
-paying account when the payment names one; was booked from 3 days before D to 7 days after it
+is on the paying account when the payment names one (any currency: a plan in dollars is booked in
+the account's own, and then no amount is compared), else is in the payment's currency (or its
+original currency, for a card payment abroad); was booked from 3 days before D to 7 days after it
 (local days); and whose counterparty or description names the payment
 (`recurring.text_matches`: the name, or `match_text` when it is set, inside the text, both
 reduced to lower-case letters and digits, or, without `match_text`, the counterparty inside the
@@ -515,12 +516,16 @@ async def load_recurring(
 # ---- matching and rolling forward ---------------------------------------------------------------
 
 
-def _paid_figure(row: Recurring, line: Transaction) -> int:
+def paid_figure(row: Recurring, line: Transaction) -> int | None:
     """What a line paid in the payment's own currency: its amount, or, for a card payment abroad
-    on an account in another currency, the original amount."""
-    if line.currency == row.currency or line.original_amount is None:
+    on an account in another currency, the original amount. None when the line is in another
+    currency and the bank states no original amount (a 21 USD plan booked in pounds): there is
+    nothing to compare, and the amount never decides a match."""
+    if line.currency == row.currency:
         return -line.amount
-    return abs(line.original_amount)
+    if line.original_currency == row.currency and line.original_amount is not None:
+        return abs(line.original_amount)
+    return None
 
 
 async def _match(
@@ -541,10 +546,15 @@ async def _match(
         Transaction.amount < 0,
         Transaction.declined.is_(False),
         Transaction.internal_transfer.is_(False),
-        or_(Transaction.currency == row.currency, Transaction.original_currency == row.currency),
     )
     if row.account_id is not None:
+        # On the paying account the currency does not matter: a plan in dollars is booked in
+        # the account's own currency, and the text on that account in the window names it.
         query = query.where(Transaction.account_id == row.account_id)
+    else:
+        query = query.where(
+            or_(Transaction.currency == row.currency, Transaction.original_currency == row.currency)
+        )
     needle = row.match_text or row.name
     found = [
         t
@@ -556,7 +566,11 @@ async def _match(
     def days(line: Transaction) -> int:
         return abs((line.booked_at.astimezone(zone).date() - due).days)
 
-    exact = [t for t in found if not amount_differs(row.amount, _paid_figure(row, t))]
+    def differs(line: Transaction) -> bool:
+        figure = paid_figure(row, line)
+        return figure is not None and amount_differs(row.amount, figure)
+
+    exact = [t for t in found if not differs(t)]  # no figure to compare counts as the right one
     if exact:
         return min(exact, key=lambda t: (days(t), str(t.id)))
     if today < due:
@@ -564,7 +578,12 @@ async def _match(
     later = [t for t in found if t.booked_at.astimezone(zone).date() >= due]
     if not later:
         return None
-    return min(later, key=lambda t: (days(t), abs(_paid_figure(row, t) - row.amount), str(t.id)))
+
+    def gap(line: Transaction) -> int:
+        figure = paid_figure(row, line)
+        return 0 if figure is None else abs(figure - row.amount)
+
+    return min(later, key=lambda t: (days(t), gap(t), str(t.id)))
 
 
 def _data_to(reach: dict[uuid.UUID, date | None], row: Recurring, day: date) -> bool:
@@ -636,9 +655,11 @@ async def roll_forward(session: AsyncSession, now: datetime, zone: tzinfo) -> in
                     RecurringMatch(recurring_id=row.id, due_date=due, transaction_id=found.id)
                 )
                 row.last_paid_on = row.last_matched_on = found.booked_at.astimezone(zone).date()
-                row.last_charged_amount = _paid_figure(row, found)
+                row.last_charged_amount = paid_figure(row, found)
                 row.last_transaction_id = found.id
-                _confirm(row, _paid_figure(row, found))
+                if row.kind == "subscription":
+                    found.category = "subscriptions"  # the match marks the line
+                _confirm(row, paid_figure(row, found))
                 _outcome(row, "1")
             elif collected and stale and _data_to(reach, row, due + timedelta(days=LATE_DAYS)):
                 _outcome(row, "0")  # the window is over and nothing came: a miss, remembered

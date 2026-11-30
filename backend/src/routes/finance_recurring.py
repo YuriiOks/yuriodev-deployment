@@ -41,6 +41,7 @@ from src.dashboards.finance.recurring_schemas import (
 )
 from src.dashboards.finance.schemas import DisplayOut, display_fields
 from src.dashboards.finance.service import display_for
+from src.dashboards.finance.subscriptions import SubscriptionsOut, subscriptions_report
 from src.routes.dashboards import ClockDep, SessionDep, SettingsDep, ZoneDep
 
 router = APIRouter(prefix="/api/dashboards/v1/finance", tags=["finance"])
@@ -337,6 +338,18 @@ async def upcoming(
     currency, and whether the paying account covers it."""
     display = await _display(session, settings, clock)
     return await service.upcoming(session, clock(), zone, display, days)
+
+
+@router.get("/subscriptions")
+async def subscriptions(
+    session: SessionDep, settings: SettingsDep, clock: ClockDep, zone: ZoneDep
+) -> SubscriptionsOut:
+    """The active subscriptions, each as seen, late, missed, not seen or ambiguous in the bank's
+    own lines (after looking for the account that pays each and matching), what is planned per
+    month against what was seen this month, and charges that look like subscriptions but match
+    none. Links the payments it can tell and records matches: a write inside a read."""
+    display = await _display(session, settings, clock)
+    return await subscriptions_report(session, clock(), zone, display)
 
 
 @router.get("/attention")

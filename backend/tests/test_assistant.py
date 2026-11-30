@@ -165,6 +165,7 @@ async def test_a_plain_answer_streams_and_the_request_has_the_documented_shape(
         "complete_task",
         "reopen_task",
         "add_event",
+        "subscriptions",
     ]
 
 

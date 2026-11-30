@@ -5,7 +5,8 @@ scope fixed by the server (no tool takes a `space` or a scope: the model cannot 
   and, with an owner's confirmation, `add_task`, `update_task`, `complete_task`, `reopen_task`,
   `add_event`;
 - `money`: the finance reads (`today`, `finance_accounts`, `finance_balances`,
-  `finance_transactions`, `finance_categories`, `finance_recurring`, `upcoming`, `attention`) and,
+  `finance_transactions`, `finance_categories`, `finance_recurring`, `subscriptions`, `upcoming`,
+  `attention`) and,
   with a confirmation, `set_category`, `attention_action`, `mark_paid`.
 
 `work-2` has no tools at all, and no tool of another scope can reach it: every query names the
@@ -37,6 +38,7 @@ from src.dashboards.finance.schemas import (
     TransactionOut,
     provider_totals,
 )
+from src.dashboards.finance.subscriptions import subscriptions_report
 from src.dashboards.models import Task
 from src.dashboards.runtime import DashboardsRuntime, session_scope
 from src.dashboards.schemas import EventCreate, EventOut, TaskCreate, TaskOut, TaskPatch
@@ -416,6 +418,15 @@ def slim_recurring(row: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if v is not None and k not in RECURRING_NOISE}
 
 
+async def _subscriptions(ctx: Ctx, _: dict[str, Any]) -> Any:
+    async with session_scope(ctx.runtime) as session:
+        display = await _display(session, ctx)
+        out = await subscriptions_report(session, ctx.now, ctx.zone, display)
+    shown = out.model_dump(mode="json")
+    shown["subscriptions"] = [slim_recurring(item) for item in shown["subscriptions"]]
+    return shown
+
+
 async def _upcoming(ctx: Ctx, args: dict[str, Any]) -> Any:
     wanted = _checked(DaysArgs, args)
     async with session_scope(ctx.runtime) as session:
@@ -533,6 +544,19 @@ TODAY_TOOL = _read(
     "what is coming soon, two stats, a breakdown with an insight and today's rows.",
     NONE,
     _page,
+)
+
+
+SUBSCRIPTIONS_TOOL = _read(
+    "subscriptions",
+    "The owner's active subscriptions checked against the bank's own lines: each with its plan "
+    "(amount, monthly equivalent) and a status: seen (matched this period), late, missed, "
+    "not_seen (no charge found in any account the dashboard reads) or ambiguous (found on "
+    "several accounts); totals (planned per month, seen this month, the planned amount of the "
+    "not_seen ones) and untracked, recent charges that look like subscriptions but match no "
+    "payment (candidates only). Use it for any question about subscriptions.",
+    NONE,
+    _subscriptions,
 )
 
 
@@ -659,6 +683,7 @@ def _money_tools() -> list[Tool]:
             _categories,
         ),
         _read("finance_recurring", "The owner's active recurring payments.", NONE, _recurring),
+        SUBSCRIPTIONS_TOOL,
         _read(
             "upcoming",
             "The payments due in the next days (counting today), and whether the paying account "
@@ -712,7 +737,9 @@ def _money_tools() -> list[Tool]:
 
 def tools_for(scope: str) -> dict[str, Tool]:
     """The tools of one page, by name. `work-2` (and anything unknown) has none."""
-    if scope in SPACES:
+    if scope == "personal":
+        found = [*_space_tools(), SUBSCRIPTIONS_TOOL]
+    elif scope in SPACES:
         found = _space_tools()
     elif scope == "money":
         found = _money_tools()
