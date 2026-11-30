@@ -92,7 +92,7 @@ def lookback_days(row: Recurring) -> int:
     return min(max(PERIODS_LOOKED_BACK * span, LOOKBACK_FLOOR_DAYS), LOOKBACK_CAP_DAYS)
 
 
-def _open_accounts() -> Select[tuple[uuid.UUID]]:
+def _open_accounts() -> Select[uuid.UUID]:
     return select(Account.id).where(Account.archived.is_(False))
 
 

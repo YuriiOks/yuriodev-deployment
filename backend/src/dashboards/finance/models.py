@@ -378,7 +378,7 @@ class RecurringMatch(FinanceBase):
     )
 
 
-def subscription_match_ids() -> Select[tuple[uuid.UUID]]:
+def subscription_match_ids() -> Select[uuid.UUID]:
     """The transactions that paid a recurring payment of kind `subscription` (a line in
     `recurring_match`): they are the category `subscriptions`, whatever the bank's code says."""
     return (
