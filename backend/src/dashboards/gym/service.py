@@ -297,5 +297,8 @@ async def summary(session: AsyncSession, today: date, weeks: int = DEFAULT_WEEKS
         .join(SetRow, SetRow.entry_id == Entry.id)
         .where(SetRow.warmup.is_(False))
     )
-    work_sets = [WorkSet(day, str(workout_id), *rest) for day, workout_id, *rest in rows]
+    work_sets = [
+        WorkSet(day, str(workout_id), exercise_id, weight_g, level, reps)
+        for day, workout_id, exercise_id, weight_g, level, reps in rows
+    ]
     return summarize(work_sets, exercises, today, weeks)
