@@ -86,7 +86,7 @@ def _muscle_rows(refs: Sequence[MuscleRef]) -> list[ExerciseMuscle]:
 async def create_exercise(session: AsyncSession, body: ExerciseIn, now: datetime) -> Exercise:
     exercise_id = slugify(body.name)
     if not exercise_id:
-        raise _invalid("A name needs a letter or a digit")
+        raise _invalid("The name needs a letter or a digit")
     if await session.get(Exercise, exercise_id) is not None:
         raise AppError(409, "exercise_exists", "An exercise with this name exists")
     exercise = Exercise(

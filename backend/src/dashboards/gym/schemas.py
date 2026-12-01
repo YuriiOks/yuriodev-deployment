@@ -97,7 +97,7 @@ class ExercisePatch(BaseModel):
     def _not_null(self) -> Self:
         for field in ("name", "equipment", "per_side", "archived", "muscles"):
             if field in self.model_fields_set and getattr(self, field) is None:
-                raise ValueError("a null value is not allowed here")
+                raise ValueError(f"{field} cannot be null")
         return self
 
 

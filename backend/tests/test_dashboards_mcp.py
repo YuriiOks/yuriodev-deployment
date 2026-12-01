@@ -41,6 +41,11 @@ TOOLS = {
     "finance_add_manual_account",
     "finance_set_manual_balance",
     "finance_update_manual_account",
+    "gym_exercises",
+    "gym_add_exercise",
+    "gym_log_workout",
+    "gym_workouts",
+    "gym_summary",
 }
 
 
