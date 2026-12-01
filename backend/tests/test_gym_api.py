@@ -252,9 +252,7 @@ async def test_a_workout_is_logged_nested_and_weights_stay_integer_grams(
         lambda b: b.update(entries=[b["entries"][0]] * 41),
     ],
 )
-async def test_a_bad_workout_is_refused_and_nothing_is_stored(
-    db_url, make_dashboards_app, mutate
-):
+async def test_a_bad_workout_is_refused_and_nothing_is_stored(db_url, make_dashboards_app, mutate):
     body = workout()
     mutate(body)
     app = make_dashboards_app(db_url)

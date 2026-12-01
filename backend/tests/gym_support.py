@@ -7,9 +7,7 @@ from typing import Any
 import httpx
 
 BASE = "/api/dashboards/v1/gym"
-MIGRATION = (
-    Path(__file__).parents[1] / "src/dashboards/migrations/versions/dashboards_0028_gym.py"
-)
+MIGRATION = Path(__file__).parents[1] / "src/dashboards/migrations/versions/dashboards_0028_gym.py"
 
 
 def seed_ids() -> list[str]:

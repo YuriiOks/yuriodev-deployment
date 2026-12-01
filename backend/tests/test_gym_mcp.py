@@ -113,9 +113,7 @@ async def test_a_bad_set_is_refused_with_a_sentence_that_has_no_input_in_it(
 ):
     app = make_dashboards_app(db_url)
     async with running(app, AUTH), Client(app.state.mcp) as mcp:
-        failed, text = await call(
-            mcp, "gym_log_workout", day="2026-11-20", entries=[entry(*sets)]
-        )
+        failed, text = await call(mcp, "gym_log_workout", day="2026-11-20", entries=[entry(*sets)])
 
     assert failed
     assert message in text

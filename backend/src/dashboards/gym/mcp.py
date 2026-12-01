@@ -30,7 +30,7 @@ INSTRUCTIONS = (
     " Gym log (gym_exercises, gym_add_exercise, gym_log_workout, gym_workouts, gym_summary): "
     "exercises have a slug id, an equipment kind and the muscles they work (primary or "
     "secondary); a workout is a day with exercises in order, each with its sets. Weights are "
-    "integer grams (17.5 kg is 17500) or weight_kg as a string such as \"17.5\"; level is the "
+    'integer grams (17.5 kg is 17500) or weight_kg as a string such as "17.5"; level is the '
     "machine's plate or pin number when the kilograms are not known; warmup sets are kept but "
     "never counted in the summary."
 )
@@ -44,7 +44,7 @@ def _json(value: Any) -> str:
 def kg_to_grams(value: Any) -> int:
     """Exact grams of a kilogram figure given as text or a number: Decimal, never float maths."""
     if isinstance(value, bool) or not isinstance(value, str | int | float):
-        raise ToolError("weight_kg must be a number or a string such as \"17.5\"")
+        raise ToolError('weight_kg must be a number or a string such as "17.5"')
     try:
         kilograms = Decimal(str(value).strip().replace(",", "."))
     except InvalidOperation:
@@ -183,4 +183,3 @@ def register(server: MCPServer[Any], scope: Scope, zone: ZoneInfo) -> None:
         async with scope("gym_summary") as (session, now):
             report = await service.summary(session, now.astimezone(zone).date(), weeks)
             return _json(report.model_dump(mode="json"))
-
