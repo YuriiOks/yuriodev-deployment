@@ -1,0 +1,107 @@
+"""The gym log over REST, under /api/dashboards/v1/gym.
+
+Behind the same gate as the rest of the dashboards API (503 without a database, 401 without
+credentials, no-store). Bodies reject unknown fields; a weight is integer grams.
+"""
+
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response
+
+from src.dashboards.gym import service
+from src.dashboards.gym.schemas import (
+    ExerciseIn,
+    ExerciseOut,
+    ExercisePatch,
+    ExercisesOut,
+    SummaryOut,
+    WorkoutIn,
+    WorkoutOut,
+    WorkoutsOut,
+)
+from src.routes.dashboards import ClockDep, SessionDep, ZoneDep
+
+router = APIRouter(prefix="/api/dashboards/v1/gym", tags=["gym"])
+
+
+@router.get("/exercises")
+async def list_exercises(session: SessionDep) -> ExercisesOut:
+    """The exercise catalogue by name (archived ones flagged) and the fixed muscle list."""
+    rows = await service.list_exercises(session)
+    return ExercisesOut(
+        exercises=[ExerciseOut.model_validate(row) for row in rows],
+        muscles=service.muscle_catalogue(),
+    )
+
+
+@router.post("/exercises", status_code=201)
+async def create_exercise(body: ExerciseIn, session: SessionDep, clock: ClockDep) -> ExerciseOut:
+    """Add an exercise. Its id is made from the name (409 `exercise_exists` when taken)."""
+    return ExerciseOut.model_validate(await service.create_exercise(session, body, clock()))
+
+
+@router.patch("/exercises/{exercise_id}")
+async def update_exercise(
+    exercise_id: str, body: ExercisePatch, session: SessionDep, clock: ClockDep
+) -> ExerciseOut:
+    """Change only the fields sent; `muscles` replaces the whole list."""
+    row = await service.update_exercise(session, exercise_id, body, clock())
+    return ExerciseOut.model_validate(row)
+
+
+@router.get("/workouts")
+async def list_workouts(
+    session: SessionDep,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    limit: Annotated[int, Query()] = service.DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query()] = None,
+) -> WorkoutsOut:
+    """Workouts newest first, each with its exercises and sets nested; `from` and `to` are days
+    (both included), `limit` 1 to 100, `cursor` the `next_cursor` of the previous page."""
+    rows, next_cursor = await service.list_workouts(session, start, end, limit, cursor)
+    return WorkoutsOut(
+        workouts=[WorkoutOut.model_validate(row) for row in rows], next_cursor=next_cursor
+    )
+
+
+@router.post("/workouts", status_code=201)
+async def create_workout(body: WorkoutIn, session: SessionDep, clock: ClockDep) -> WorkoutOut:
+    """Log a whole workout: its exercises (in order) with their sets."""
+    return WorkoutOut.model_validate(await service.create_workout(session, body, clock()))
+
+
+@router.get("/workouts/{workout_id}")
+async def get_workout(workout_id: str, session: SessionDep) -> WorkoutOut:
+    row = await service.get_workout(session, service.parse_workout_id(workout_id))
+    return WorkoutOut.model_validate(row)
+
+
+@router.put("/workouts/{workout_id}")
+async def replace_workout(
+    workout_id: str, body: WorkoutIn, session: SessionDep, clock: ClockDep
+) -> WorkoutOut:
+    """Replace the whole workout (same id, same creation time) with the body."""
+    found = service.parse_workout_id(workout_id)
+    row = await service.replace_workout(session, found, body, clock())
+    return WorkoutOut.model_validate(row)
+
+
+@router.delete("/workouts/{workout_id}", status_code=204)
+async def delete_workout(workout_id: str, session: SessionDep) -> Response:
+    await service.delete_workout(session, service.parse_workout_id(workout_id))
+    return Response(status_code=204)
+
+
+@router.get("/summary")
+async def summary(
+    session: SessionDep,
+    clock: ClockDep,
+    zone: ZoneDep,
+    weeks: Annotated[int, Query()] = service.DEFAULT_WEEKS,
+) -> SummaryOut:
+    """Per exercise with work sets: best set, estimated one-rep max and a point per workout day;
+    per muscle: days since it was last worked and, per ISO week, the work sets in half-sets."""
+    today = clock().astimezone(zone).date()
+    return await service.summary(session, today, weeks)

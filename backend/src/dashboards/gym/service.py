@@ -1,0 +1,301 @@
+"""Queries and rules of the gym API. Every database failure becomes 503 `dashboards_unavailable`
+through `service.guarded` (the class is logged, never a statement or a note)."""
+
+import base64
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, date, datetime
+
+from sqlalchemy import select, tuple_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.errors import AppError
+from src.dashboards.gym.models import Entry, Exercise, ExerciseMuscle, SetRow, Workout
+from src.dashboards.gym.muscles import GROUP_OF, MUSCLES
+from src.dashboards.gym.schemas import (
+    ExerciseIn,
+    ExercisePatch,
+    MuscleInfo,
+    MuscleRef,
+    SummaryOut,
+    WorkoutIn,
+)
+from src.dashboards.gym.stats import ExerciseInfo, WorkSet, summarize
+from src.dashboards.projects import slugify
+from src.dashboards.service import guarded
+
+DEFAULT_LIMIT = 20
+MAX_LIMIT = 100
+DEFAULT_WEEKS = 8
+MAX_WEEKS = 52
+
+
+def muscle_catalogue() -> list[MuscleInfo]:
+    """The fixed muscles with their groups, in display order."""
+    return [MuscleInfo(id=muscle, group=GROUP_OF[muscle]) for muscle in MUSCLES]
+
+
+def _invalid(message: str) -> AppError:
+    return AppError(422, "validation_error", message)
+
+
+def _not_found(what: str) -> AppError:
+    return AppError(404, "not_found", f"{what} not found")
+
+
+def parse_workout_id(raw: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(raw)
+    except ValueError:
+        raise _not_found("Workout") from None
+
+
+def encode_cursor(day: date, created_at: datetime, workout_id: uuid.UUID) -> str:
+    raw = f"{day.isoformat()}|{created_at.astimezone(UTC).isoformat()}|{workout_id}"
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def decode_cursor(cursor: str) -> tuple[date, datetime, uuid.UUID]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
+        day, created, identifier = raw.split("|")
+        stamp = datetime.fromisoformat(created)
+        if stamp.tzinfo is None:
+            raise ValueError
+        return date.fromisoformat(day), stamp, uuid.UUID(identifier)
+    except ValueError:  # bad padding, UTF-8, field count, date or UUID are all ValueErrors
+        raise _invalid("Invalid cursor") from None
+
+
+# Exercises -------------------------------------------------------------------------------------
+
+
+@guarded
+async def list_exercises(session: AsyncSession) -> Sequence[Exercise]:
+    """Every exercise, archived ones included (flagged), by name."""
+    query = select(Exercise).order_by(Exercise.name, Exercise.id)
+    return (await session.scalars(query)).all()
+
+
+def _muscle_rows(refs: Sequence[MuscleRef]) -> list[ExerciseMuscle]:
+    return [ExerciseMuscle(muscle=ref.muscle, role=ref.role) for ref in refs]
+
+
+@guarded
+async def create_exercise(session: AsyncSession, body: ExerciseIn, now: datetime) -> Exercise:
+    exercise_id = slugify(body.name)
+    if not exercise_id:
+        raise _invalid("A name needs a letter or a digit")
+    if await session.get(Exercise, exercise_id) is not None:
+        raise AppError(409, "exercise_exists", "An exercise with this name exists")
+    exercise = Exercise(
+        id=exercise_id,
+        name=body.name,
+        equipment=body.equipment,
+        per_side=body.per_side,
+        note=body.note,
+        archived=False,
+        created_at=now,
+        updated_at=now,
+        muscles=_muscle_rows(body.muscles),
+    )
+    session.add(exercise)
+    try:
+        await session.commit()
+    except IntegrityError:  # two requests with the same name at once
+        await session.rollback()
+        raise AppError(409, "exercise_exists", "An exercise with this name exists") from None
+    return exercise
+
+
+@guarded
+async def update_exercise(
+    session: AsyncSession, exercise_id: str, patch: ExercisePatch, now: datetime
+) -> Exercise:
+    exercise = await session.get(Exercise, exercise_id)
+    if exercise is None:
+        raise _not_found("Exercise")
+    fields = patch.model_fields_set
+    if "name" in fields and patch.name is not None:
+        exercise.name = patch.name
+    if "equipment" in fields and patch.equipment is not None:
+        exercise.equipment = patch.equipment
+    if "per_side" in fields and patch.per_side is not None:
+        exercise.per_side = patch.per_side
+    if "note" in fields:
+        exercise.note = patch.note
+    if "archived" in fields and patch.archived is not None:
+        exercise.archived = patch.archived
+    if "muscles" in fields and patch.muscles is not None:
+        wanted = {ref.muscle: ref.role for ref in patch.muscles}
+        kept = [row for row in exercise.muscles if row.muscle in wanted]
+        for row in kept:
+            row.role = wanted[row.muscle]
+        have = {row.muscle for row in kept}
+        added = [ExerciseMuscle(muscle=m, role=r) for m, r in wanted.items() if m not in have]
+        exercise.muscles = kept + added
+    exercise.updated_at = now
+    await session.commit()
+    return exercise
+
+
+# Workouts --------------------------------------------------------------------------------------
+
+
+async def _check_exercises(session: AsyncSession, body: WorkoutIn) -> None:
+    wanted = {entry.exercise_id for entry in body.entries}
+    known = set(await session.scalars(select(Exercise.id).where(Exercise.id.in_(wanted))))
+    if known != wanted:
+        raise AppError(422, "unknown_exercise", "Unknown exercise")
+
+
+def _entries(body: WorkoutIn) -> list[Entry]:
+    return [
+        Entry(
+            id=uuid.uuid4(),
+            exercise_id=entry.exercise_id,
+            position=position,
+            setup=entry.setup,
+            feel=entry.feel,
+            note=entry.note,
+            sets=[
+                SetRow(
+                    id=uuid.uuid4(),
+                    position=number,
+                    weight_g=item.weight_g,
+                    level=item.level,
+                    reps=item.reps,
+                    warmup=item.warmup,
+                    note=item.note,
+                )
+                for number, item in enumerate(entry.sets)
+            ],
+        )
+        for position, entry in enumerate(body.entries)
+    ]
+
+
+async def _load(session: AsyncSession, workout_id: uuid.UUID) -> Workout:
+    """A workout with its entries, their exercises and their sets, read fresh from the database
+    (nothing the session still holds from a write is reused: new rows have no exercise loaded)."""
+    session.expunge_all()
+    workout = await session.scalar(select(Workout).where(Workout.id == workout_id))
+    if workout is None:
+        raise _not_found("Workout")
+    return workout
+
+
+@guarded
+async def get_workout(session: AsyncSession, workout_id: uuid.UUID) -> Workout:
+    return await _load(session, workout_id)
+
+
+@guarded
+async def list_workouts(
+    session: AsyncSession,
+    start: date | None,
+    end: date | None,
+    limit: int = DEFAULT_LIMIT,
+    cursor: str | None = None,
+) -> tuple[Sequence[Workout], str | None]:
+    """Newest first (by day, then by when it was entered), `limit` workouts and the cursor of the
+    next page (None at the end)."""
+    if not 1 <= limit <= MAX_LIMIT:
+        raise _invalid("Invalid limit")
+    if start is not None and end is not None and start > end:
+        raise _invalid("from must not be after to")
+    after = decode_cursor(cursor) if cursor else None
+    query = select(Workout)
+    if start is not None:
+        query = query.where(Workout.day >= start)
+    if end is not None:
+        query = query.where(Workout.day <= end)
+    if after is not None:
+        keyset = tuple_(Workout.day, Workout.created_at, Workout.id)
+        query = query.where(keyset < tuple_(*after))
+    query = query.order_by(Workout.day.desc(), Workout.created_at.desc(), Workout.id.desc())
+    rows = (await session.scalars(query.limit(limit + 1))).all()
+    page = rows[:limit]
+    more = len(rows) > limit
+    last = page[-1] if page else None
+    return page, (encode_cursor(last.day, last.created_at, last.id) if more and last else None)
+
+
+@guarded
+async def create_workout(session: AsyncSession, body: WorkoutIn, now: datetime) -> Workout:
+    await _check_exercises(session, body)
+    workout = Workout(
+        id=uuid.uuid4(),
+        day=body.day,
+        title=body.title,
+        note=body.note,
+        feel=body.feel,
+        created_at=now,
+        updated_at=now,
+        entries=_entries(body),
+    )
+    session.add(workout)
+    await session.commit()
+    return await _load(session, workout.id)
+
+
+@guarded
+async def replace_workout(
+    session: AsyncSession, workout_id: uuid.UUID, body: WorkoutIn, now: datetime
+) -> Workout:
+    """PUT: the workout keeps its id and its creation time; everything else is replaced."""
+    workout = await session.get(Workout, workout_id)
+    if workout is None:
+        raise _not_found("Workout")
+    await _check_exercises(session, body)
+    workout.day = body.day
+    workout.title = body.title
+    workout.note = body.note
+    workout.feel = body.feel
+    workout.updated_at = now
+    workout.entries = _entries(body)
+    await session.commit()
+    return await _load(session, workout_id)
+
+
+@guarded
+async def delete_workout(session: AsyncSession, workout_id: uuid.UUID) -> None:
+    workout = await session.get(Workout, workout_id)
+    if workout is None:
+        raise _not_found("Workout")
+    await session.delete(workout)  # its entries and sets go with it
+    await session.commit()
+
+
+# Summary ---------------------------------------------------------------------------------------
+
+
+@guarded
+async def summary(session: AsyncSession, today: date, weeks: int = DEFAULT_WEEKS) -> SummaryOut:
+    if not 1 <= weeks <= MAX_WEEKS:
+        raise _invalid("Invalid weeks")
+    exercises = {
+        row.id: ExerciseInfo(
+            name=row.name,
+            equipment=row.equipment,
+            per_side=row.per_side,
+            muscles=[(m.muscle, m.role) for m in row.muscles],
+        )
+        for row in await session.scalars(select(Exercise))
+    }
+    rows = await session.execute(
+        select(
+            Workout.day,
+            Workout.id,
+            Entry.exercise_id,
+            SetRow.weight_g,
+            SetRow.level,
+            SetRow.reps,
+        )
+        .join(Entry, Entry.workout_id == Workout.id)
+        .join(SetRow, SetRow.entry_id == Entry.id)
+        .where(SetRow.warmup.is_(False))
+    )
+    work_sets = [WorkSet(day, str(workout_id), *rest) for day, workout_id, *rest in rows]
+    return summarize(work_sets, exercises, today, weeks)

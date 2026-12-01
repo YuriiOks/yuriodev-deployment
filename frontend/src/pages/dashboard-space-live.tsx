@@ -136,6 +136,7 @@ const LiveSpaceFull = ({ space, areas }: LiveSpaceProps) => {
       onSelect={setSelected}
       idPrefix={space}
       link={space === 'personal' ? { to: pagePath('dashboards-money'), label: t.money.navLink, after: 'areas' } : undefined}
+      moreLinks={space === 'personal' ? [{ to: pagePath('dashboards-gym'), label: t.gym.navLink, after: 'areas' }] : undefined}
     />
   );
   let body: ReactNode;
@@ -359,7 +360,7 @@ function tabsOf(space: SpaceId): readonly TabId[] {
 const TodayTab = ({ space, areas, onSelect }: LiveSpaceProps & { onSelect: (tab: TabId) => void }) => {
   const { t } = useDashboardLang();
   const today = useToday(space, true);
-  const nav = <SourceTabs tabs={tabsOf(space)} current="today" counts={{}} onSelect={onSelect} idPrefix={space} link={space === 'personal' ? { to: pagePath('dashboards-money'), label: t.money.navLink, after: 'areas' } : undefined} />;
+  const nav = <SourceTabs tabs={tabsOf(space)} current="today" counts={{}} onSelect={onSelect} idPrefix={space} link={space === 'personal' ? { to: pagePath('dashboards-money'), label: t.money.navLink, after: 'areas' } : undefined} moreLinks={space === 'personal' ? [{ to: pagePath('dashboards-gym'), label: t.gym.navLink, after: 'areas' }] : undefined} />;
   return (
     <div role="tabpanel" id={`${space}-panel`} aria-labelledby={`${space}-tab-today`}>
       <SpaceToday

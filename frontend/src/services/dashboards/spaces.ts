@@ -26,7 +26,7 @@ export const SPACE_MONOGRAM: Record<SpaceId, Localized> = {
 };
 
 /** Pages that belong to a space without being its page (the personal Money page wears the personal skin). */
-const SUBPAGE_SPACE: Partial<Record<PageId, SpaceId>> = { 'dashboards-money': 'personal' };
+const SUBPAGE_SPACE: Partial<Record<PageId, SpaceId>> = { 'dashboards-money': 'personal', 'dashboards-gym': 'personal' };
 
 /** The space whose page is at `pathname`; undefined on the entrance and the calendar. */
 export function spaceAt(pathname: string): SpaceId | undefined {

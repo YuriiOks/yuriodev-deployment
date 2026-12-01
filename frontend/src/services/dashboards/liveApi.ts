@@ -343,7 +343,7 @@ export function parseSummary(body: unknown): LiveSummary | null {
 // ---------------------------------------------------------------------------
 
 interface RequestOptions {
-  readonly method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly body?: unknown;
   /** A file or other raw payload sent as it is (the JSON `body` is then not used). */
   readonly raw?: { readonly data: ArrayBuffer; readonly contentType: string };

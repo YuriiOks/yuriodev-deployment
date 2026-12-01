@@ -28,6 +28,10 @@ describe('promptPlace', () => {
     expect(promptPlace('/dashboards/personal/money', { ...names, spaceName: () => 'Mine' })).toBe('dashboards/mine/money');
   });
 
+  it('runs the Gym page under the personal space too', () => {
+    expect(promptPlace('/dashboards/personal/gym', names)).toBe('dashboards/personal/gym');
+  });
+
   it('uses the server\'s name for a space when it renames it, and the route slug otherwise', () => {
     expect(promptPlace('/dashboards/personal', names)).toBe('dashboards/personal');
     expect(promptPlace('/dashboards/work-1', names)).toBe('dashboards/acme-corp');

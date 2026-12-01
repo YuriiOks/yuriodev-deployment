@@ -97,3 +97,11 @@
     border-color: var(--dash-accent);
   }
 }
+
+/* The link of the page being shown. */
+.link[aria-current="page"] {
+  background: var(--dash-heading-tint);
+  border-color: var(--dash-heading-edge);
+  color: var(--dash-heading);
+  font-weight: 700;
+}
