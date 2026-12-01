@@ -203,7 +203,8 @@ async def test_a_workout_is_logged_nested_and_weights_stay_integer_grams(
         0,
     )
     assert (first["setup"], first["feel"], first["note"]) == ("seat 4", 5, "slow negatives")
-    shown = [(s["position"], s["weight_g"], s["reps"], s["level"], s["warmup"]) for s in first["sets"]]
+    fields = ("position", "weight_g", "reps", "level", "warmup")
+    shown = [tuple(s[f] for f in fields) for s in first["sets"]]
     assert shown == [
         (0, 17500, 12, None, True),
         (1, 0, 15, None, False),  # zero is a real weight

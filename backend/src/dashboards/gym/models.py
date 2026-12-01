@@ -56,7 +56,7 @@ class Exercise(GymBase):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    muscles: Mapped[list["ExerciseMuscle"]] = relationship(
+    muscles: Mapped[list[ExerciseMuscle]] = relationship(
         lazy="selectin", order_by="ExerciseMuscle.muscle", cascade="all, delete-orphan"
     )
 
@@ -98,7 +98,7 @@ class Workout(GymBase):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    entries: Mapped[list["Entry"]] = relationship(
+    entries: Mapped[list[Entry]] = relationship(
         lazy="selectin", order_by="Entry.position", cascade="all, delete-orphan"
     )
 
@@ -123,7 +123,7 @@ class Entry(GymBase):
     feel: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     exercise: Mapped[Exercise] = relationship(lazy="selectin")
-    sets: Mapped[list["SetRow"]] = relationship(
+    sets: Mapped[list[SetRow]] = relationship(
         lazy="selectin", order_by="SetRow.position", cascade="all, delete-orphan"
     )
 
