@@ -107,10 +107,19 @@ export interface MuscleWeek {
   readonly halfSets: number;
 }
 
+/** The latest workout that trained a muscle with a work set: when, what kind and, when it has one, its title. */
+export interface LastWorkout {
+  readonly id: string;
+  readonly day: string;
+  readonly kind: WorkoutKind;
+  readonly title: string | null;
+}
+
 export interface MuscleSummary {
   readonly id: MuscleId;
   readonly group: MuscleGroup;
   readonly lastDay: string | null;
+  readonly lastWorkout: LastWorkout | null;
   readonly daysSince: number | null;
   readonly weeks: readonly MuscleWeek[];
 }
@@ -184,6 +193,7 @@ export interface MuscleDetail {
   readonly group: MuscleGroup;
   readonly asOf: string;
   readonly lastDay: string | null;
+  readonly lastWorkout: LastWorkout | null;
   readonly daysSince: number | null;
   readonly weeks: readonly MuscleWeek[];
   readonly exercises: readonly MuscleExercise[];
@@ -299,13 +309,20 @@ function parseExerciseSummary(raw: unknown): ExerciseSummary | null {
   };
 }
 
+function parseLastWorkout(raw: unknown): LastWorkout | null {
+  if (!isObject(raw)) return null;
+  const id = str(raw.id);
+  const day = str(raw.day);
+  return id && day ? { id, day, kind: isKind(raw.kind) ? raw.kind : 'strength', title: str(raw.title) } : null;
+}
+
 function parseMuscleSummary(raw: unknown): MuscleSummary | null {
   if (!isObject(raw) || !isMuscle(raw.id)) return null;
   const weeks = list(raw.weeks).flatMap((week): MuscleWeek[] => {
     const start = isObject(week) ? str(week.week_start) : null;
     return isObject(week) && start ? [{ weekStart: start, halfSets: int(week.half_sets) ?? 0 }] : [];
   });
-  return { id: raw.id, group: isGroup(raw.group) ? raw.group : GROUP_OF[raw.id], lastDay: str(raw.last_day), daysSince: int(raw.days_since), weeks };
+  return { id: raw.id, group: isGroup(raw.group) ? raw.group : GROUP_OF[raw.id], lastDay: str(raw.last_day), lastWorkout: parseLastWorkout(raw.last_workout), daysSince: int(raw.days_since), weeks };
 }
 
 export function parseSummary(body: unknown): GymSummary | null {
@@ -369,7 +386,7 @@ export function parseMuscleDetail(body: unknown): MuscleDetail | null {
     const found = parseMuscleExercise(raw);
     return found ? [found] : [];
   });
-  return { id: body.id, group: isGroup(body.group) ? body.group : GROUP_OF[body.id], asOf, lastDay: str(body.last_day), daysSince: int(body.days_since), weeks: parseMuscleWeeks(body.weeks), exercises };
+  return { id: body.id, group: isGroup(body.group) ? body.group : GROUP_OF[body.id], asOf, lastDay: str(body.last_day), lastWorkout: parseLastWorkout(body.last_workout), daysSince: int(body.days_since), weeks: parseMuscleWeeks(body.weeks), exercises };
 }
 
 export function parseBodyWeights(body: unknown): BodyWeight[] | null {

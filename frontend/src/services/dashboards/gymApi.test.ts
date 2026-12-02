@@ -85,6 +85,22 @@ describe('the gym parsers', () => {
     expect(parseMuscleDetail({ id: 'chest' })).toBeNull();
   });
 
+  it('reads the last workout of a muscle, in the summary and in its own answer, and drops one it cannot use', () => {
+    const summary = parseSummary({
+      as_of: '2026-11-23',
+      exercises: [],
+      muscles: [
+        { id: 'chest', last_day: '2026-11-20', days_since: 3, weeks: [], last_workout: { id: 'w-1', day: '2026-11-20', kind: 'strength', title: 'Push' } },
+        { id: 'abs', weeks: [], last_workout: { id: 'w-2', day: '2026-11-21', kind: 'yoga', title: 5 } },
+        { id: 'quads', weeks: [], last_workout: { day: '2026-11-21' } },
+        { id: 'calves', weeks: [] },
+      ],
+    });
+    expect(summary?.muscles.map((m) => m.lastWorkout)).toEqual([{ id: 'w-1', day: '2026-11-20', kind: 'strength', title: 'Push' }, { id: 'w-2', day: '2026-11-21', kind: 'strength', title: null }, null, null]);
+    const detail = parseMuscleDetail({ id: 'chest', as_of: '2026-11-23', last_workout: { id: 'w-1', day: '2026-11-20', kind: 'cardio', title: null } });
+    expect(detail?.lastWorkout).toEqual({ id: 'w-1', day: '2026-11-20', kind: 'cardio', title: null });
+  });
+
   it('reads the kind and minutes of a workout, strength when the kind is missing or unknown', () => {
     expect(parseWorkout({ ...rawWorkout, kind: 'cardio', duration_min: 35, entries: [] })).toMatchObject({ kind: 'cardio', durationMin: 35, entries: [] });
     expect(parseWorkout({ ...rawWorkout, kind: 'yoga', duration_min: 2.5 })).toMatchObject({ kind: 'strength', durationMin: null });

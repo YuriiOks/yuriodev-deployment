@@ -612,7 +612,7 @@ export const GYM_RU: GymStrings = {
     failed: 'Не удалось загрузить мышцы.',
     scale: 'Шкала',
     none: 'нет',
-    neverTrained: 'не тренировалась',
+    neverTrained: 'не тренировали',
     loadSteps: ['1–2 подх.', '3–5', '6–9', '10–14', '15 и более'],
     recoverySteps: ['14 дн. и больше', '7–13', '4–6', '2–3', 'сегодня, вчера'],
     list: 'Мышцы',

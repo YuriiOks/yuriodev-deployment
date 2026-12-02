@@ -333,14 +333,18 @@ async def muscle_detail_of(
             SetRow.weight_g,
             SetRow.level,
             SetRow.reps,
+            Workout.kind,
+            Workout.title,
         )
         .join(Entry, Entry.workout_id == Workout.id)
         .join(SetRow, SetRow.entry_id == Entry.id)
         .where(SetRow.warmup.is_(False), Entry.exercise_id.in_(training))
     )
     logged = [
-        LoggedSet(day, stamp, str(workout_id), exercise_id, entry_pos, pos, weight_g, level, reps)
-        for day, stamp, workout_id, exercise_id, entry_pos, pos, weight_g, level, reps in rows
+        LoggedSet(
+            day, stamp, str(wid), exercise_id, entry_pos, pos, weight_g, level, reps, kind, title
+        )
+        for day, stamp, wid, exercise_id, entry_pos, pos, weight_g, level, reps, kind, title in rows
     ]
     return muscle_detail(muscle, logged, exercises, today, weeks)
 
@@ -360,14 +364,17 @@ async def summary(session: AsyncSession, today: date, weeks: int = DEFAULT_WEEKS
             SetRow.weight_g,
             SetRow.level,
             SetRow.reps,
+            Workout.kind,
+            Workout.title,
+            Workout.created_at,
         )
         .join(Entry, Entry.workout_id == Workout.id)
         .join(SetRow, SetRow.entry_id == Entry.id)
         .where(SetRow.warmup.is_(False))
     )
     work_sets = [
-        WorkSet(day, str(workout_id), exercise_id, weight_g, level, reps)
-        for day, workout_id, exercise_id, weight_g, level, reps in rows
+        WorkSet(day, str(wid), exercise_id, weight_g, level, reps, kind, title, stamp)
+        for day, wid, exercise_id, weight_g, level, reps, kind, title, stamp in rows
     ]
     report = summarize(work_sets, exercises, today, weeks, body_weights)
     # The week's workouts by kind (a stretch or cardio session has no sets, so it is counted here)

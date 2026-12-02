@@ -58,7 +58,7 @@
 
 @media (min-width: 64rem) {
   .overview {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.85fr);
+    grid-template-columns: minmax(0, 1.95fr) minmax(0, 1fr) minmax(0, 0.85fr);
     grid-template-areas: "map detail week";
   }
 }

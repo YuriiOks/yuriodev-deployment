@@ -10,13 +10,14 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from src.dashboards.gym.muscles import GROUP_OF, HALF_SETS, MUSCLES, Role
 from src.dashboards.gym.schemas import (
     BestSet,
     ExerciseSummary,
     LastSet,
+    LastWorkout,
     MuscleDetailOut,
     MuscleExercise,
     MuscleSummary,
@@ -26,6 +27,7 @@ from src.dashboards.gym.schemas import (
     WeekTotals,
 )
 
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 EPLEY_MAX_REPS = 12  # beyond this the formula is too rough to show
 
 
@@ -39,6 +41,10 @@ class WorkSet:
     weight_g: int | None
     level: int | None
     reps: int | None
+    # What the muscle panel says about the workout; the defaults serve the tests of the maths.
+    kind: str = "strength"
+    title: str | None = None
+    stamp: datetime = EPOCH  # when the workout was entered: orders two workouts of one day
 
 
 @dataclass(frozen=True)
@@ -63,6 +69,21 @@ class LoggedSet:
     weight_g: int | None
     level: int | None
     reps: int | None
+    kind: str = "strength"
+    title: str | None = None
+
+    def work_set(self) -> WorkSet:
+        return WorkSet(
+            self.day,
+            self.workout_id,
+            self.exercise_id,
+            self.weight_g,
+            self.level,
+            self.reps,
+            self.kind,
+            self.title,
+            self.stamp,
+        )
 
 
 class BodyWeights:
@@ -168,6 +189,17 @@ def _exercise(
     )
 
 
+def _recency(work: WorkSet) -> tuple[date, datetime, str]:
+    """Orders workouts: the later day, then the later entry, then the id (so it is total)."""
+    return (work.day, work.stamp, work.workout_id)
+
+
+def _last_workout(work: WorkSet | None) -> LastWorkout | None:
+    if work is None:
+        return None
+    return LastWorkout(id=work.workout_id, day=work.day, kind=work.kind, title=work.title)
+
+
 def summarize(
     work_sets: Iterable[WorkSet],
     exercises: Mapping[str, ExerciseInfo],
@@ -183,6 +215,7 @@ def summarize(
     known = [w for w in work_sets if w.exercise_id in exercises]
     by_exercise: dict[str, list[WorkSet]] = defaultdict(list)
     last_day: dict[str, date] = {}
+    latest: dict[str, WorkSet] = {}
     half_sets: dict[str, dict[date, int]] = {m: dict.fromkeys(starts, 0) for m in MUSCLES}
     for work in known:
         by_exercise[work.exercise_id].append(work)
@@ -190,6 +223,8 @@ def summarize(
         for muscle, role in exercises[work.exercise_id].muscles:
             if muscle not in last_day or work.day > last_day[muscle]:
                 last_day[muscle] = work.day
+            if muscle not in latest or _recency(work) > _recency(latest[muscle]):
+                latest[muscle] = work
             if first <= week <= starts[-1]:
                 half_sets[muscle][week] += HALF_SETS[role]
     muscles = [
@@ -198,6 +233,7 @@ def summarize(
             group=GROUP_OF[muscle],
             last_day=last_day.get(muscle),
             days_since=max((today - last_day[muscle]).days, 0) if muscle in last_day else None,
+            last_workout=_last_workout(latest.get(muscle)),
             weeks=[MuscleWeek(week_start=s, half_sets=half_sets[muscle][s]) for s in starts],
         )
         for muscle in MUSCLES
@@ -252,7 +288,7 @@ def muscle_detail(
     }
     mine = [item for item in logged if item.exercise_id in training]
     summary = summarize(
-        [WorkSet(i.day, i.workout_id, i.exercise_id, i.weight_g, i.level, i.reps) for i in mine],
+        [i.work_set() for i in mine],
         {exercise_id: exercises[exercise_id] for exercise_id in training},
         today,
         weeks,
@@ -284,6 +320,7 @@ def muscle_detail(
         group=GROUP_OF[muscle],
         as_of=today,
         last_day=one.last_day,
+        last_workout=one.last_workout,
         days_since=one.days_since,
         week_starts=summary.week_starts,
         weeks=one.weeks,
