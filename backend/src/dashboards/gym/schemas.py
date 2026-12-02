@@ -327,12 +327,25 @@ class MuscleWeek(BaseModel):
     half_sets: int
 
 
+class LastWorkout(BaseModel):
+    """The latest workout that trained a muscle with a work set (a warm-up never counts), for the
+    body map's tooltip: when, what kind and, when it has one, its title."""
+
+    model_config = _OUT
+
+    id: str
+    day: date
+    kind: Kind
+    title: str | None
+
+
 class MuscleSummary(BaseModel):
     model_config = _OUT
 
     id: str
     group: str
     last_day: date | None
+    last_workout: LastWorkout | None
     days_since: int | None
     weeks: list[MuscleWeek]
 
@@ -409,6 +422,7 @@ class MuscleDetailOut(BaseModel):
     group: str
     as_of: date
     last_day: date | None
+    last_workout: LastWorkout | None
     days_since: int | None
     week_starts: list[date]
     weeks: list[MuscleWeek]

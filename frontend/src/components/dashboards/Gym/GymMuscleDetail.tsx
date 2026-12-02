@@ -91,7 +91,7 @@ const GymMuscleDetail: React.FC<GymMuscleDetailProps> = ({ selected, detail }) =
   };
 
   return (
-    <section aria-labelledby="gym-detail-title" className={styles.panel}>
+    <section aria-labelledby="gym-detail-title" className={`${styles.panel} ${styles.heat}`}>
       <div className={styles.head}>
         <h2 id="gym-detail-title" className={styles.title}>
           {d.title}

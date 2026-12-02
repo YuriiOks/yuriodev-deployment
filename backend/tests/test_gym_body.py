@@ -158,6 +158,28 @@ async def test_a_muscle_has_its_weeks_and_the_latest_sets_of_its_exercises(
     assert (unknown.status_code, bad_weeks.status_code) == (404, 422)
 
 
+async def test_a_muscle_says_which_workout_trained_it_last_in_the_summary_and_its_own_answer(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        await post_workout(client, workout("2026-11-12", title="Earlier"))
+        latest = await post_workout(client, workout("2026-11-19"))  # titled "Push"
+        # A stretch session trains no muscle: it is never "the last workout" of one.
+        await client.post(f"{BASE}/workouts", json={"day": "2026-11-21", "kind": "stretch"})
+        summary = (await client.get(f"{BASE}/summary")).json()
+        detail = (await client.get(f"{BASE}/muscles/chest")).json()
+        calves = (await client.get(f"{BASE}/muscles/calves")).json()
+
+    expected = {"id": latest["id"], "day": "2026-11-19", "kind": "strength", "title": "Push"}
+    muscles = {m["id"]: m for m in summary["muscles"]}
+    assert muscles["chest"]["last_workout"] == expected
+    assert muscles["triceps"]["last_workout"] == expected
+    assert muscles["calves"]["last_workout"] is None
+    assert detail["last_workout"] == expected
+    assert calves["last_workout"] is None
+
+
 def session(day, kind, **extra):
     """A workout of another kind: no exercises."""
     return {"day": day, "kind": kind, "entries": [], **extra}

@@ -521,8 +521,10 @@
     --dash-cat-debt: #e6614c;          --dash-cat-income: #1dc981;        --dash-cat-out: #7f8dad;           --dash-cat-transfers: #8d86b1;
     --dash-cat-cash: #95c91d;          --dash-cat-other: #818d9c;
     /* The Gym page's body map: the figure, its hatch (a muscle never trained), the load steps (brighter = more sets) and the recovery steps (1 = stale ... 5 = fresh). A scale is never the only carrier: values sit in a list and on hover and focus. */
-    --dash-heat-none: #26314b;         --dash-heat-hatch: #5a6b92;
-    --dash-heat-load-1: #2f6f8f;       --dash-heat-load-2: #2a8fb5;       --dash-heat-load-3: #1fb0d6;       --dash-heat-load-4: #4fd0ee;       --dash-heat-load-5: #a8f0ff;
+    --dash-heat-none: #26314b;         --dash-heat-dash: #6b7ea8;
+    --dash-heat-gap: #060a14;          --dash-heat-outline: #8498c6;
+    /* The load scale is the space's own accent mixed into its surface (Body.module.css reads these shares where it paints, so a space and a theme recolour it): brighter = more, the top step leans toward the text colour. */
+    --dash-heat-p1: 65%;               --dash-heat-p2: 76%;               --dash-heat-p3: 86%;               --dash-heat-p4: 100%;              --dash-heat-top: 55%;
     --dash-heat-rec-1: #ff6b57;        --dash-heat-rec-2: #ffb020;        --dash-heat-rec-3: #8e9ab3;        --dash-heat-rec-4: #5aa9e0;        --dash-heat-rec-5: #2ee6c8;
     --dash-prio-bg: rgba(0, 212, 255, 0.16);
     --dash-prio-edge: rgba(0, 212, 255, 0.35);
@@ -605,8 +607,9 @@
     --dash-cat-subscriptions: #6d1dc9; --dash-cat-health: #c91d39;        --dash-cat-shopping: #c41c92;      --dash-cat-entertainment: #866913;
     --dash-cat-debt: #c9341d;          --dash-cat-income: #11784d;        --dash-cat-out: #5a698c;           --dash-cat-transfers: #625a8c;
     --dash-cat-cash: #567411;          --dash-cat-other: #636e7e;
-    --dash-heat-none: #d3dbe7;         --dash-heat-hatch: #8795b0;
-    --dash-heat-load-1: #5f9db6;       --dash-heat-load-2: #3f8aa8;       --dash-heat-load-3: #1f7798;       --dash-heat-load-4: #0e5f7c;       --dash-heat-load-5: #073f55;
+    --dash-heat-none: #d3dbe7;         --dash-heat-dash: #7a8aa8;
+    --dash-heat-gap: #243250;          --dash-heat-outline: #243250;
+    --dash-heat-p1: 66%;               --dash-heat-p2: 78%;               --dash-heat-p3: 90%;               --dash-heat-p4: 100%;              --dash-heat-top: 60%;
     --dash-heat-rec-1: #c42b1a;        --dash-heat-rec-2: #b8620a;        --dash-heat-rec-3: #6b7a90;        --dash-heat-rec-4: #2b7fa8;        --dash-heat-rec-5: #0e7f6e;
     --dash-prio-bg: rgba(14, 116, 144, 0.07);
     --dash-prio-edge: rgba(14, 116, 144, 0.35);

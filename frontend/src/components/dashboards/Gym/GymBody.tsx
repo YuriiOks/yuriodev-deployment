@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
+import { formatDate } from '../../../services/dashboards/dateFormat';
 import { MUSCLES, type GymSummary, type MuscleId, type MuscleSummary } from '../../../services/dashboards/gymApi';
 import { heatLevel, setsLabel, thisWeekHalfSets, type HeatLevel, type HeatMode } from '../../../services/dashboards/gymModel';
 import InlineError from '../InlineError/InlineError';
@@ -19,7 +20,7 @@ const LEVELS = [1, 2, 3, 4, 5] as const;
 
 /** The body map panel: front and back figures coloured by this week's load or by the days since, a switch between the two, the legend, and the same figures as a list (the keyboard's and the screen reader's way in). */
 const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
-  const { t } = useDashboardLang();
+  const { t, lang } = useDashboardLang();
   const m = t.gym.map;
   const [mode, setMode] = useState<HeatMode>('load');
   const [hovered, setHovered] = useState<MuscleId | null>(null);
@@ -39,11 +40,21 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
     if (!muscle) return '';
     return mode === 'load' ? fill(m.sets, { n: setsLabel(thisWeekHalfSets(muscle)) }) : daysText(muscle);
   };
-  const tip = (id: MuscleId) => `${t.gym.muscles[id]}: ${valueText(id)}`;
+  /** The tip of a muscle: its name, the day it was last trained and the kind (and title) of that workout; "never trained" without one. No set counts: they are in the list and the panel. */
+  const tip = (id: MuscleId): string => {
+    const name = t.gym.muscles[id];
+    const muscle = byId.get(id);
+    const last = muscle?.lastWorkout ?? null;
+    const iso = last?.day ?? muscle?.lastDay ?? null;
+    if (iso === null) return `${name} · ${m.neverTrained}`;
+    const day = formatDate(new Date(`${iso}T12:00:00`), lang, { weekday: 'short', day: 'numeric', month: 'short' });
+    const what = last ? `${t.gym.kinds[last.kind]}${last.title ? `, ${last.title}` : ''}` : '';
+    return [name, day, what].filter((part) => part !== '').join(' · ');
+  };
   const steps = mode === 'load' ? m.loadSteps : m.recoverySteps;
 
   return (
-    <section aria-labelledby="gym-map-title" className={styles.panel}>
+    <section aria-labelledby="gym-map-title" className={`${styles.panel} ${styles.heat}`}>
       <div className={styles.head}>
         <h2 id="gym-map-title" className={styles.title}>
           {m.title}

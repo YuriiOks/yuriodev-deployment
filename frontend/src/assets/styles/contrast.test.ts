@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import variablesCss from './_variables.css?raw';
+import bodyCss from '../../components/dashboards/Gym/Body.module.css?raw';
 
 /*
  * WCAG 2.x contrast for the colour tokens in _variables.css, resolved per
@@ -424,17 +425,67 @@ describe('the spending category colours', () => {
   }
 });
 
+/** The top-level comma-separated parts of a function's arguments. */
+function splitArgs(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')') depth -= 1;
+    else if (text[i] === ',' && depth === 0) {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts.map((part) => part.trim());
+}
+
+/** A colour that may be `color-mix(in srgb, A p%, B)` (nested), worked out in sRGB as the browser does for the opaque colours used here. */
+function mixed(value: string): Rgba {
+  const text = value.trim();
+  if (!text.startsWith('color-mix(')) return parseColor(text);
+  const [, first, second] = splitArgs(text.slice(text.indexOf('(') + 1, text.lastIndexOf(')')));
+  const share = /^(.*\S)\s+(\d+(?:\.\d+)?)%$/.exec(first);
+  if (!share) throw new Error(`no share in ${first}`);
+  const a = mixed(share[1]);
+  const p = Number(share[2]) / 100;
+  const b = mixed(second);
+  return [0, 1, 2].map((i) => a[i] * p + b[i] * (1 - p)).concat(1) as unknown as Rgba;
+}
+
 describe('the Gym body map colours', () => {
   const STEPS = [1, 2, 3, 4, 5];
-  const HEAT_TOKENS = [...STEPS.map((n) => `--dash-heat-load-${n}`), ...STEPS.map((n) => `--dash-heat-rec-${n}`), '--dash-heat-hatch'];
+  const RECOVERY = STEPS.map((n) => `--dash-heat-rec-${n}`);
+  // The load scale is written where it is painted (the `.heat` class): the space's accent mixed into its surface.
+  const scale = Object.fromEntries([...bodyCss.matchAll(/(--heat-\d):\s*(color-mix\([^;]+\));/g)].map((m) => [m[1], m[2]]));
+
+  it('writes five steps of the load scale from the space\'s accent', () => {
+    expect(Object.keys(scale)).toEqual(['--heat-1', '--heat-2', '--heat-3', '--heat-4', '--heat-5']);
+    expect(Object.values(scale).every((expr) => expr.includes('var(--dash-accent)'))).toBe(true);
+  });
+
   for (const theme of ['dark', 'light'] as const) {
-    it(`${theme} theme: every step of both scales and the hatch holds 3:1 on the panel's surface (a muscle's colour is a UI part; its value is always in words beside it)`, () => {
+    for (const space of ['personal', 'work-1', 'work-2'] as const) {
+      it(`${theme}, ${space}: each load step holds 3:1 on the surface, the lightest one reads apart from an untrained muscle, and the steps differ`, () => {
+        const tokens = tokensFor(theme, space);
+        const surface = paint(tokens, ['--dash-surface']);
+        const steps = STEPS.map((n) => mixed(resolve(tokens, scale[`--heat-${n}`])));
+        const failures = steps.map((colour, i) => ({ i, got: ratio(colour, surface) })).filter(({ got }) => !(got >= UI)).map(({ i, got }) => `step ${i + 1}: ${got.toFixed(2)}`);
+        expect(failures).toEqual([]);
+        // An untrained muscle is the neutral: the first step is told from it, and each step from the one before.
+        expect(ratio(steps[0], paint(tokens, ['--dash-heat-none']))).toBeGreaterThanOrEqual(1.3);
+        for (let i = 1; i < steps.length; i += 1) expect(ratio(steps[i], steps[i - 1])).toBeGreaterThanOrEqual(1.08);
+      });
+    }
+
+    it(`${theme} theme: the recovery steps, the dashed edge and the gap between muscles hold 3:1 on the surface`, () => {
       const tokens = tokensFor(theme);
-      const failures = HEAT_TOKENS.map((fg) => ({ fg, got: ratio(paint(tokens, [fg]), paint(tokens, ['--dash-surface'])) }))
-        .filter(({ got }) => !(got >= UI))
-        .map(({ fg, got }) => `${fg}: ${got.toFixed(2)}`);
-      expect(HEAT_TOKENS.every((token) => tokens.has(token))).toBe(true);
-      expect(tokens.has('--dash-heat-none')).toBe(true);
+      const tokensList = [...RECOVERY, '--dash-heat-dash', '--dash-heat-outline'];
+      const failures = tokensList.map((fg) => ({ fg, got: ratio(paint(tokens, [fg]), paint(tokens, ['--dash-surface'])) })).filter(({ got }) => !(got >= UI)).map(({ fg, got }) => `${fg}: ${got.toFixed(2)}`);
+      expect(tokensList.every((token) => tokens.has(token))).toBe(true);
+      expect(tokens.has('--dash-heat-gap')).toBe(true);
       expect(failures).toEqual([]);
     });
   }

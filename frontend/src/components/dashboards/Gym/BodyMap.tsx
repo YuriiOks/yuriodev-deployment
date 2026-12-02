@@ -30,21 +30,19 @@ interface ViewProps extends BodyMapProps {
 
 /** One figure: the silhouette (a stroke round every outline, so the gaps between muscles are filled), the muscles on it, the abs lines over them. Hidden from assistive technology: the list beside the map says the same in words. */
 const Figure: React.FC<ViewProps> = ({ id, view, caption, levels, selected, hovered, onHover, onSelect, tip }) => {
-  const hatch = `gym-hatch-${id}`;
   // The selected muscle is drawn last, so its outline is not cut by its neighbours.
   const ordered = [...view.shapes].sort((a, b) => Number(a.muscle === selected) - Number(b.muscle === selected));
   const tipped = view.shapes.find((shape) => shape.muscle === hovered) ?? null;
+  const outlines = [...view.parts, ...view.shapes.map((shape) => shape.d)];
   return (
-    <div className={styles.view}>
+    <div className={styles.view} data-view={id}>
       <svg viewBox={BODY_VIEWBOX} className={styles.svg} aria-hidden="true" focusable="false">
-        <defs>
-          <pattern id={hatch} width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="3" height="3" className={styles.hatchBack} />
-            <line x1="0" y1="0" x2="0" y2="3" className={styles.hatchLine} />
-          </pattern>
-        </defs>
-        {[...view.parts, ...view.shapes.map((shape) => shape.d)].map((d, index) => (
-          <path key={`base-${index}`} d={d} className={styles.base} />
+        {/* The whole body's outline, then the dark ground that shows between the muscles, then the parts that carry no data. */}
+        {outlines.map((d, index) => (
+          <path key={`edge-${index}`} d={d} className={styles.edge} />
+        ))}
+        {outlines.map((d, index) => (
+          <path key={`ground-${index}`} d={d} className={styles.ground} />
         ))}
         {view.parts.map((d, index) => (
           <path key={`part-${index}`} d={d} className={styles.part} />
@@ -58,7 +56,6 @@ const Figure: React.FC<ViewProps> = ({ id, view, caption, levels, selected, hove
             data-level={levels[shape.muscle]}
             data-selected={shape.muscle === selected}
             data-hot={shape.muscle === hovered}
-            fill={levels[shape.muscle] === 0 ? `url(#${hatch})` : undefined}
             onPointerEnter={() => onHover(shape.muscle)}
             onPointerLeave={() => onHover(null)}
             onClick={() => onSelect(shape.muscle)}

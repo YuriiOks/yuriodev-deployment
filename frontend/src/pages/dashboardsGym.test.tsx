@@ -52,7 +52,9 @@ const workout = (id: string, day: string, title: string | null, feel: number | n
 
 const week = (start: string, half: number) => ({ week_start: start, half_sets: half });
 
-const muscleRow = (id: string, group: string, lastDay: string | null, daysSince: number | null, last: number) => ({ id, group, last_day: lastDay, days_since: daysSince, weeks: [week('2026-11-16', 0), week('2026-11-23', last)] });
+const lastWorkout = (id: string, day: string, kind: string, title: string | null) => ({ id, day, kind, title });
+
+const muscleRow = (id: string, group: string, lastDay: string | null, daysSince: number | null, last: number, workoutOf: ReturnType<typeof lastWorkout> | null = null) => ({ id, group, last_day: lastDay, last_workout: workoutOf, days_since: daysSince, weeks: [week('2026-11-16', 0), week('2026-11-23', last)] });
 
 const W1 = workout('w-2', '2026-11-20', 'Push day', 4, [
   entry('w-2-e0', 'chest-press-machine', 'Chest press machine', 'Seat 4', [set('w-2-e0s0', 20000, 12, { warmup: true }), set('w-2-e0s1', 40000, 10), set('w-2-e0s2', 42500, 8)]),
@@ -109,7 +111,12 @@ function gym(overrides: Partial<GymData> = {}): GymData {
       weeks: 2,
       week_starts: ['2026-11-16', '2026-11-23'],
       current_week: { workouts: 2, work_sets: 19 },
-      muscles: [muscleRow('chest', 'chest', '2026-11-20', 3, 5), muscleRow('triceps', 'arms', '2026-11-20', 3, 2), muscleRow('abs', 'core', '2026-11-22', 1, 2), muscleRow('quads', 'legs', null, null, 0)],
+      muscles: [
+        muscleRow('chest', 'chest', '2026-11-20', 3, 5, lastWorkout('w-2', '2026-11-20', 'strength', 'Push day')),
+        muscleRow('triceps', 'arms', '2026-11-20', 3, 2, lastWorkout('w-2', '2026-11-20', 'strength', 'Push day')),
+        muscleRow('abs', 'core', '2026-11-22', 1, 2, lastWorkout('w-3', '2026-11-22', 'strength', null)),
+        muscleRow('quads', 'legs', null, null, 0),
+      ],
       exercises: [
         {
           id: 'chest-press-machine',
@@ -244,11 +251,11 @@ describe('the Gym page: what it shows', () => {
     const shapes = Array.from(container.querySelectorAll('[data-muscle]'));
     expect(new Set(shapes.map((shape) => shape.getAttribute('data-muscle'))).size).toBe(17);
     expect(container.querySelectorAll('svg[aria-hidden="true"]').length).toBeGreaterThanOrEqual(2);
-    // Chest: 5 half-sets is the first step of the load scale; quads: none, hatched.
+    // Chest: 5 half-sets is the first step of the load scale; quads: none, the calm neutral (level 0, no colour of its own on the element: the style gives it a dashed edge).
     expect(shapes.find((shape) => shape.getAttribute('data-muscle') === 'chest')).toHaveAttribute('data-level', '1');
     const quads = shapes.find((shape) => shape.getAttribute('data-muscle') === 'quads');
     expect(quads).toHaveAttribute('data-level', '0');
-    expect(quads?.getAttribute('fill')).toMatch(/^url\(#gym-hatch-/);
+    expect(quads?.hasAttribute('fill')).toBe(false);
     // The scale is named in words.
     const legend = map.getByRole('list', { name: 'Scale' });
     expect(within(legend).getByText('none')).toBeInTheDocument();
@@ -317,10 +324,17 @@ describe('the Gym page: what it shows', () => {
     const map = await panel('Body map');
     await user.hover(await map.findByRole('button', { name: /Chest/ }));
     expect(container.querySelector('[data-muscle="chest"]')).toHaveAttribute('data-hot', 'true');
-    expect(map.getByText('Chest: 2.5 sets')).toBeInTheDocument();
+    // Name, the day it was last trained and the kind and title of that workout; no set counts.
+    expect(map.getByText(/^Chest · .*20 Nov · Strength, Push day$/)).toBeInTheDocument();
+    expect(map.queryByText(/^Chest · .*sets/)).toBeNull();
     await user.unhover(map.getByRole('button', { name: /Chest/ }));
     expect(container.querySelector('[data-muscle="chest"]')).toHaveAttribute('data-hot', 'false');
+    // A workout without a title says only its kind.
+    await user.hover(map.getByRole('button', { name: /Abs/ }));
+    expect(map.getByText(/^Abs · .*22 Nov · Strength$/)).toBeInTheDocument();
+    await user.unhover(map.getByRole('button', { name: /Abs/ }));
     fireEvent.focus(map.getByRole('button', { name: /Quads/ }));
+    expect(map.getByText('Quads · never trained')).toBeInTheDocument();
     expect(container.querySelector('[data-muscle="quads"]')).toHaveAttribute('data-hot', 'true');
   });
 

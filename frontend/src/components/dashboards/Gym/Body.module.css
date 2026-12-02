@@ -67,11 +67,21 @@
   min-width: 0;
 }
 
+/* The load scale: the space's accent mixed into its surface, resolved on this element so a space (data-space) and a theme (data-theme) recolour it.
+   Brighter is more in the night skins, darker is more in the day ones, because the shares (--dash-heat-p*) differ per theme. Step 5 leans toward the text colour. */
+.heat {
+  --heat-1: color-mix(in srgb, var(--dash-accent) var(--dash-heat-p1), var(--dash-surface));
+  --heat-2: color-mix(in srgb, var(--dash-accent) var(--dash-heat-p2), var(--dash-surface));
+  --heat-3: color-mix(in srgb, var(--dash-accent) var(--dash-heat-p3), var(--dash-surface));
+  --heat-4: color-mix(in srgb, var(--dash-accent) var(--dash-heat-p4), var(--dash-surface));
+  --heat-5: color-mix(in srgb, var(--dash-accent) var(--dash-heat-top), var(--dash-t1));
+}
+
 .svg {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 34rem;
+  max-height: 46rem;
 }
 
 .caption {
@@ -80,43 +90,68 @@
   line-height: var(--dash-lh-meta);
 }
 
-.base {
-  fill: none;
-  stroke: var(--dash-heat-none);
-  stroke-width: 2.4;
+/* The body: its outline (the widest stroke), the dark ground between the muscles (a narrower one on top), then the parts that carry no data. */
+.edge {
+  fill: var(--dash-heat-outline);
+  stroke: var(--dash-heat-outline);
+  stroke-width: 3.8;
+  stroke-linejoin: round;
+}
+
+.ground {
+  fill: var(--dash-heat-gap);
+  stroke: var(--dash-heat-gap);
+  stroke-width: 2.6;
   stroke-linejoin: round;
 }
 
 .part {
   fill: var(--dash-heat-none);
+  stroke: var(--dash-heat-gap);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
 }
 
+/* An untrained muscle is a calm neutral fill with a dashed outline (the non-colour cue); a trained one takes its step of the scale. */
 .muscle {
-  stroke: var(--dash-surface);
-  stroke-width: 0.35;
+  fill: var(--dash-heat-none);
+  stroke: var(--dash-heat-dash);
+  stroke-width: 0.55;
+  stroke-dasharray: 1.6 1.2;
   stroke-linejoin: round;
   cursor: pointer;
-  transition: fill 120ms;
+  transition:
+    fill 120ms,
+    transform 120ms,
+    filter 120ms;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.muscle:not([data-level="0"]) {
+  stroke: var(--dash-heat-gap);
+  stroke-width: 0.8;
+  stroke-dasharray: none;
 }
 
 .figures[data-mode="load"] .muscle[data-level="1"] {
-  fill: var(--dash-heat-load-1);
+  fill: var(--heat-1);
 }
 
 .figures[data-mode="load"] .muscle[data-level="2"] {
-  fill: var(--dash-heat-load-2);
+  fill: var(--heat-2);
 }
 
 .figures[data-mode="load"] .muscle[data-level="3"] {
-  fill: var(--dash-heat-load-3);
+  fill: var(--heat-3);
 }
 
 .figures[data-mode="load"] .muscle[data-level="4"] {
-  fill: var(--dash-heat-load-4);
+  fill: var(--heat-4);
 }
 
 .figures[data-mode="load"] .muscle[data-level="5"] {
-  fill: var(--dash-heat-load-5);
+  fill: var(--heat-5);
 }
 
 .figures[data-mode="recovery"] .muscle[data-level="1"] {
@@ -139,31 +174,34 @@
   fill: var(--dash-heat-rec-5);
 }
 
+/* Hover and keyboard focus: the region lifts, brightens and is outlined in the text colour. Selected: an accent outline and a glow, unmistakable. */
 .muscle[data-hot="true"] {
   stroke: var(--dash-t1);
-  stroke-width: 0.8;
+  stroke-width: 1.1;
+  stroke-dasharray: none;
+  filter: brightness(1.22) drop-shadow(0 0 1.2px var(--dash-t1));
+  transform: scale(1.035);
 }
 
 .muscle[data-selected="true"] {
   stroke: var(--dash-accent);
-  stroke-width: 1.2;
+  stroke-width: 1.7;
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 2.4px var(--dash-accent)) drop-shadow(0 0 0.8px var(--dash-accent));
+  transform: scale(1.03);
 }
 
+.muscle[data-selected="true"][data-hot="true"] {
+  filter: brightness(1.18) drop-shadow(0 0 2.8px var(--dash-accent));
+}
+
+/* The abs' tendinous lines: dark, like the ground between muscles. */
 .line {
   fill: none;
-  stroke: var(--dash-surface);
-  stroke-width: 0.45;
+  stroke: var(--dash-heat-gap);
+  stroke-width: 0.6;
   stroke-linecap: round;
   pointer-events: none;
-}
-
-.hatchBack {
-  fill: var(--dash-heat-none);
-}
-
-.hatchLine {
-  stroke: var(--dash-heat-hatch);
-  stroke-width: 1;
 }
 
 .tip {
@@ -211,28 +249,30 @@
   border-radius: var(--dash-r-tag);
 }
 
+/* Untrained: the calm neutral with a dashed edge, as on the figure. */
 .swatch[data-level="0"] {
-  background: repeating-linear-gradient(45deg, var(--dash-heat-none) 0 2px, var(--dash-heat-hatch) 2px 3px);
+  background: var(--dash-heat-none);
+  border: 1px dashed var(--dash-heat-dash);
 }
 
 .swatch[data-scale="load"][data-level="1"] {
-  background: var(--dash-heat-load-1);
+  background: var(--heat-1);
 }
 
 .swatch[data-scale="load"][data-level="2"] {
-  background: var(--dash-heat-load-2);
+  background: var(--heat-2);
 }
 
 .swatch[data-scale="load"][data-level="3"] {
-  background: var(--dash-heat-load-3);
+  background: var(--heat-3);
 }
 
 .swatch[data-scale="load"][data-level="4"] {
-  background: var(--dash-heat-load-4);
+  background: var(--heat-4);
 }
 
 .swatch[data-scale="load"][data-level="5"] {
-  background: var(--dash-heat-load-5);
+  background: var(--heat-5);
 }
 
 .swatch[data-scale="recovery"][data-level="1"] {
@@ -358,7 +398,7 @@
   width: 100%;
   max-width: 1.5rem;
   min-height: 0.125rem;
-  background: var(--dash-heat-load-3);
+  background: var(--heat-3);
   border-radius: var(--dash-r-tag);
 }
 

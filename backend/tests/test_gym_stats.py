@@ -194,6 +194,43 @@ def test_muscles_count_half_sets_per_iso_week_and_days_since():
     assert muscles["biceps"].group == "arms"
 
 
+def test_a_muscle_remembers_the_latest_workout_that_trained_it_with_its_kind_and_title():
+    def at(hour):
+        return datetime(2026, 11, 23, hour, tzinfo=UTC)
+
+    sets = [
+        WorkSet(date(2026, 11, 16), "w1", "press", 50_000, None, 10, "strength", "Old", at(9)),
+        WorkSet(date(2026, 11, 23), "w2", "press", 52_500, None, 8, "strength", "Morning", at(9)),
+        WorkSet(date(2026, 11, 23), "w3", "press", 55_000, None, 6, "strength", None, at(18)),
+        WorkSet(date(2026, 11, 24), "w4", "curl", 12_000, None, 10, "strength", "Arms", at(9)),
+    ]
+
+    muscles = {m.id: m for m in summarize(sets, INFO, TODAY, 4).muscles}
+
+    assert muscles["chest"].last_workout.model_dump() == {
+        "id": "w3",  # the later entry of the same day
+        "day": date(2026, 11, 23),
+        "kind": "strength",
+        "title": None,
+    }
+    assert muscles["triceps"].last_workout.id == "w3"  # a secondary muscle counts too
+    assert muscles["biceps"].last_workout.title == "Arms"
+    assert muscles["abs"].last_workout is None
+    assert all(m.last_workout is None for m in summarize([], INFO, TODAY, 1).muscles)
+
+
+def test_a_muscle_detail_carries_the_same_last_workout():
+    stamp = datetime(2026, 11, 20, 9, tzinfo=UTC)
+    day = date(2026, 11, 20)
+    logged = [LoggedSet(day, stamp, "w1", "press", 0, 0, 50_000, None, 8, "cardio", "T")]
+
+    detail = muscle_detail("chest", logged, INFO, TODAY, 2)
+
+    last = detail.last_workout
+    assert (last.id, last.kind, last.title) == ("w1", "cardio", "T")
+    assert muscle_detail("abs", logged, INFO, TODAY, 2).last_workout is None
+
+
 def test_the_current_week_has_its_workouts_and_work_sets():
     sets = [
         work(date(2026, 11, 22), "press", 50_000, 10, "last-week"),  # a Sunday: the week before
