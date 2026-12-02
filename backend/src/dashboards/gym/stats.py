@@ -202,9 +202,7 @@ def summarize(
         )
         for muscle in MUSCLES
     ]
-    summaries = [
-        _exercise(i, exercises[i], sets, known_weights) for i, sets in by_exercise.items()
-    ]
+    summaries = [_exercise(i, exercises[i], sets, known_weights) for i, sets in by_exercise.items()]
     summaries.sort(key=lambda e: e.name)
     summaries.sort(key=lambda e: e.last_day, reverse=True)  # stable: the latest first, then by name
     this_week = [w for w in known if monday(w.day) == starts[-1]]
@@ -254,10 +252,7 @@ def muscle_detail(
     }
     mine = [item for item in logged if item.exercise_id in training]
     summary = summarize(
-        [
-            WorkSet(i.day, i.workout_id, i.exercise_id, i.weight_g, i.level, i.reps)
-            for i in mine
-        ],
+        [WorkSet(i.day, i.workout_id, i.exercise_id, i.weight_g, i.level, i.reps) for i in mine],
         {exercise_id: exercises[exercise_id] for exercise_id in training},
         today,
         weeks,
