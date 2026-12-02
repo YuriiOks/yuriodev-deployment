@@ -91,10 +91,12 @@ export function buildInput(draft: Draft): Built {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.day)) return { ok: false, problem: 'badDay' };
   // Only a strength workout needs exercises; a stretch or cardio one may be a duration and a note.
   if (draft.entries.length === 0 && draft.kind === 'strength') return { ok: false, problem: 'noEntries' };
+  // The form shows no exercise rows for a stretch or cardio session, so none are sent for one.
+  const rows = draft.kind === 'strength' ? draft.entries : [];
   const durationText = draft.duration.trim();
   if (draft.kind !== 'strength' && durationText !== '' && (!WHOLE.test(durationText) || Number(durationText) < 1 || Number(durationText) > 1440)) return { ok: false, problem: 'badDuration' };
   const entries: EntryInput[] = [];
-  for (const entry of draft.entries) {
+  for (const entry of rows) {
     const sets: SetInput[] = [];
     for (const set of entry.sets) {
       const weightText = set.weight.trim();

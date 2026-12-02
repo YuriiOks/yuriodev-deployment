@@ -417,6 +417,15 @@ export interface ExerciseInput {
   readonly muscles?: readonly ExerciseMuscle[];
 }
 
+/** What PATCH /gym/exercises/{id} takes: only what changes; `bar_g: null` clears the bar, `muscles` replaces the list. */
+export interface ExercisePatchInput {
+  readonly name?: string;
+  readonly equipment?: Equipment;
+  readonly per_side?: boolean;
+  readonly bar_g?: number | null;
+  readonly muscles?: readonly ExerciseMuscle[];
+}
+
 const BAD = (what: string) => new Error(`gym ${what}: unreadable answer`);
 
 export async function fetchExercises(signal?: AbortSignal): Promise<Exercise[]> {
@@ -427,6 +436,12 @@ export async function fetchExercises(signal?: AbortSignal): Promise<Exercise[]> 
 
 export async function createExercise(input: ExerciseInput): Promise<Exercise> {
   const parsed = parseExercise(await request('/gym/exercises', { method: 'POST', body: input }));
+  if (!parsed) throw BAD('exercise');
+  return parsed;
+}
+
+export async function updateExercise(id: string, patch: ExercisePatchInput): Promise<Exercise> {
+  const parsed = parseExercise(await request(`/gym/exercises/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }));
   if (!parsed) throw BAD('exercise');
   return parsed;
 }

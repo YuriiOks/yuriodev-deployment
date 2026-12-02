@@ -53,6 +53,10 @@ export interface GymStrings {
     readonly feel: string;
     /** '{n}' of 5. */
     readonly feelOption: string;
+    /** The exercise form when an existing exercise is edited: its name, its save button and the button that opens it. */
+    readonly editExercise: string;
+    readonly editSave: string;
+    readonly editOpen: string;
     readonly kind: string;
     readonly duration: string;
     /** '{text}' the owner's limitations, shown as a quiet reminder. */
@@ -323,6 +327,9 @@ export const GYM_EN: GymStrings = {
     workoutNote: 'Note (optional)',
     feel: 'How it felt',
     feelOption: '{n} of 5',
+    editExercise: 'Edit the exercise',
+    editSave: 'Save the exercise',
+    editOpen: 'Edit exercise',
     kind: 'Type of session',
     duration: 'Minutes (optional)',
     limitationsLine: 'Keep in mind: {text}',
@@ -532,6 +539,9 @@ export const GYM_RU: GymStrings = {
     workoutNote: 'Заметка (необязательно)',
     feel: 'Как прошло',
     feelOption: '{n} из 5',
+    editExercise: 'Изменить упражнение',
+    editSave: 'Сохранить упражнение',
+    editOpen: 'Изменить упражнение',
     kind: 'Тип тренировки',
     duration: 'Минуты (необязательно)',
     limitationsLine: 'Помните: {text}',

@@ -6,6 +6,7 @@ import { createWorkout, KINDS, replaceWorkout, type Exercise, type Workout } fro
 import { buildInput, draftFromWorkout, emptyDraft, emptySet, lastSetsOf, newEntry, recentExerciseIds, sideKind, type Draft, type DraftEntry, type DraftProblem, type DraftSet } from '../../../services/dashboards/gymModel';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
+import ExerciseForm from './ExerciseForm';
 import ExercisePicker from './ExercisePicker';
 import styles from './Gym.module.css';
 
@@ -49,8 +50,10 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, workouts, editing, today,
   const [problem, setProblem] = useState<DraftProblem | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** The id of the exercise whose form is open under its entry. */
+  const [changing, setChanging] = useState<string | null>(null);
 
-  const add = (exercise: Exercise) => {
+  const add =(exercise: Exercise) => {
     setDraft((current) => ({ ...current, entries: [...current.entries, newEntry(exercise.id, exercise.name)] }));
     setProblem(null);
   };
@@ -105,17 +108,20 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, workouts, editing, today,
         )}
       </fieldset>
 
-      <ExercisePicker
-        exercises={exercises}
-        recentIds={recentExerciseIds(workouts)}
-        onPick={(exercise) => {
-          add(exercise);
-          // A new exercise is in the catalogue now: the list is asked for again.
-          if (!exercises.some((known) => known.id === exercise.id)) void onExerciseAdded();
-        }}
-      />
+      {/* A stretch or cardio session is a duration and a note: no exercise rows. */}
+      {draft.kind === 'strength' && (
+        <ExercisePicker
+          exercises={exercises}
+          recentIds={recentExerciseIds(workouts)}
+          onPick={(exercise) => {
+            add(exercise);
+            // A new exercise is in the catalogue now: the list is asked for again.
+            if (!exercises.some((known) => known.id === exercise.id)) void onExerciseAdded();
+          }}
+        />
+      )}
 
-      {draft.entries.length > 0 && (
+      {draft.kind === 'strength' && draft.entries.length > 0 && (
         <ul className={styles.entries} aria-label={f.entries}>
           {draft.entries.map((entry) => {
             const known = exercises.find((exercise) => exercise.id === entry.exerciseId);
@@ -128,6 +134,11 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, workouts, editing, today,
                   <div className={styles.entryHead}>
                     <span className={styles.meta}>{side === 'hand' ? f.perHandHint : side === 'side' ? f.perSideHint : ''}</span>
                     <div className={styles.setRowActions}>
+                      {known && (
+                        <button type="button" className={styles.ghost} aria-expanded={changing === known.id} aria-label={`${f.editOpen}: ${entry.exerciseName}`} onClick={() => setChanging(changing === known.id ? null : known.id)}>
+                          {f.editOpen}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={styles.ghost}
@@ -146,6 +157,18 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, workouts, editing, today,
                       </button>
                     </div>
                   </div>
+                  {known && changing === known.id && (
+                    <ExerciseForm
+                      exercise={known}
+                      initialName={known.name}
+                      onCancel={() => setChanging(null)}
+                      onDone={() => {
+                        setChanging(null);
+                        // The catalogue changed: asked for again, so the hints (per hand or side) follow.
+                        void onExerciseAdded();
+                      }}
+                    />
+                  )}
                   <label className={styles.field}>
                     <span className={styles.label}>{f.setup}</span>
                     <input type="text" className={styles.input} value={entry.setup} maxLength={200} placeholder={f.setupPlaceholder} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => ({ ...own, setup: event.target.value })))} />

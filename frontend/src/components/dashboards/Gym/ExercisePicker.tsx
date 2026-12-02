@@ -1,10 +1,9 @@
 import React, { useId, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import { fill } from '../../../services/dashboards/calendarLabels';
-import { ApiError } from '../../../services/dashboards/liveApi';
-import { createExercise, EQUIPMENT, MUSCLES, type Equipment, type Exercise, type MuscleId } from '../../../services/dashboards/gymApi';
+import type { Exercise } from '../../../services/dashboards/gymApi';
 import { matchExercises } from '../../../services/dashboards/gymModel';
-import { parseKg } from '../../../services/dashboards/gymWeight';
+import ExerciseForm from './ExerciseForm';
 import styles from './Gym.module.css';
 
 export interface ExercisePickerProps {
@@ -15,20 +14,9 @@ export interface ExercisePickerProps {
   readonly onPick: (exercise: Exercise) => void;
 }
 
-type Failure = 'exists' | 'failed' | 'name' | 'bar' | null;
-
-const MAX_BAR_G = 100_000;
-
-/** The picker sits inside the workout's form: Enter in its fields must not save the workout. */
-const noSubmit = (event: React.KeyboardEvent) => {
-  if (event.key === 'Enter') event.preventDefault();
-};
-
-const without = (list: readonly MuscleId[], muscle: MuscleId): MuscleId[] => list.filter((entry) => entry !== muscle);
-
 /**
  * A combobox over the catalogue: the matches (at most eight) show while the field is focused or typed in, the arrow keys move through them,
- * Enter chooses, Escape closes; the last row adds what was typed as a new exercise, which opens a small inline form (the new one is chosen
+ * Enter chooses, Escape closes; the last row adds what was typed as a new exercise, which opens the exercise form (the new one is chosen
  * at once).
  */
 const ExercisePicker: React.FC<ExercisePickerProps> = ({ exercises, recentIds, onPick }) => {
@@ -39,14 +27,7 @@ const ExercisePicker: React.FC<ExercisePickerProps> = ({ exercises, recentIds, o
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const [equipment, setEquipment] = useState<Equipment>('machine');
-  const [perSide, setPerSide] = useState(false);
-  const [bar, setBar] = useState('');
-  const [primary, setPrimary] = useState<readonly MuscleId[]>([]);
-  const [secondary, setSecondary] = useState<readonly MuscleId[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure>(null);
+  const [newName, setNewName] = useState('');
 
   const typed = query.trim();
   const matches = matchExercises(exercises, recentIds, query);
@@ -58,8 +39,7 @@ const ExercisePicker: React.FC<ExercisePickerProps> = ({ exercises, recentIds, o
   const optionId = (index: number) => `${listId}-${index}`;
 
   const openNew = () => {
-    setName(typed);
-    setFailure(null);
+    setNewName(typed);
     setAdding(true);
     setOpen(false);
   };
@@ -91,66 +71,6 @@ const ExercisePicker: React.FC<ExercisePickerProps> = ({ exercises, recentIds, o
       setOpen(false);
     }
   };
-
-  const toggle = (muscle: MuscleId, role: 'primary' | 'secondary') => {
-    const mine = role === 'primary' ? primary : secondary;
-    const set = role === 'primary' ? setPrimary : setSecondary;
-    const other = role === 'primary' ? setSecondary : setPrimary;
-    if (mine.includes(muscle)) {
-      set(without(mine, muscle));
-    } else {
-      set([...mine, muscle]);
-      other((list) => without(list, muscle));
-    }
-  };
-
-  const save = async () => {
-    if (name.trim() === '') {
-      setFailure('name');
-      return;
-    }
-    const barText = bar.trim();
-    const barG = barText === '' ? null : parseKg(barText);
-    if (barText !== '' && (barG === null || barG > MAX_BAR_G)) {
-      setFailure('bar');
-      return;
-    }
-    setBusy(true);
-    setFailure(null);
-    try {
-      const made = await createExercise({
-        name: name.trim(),
-        equipment,
-        per_side: perSide,
-        ...(barG === null ? {} : { bar_g: barG }),
-        muscles: [...primary.map((muscle) => ({ muscle, role: 'primary' as const })), ...secondary.map((muscle) => ({ muscle, role: 'secondary' as const }))],
-      });
-      onPick(made);
-      setAdding(false);
-      setQuery('');
-      setName('');
-      setBar('');
-      setPrimary([]);
-      setSecondary([]);
-      setPerSide(false);
-    } catch (error) {
-      setFailure(error instanceof ApiError && error.code === 'exercise_exists' ? 'exists' : 'failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const musclePicks = (role: 'primary' | 'secondary', legend: string, chosen: readonly MuscleId[]) => (
-    <fieldset className={styles.musclePick}>
-      <legend className={styles.legend}>{legend}</legend>
-      {MUSCLES.map((muscle) => (
-        <label key={muscle} className={styles.muscleChip}>
-          <input type="checkbox" checked={chosen.includes(muscle)} onChange={() => toggle(muscle, role)} />
-          <span>{t.gym.muscles[muscle]}</span>
-        </label>
-      ))}
-    </fieldset>
-  );
 
   return (
     <div className={styles.picker}>
@@ -233,45 +153,16 @@ const ExercisePicker: React.FC<ExercisePickerProps> = ({ exercises, recentIds, o
         )}
       </div>
       {adding && (
-        <div className={styles.newBox} role="group" aria-label={f.newExercise}>
-          <label className={styles.field}>
-            <span className={styles.label}>{f.newName}</span>
-            <input type="text" className={styles.input} value={name} maxLength={60} onKeyDown={noSubmit} onChange={(event) => setName(event.target.value)} />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>{f.newEquipment}</span>
-            <select className={styles.select} value={equipment} onChange={(event) => setEquipment(event.target.value as Equipment)}>
-              {EQUIPMENT.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t.gym.equipment[kind]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.check}>
-            <input type="checkbox" checked={perSide} onChange={(event) => setPerSide(event.target.checked)} />
-            <span>{f.newPerSide}</span>
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>{f.newBar}</span>
-            <input type="text" inputMode="decimal" className={styles.input} value={bar} onKeyDown={noSubmit} onChange={(event) => setBar(event.target.value)} />
-          </label>
-          {musclePicks('primary', f.newPrimary, primary)}
-          {musclePicks('secondary', f.newSecondary, secondary)}
-          {failure && (
-            <p role="alert" className={styles.error}>
-              {failure === 'exists' ? f.newExists : failure === 'name' ? f.newNameNeeded : failure === 'bar' ? f.newBarBad : f.newFailed}
-            </p>
-          )}
-          <div className={styles.actions}>
-            <button type="button" className={styles.primary} disabled={busy} onClick={() => void save()}>
-              {f.newSave}
-            </button>
-            <button type="button" className={styles.ghost} onClick={() => setAdding(false)}>
-              {f.newCancel}
-            </button>
-          </div>
-        </div>
+        <ExerciseForm
+          exercise={null}
+          initialName={newName}
+          onCancel={() => setAdding(false)}
+          onDone={(made) => {
+            onPick(made);
+            setAdding(false);
+            setQuery('');
+          }}
+        />
       )}
     </div>
   );

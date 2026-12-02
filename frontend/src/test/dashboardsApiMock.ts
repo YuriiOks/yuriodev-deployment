@@ -233,6 +233,13 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
         data.exercises.push(created);
         return json(created, 201);
       }
+      const exerciseMatch = /^\/gym\/exercises\/([\w-]+)$/.exec(path);
+      if (exerciseMatch && method === 'PATCH') {
+        const at = data.exercises.findIndex((known) => known.id === exerciseMatch[1]);
+        if (at < 0) return json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
+        data.exercises[at] = { ...data.exercises[at], ...body, updated_at: now };
+        return json(data.exercises[at]);
+      }
       if (path === '/gym/workouts' && method === 'GET') {
         if (url.searchParams.get('cursor')) return json({ workouts: data.more ?? [], next_cursor: null });
         return json({ workouts: data.workouts, next_cursor: data.more?.length ? 'next-page' : null });
