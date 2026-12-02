@@ -3,19 +3,21 @@ import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { WorkoutsState } from '../../../hooks/useGym';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import { formatDate } from '../../../services/dashboards/dateFormat';
-import { setChip } from '../../../services/dashboards/gymModel';
-import type { Workout } from '../../../services/dashboards/gymApi';
+import { setChip, sideKind } from '../../../services/dashboards/gymModel';
+import type { Exercise, Workout } from '../../../services/dashboards/gymApi';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
 import styles from './Gym.module.css';
 
 export interface GymLastProps {
   readonly workouts: WorkoutsState;
+  /** The catalogue: says whether an exercise's weight is per hand or per side (empty until it is loaded). */
+  readonly exercises: readonly Exercise[];
   readonly onEdit: (workout: Workout) => void;
 }
 
 /** The newest workout: its date and feel, and every exercise with its sets as `weight × reps` chips. */
-const GymLast: React.FC<GymLastProps> = ({ workouts, onEdit }) => {
+const GymLast: React.FC<GymLastProps> = ({ workouts, exercises, onEdit }) => {
   const { t, lang } = useDashboardLang();
   const g = t.gym;
   const latest = workouts.workouts[0] ?? null;
@@ -43,9 +45,20 @@ const GymLast: React.FC<GymLastProps> = ({ workouts, onEdit }) => {
               </button>
             </div>
             <ul className={styles.exercises}>
-              {latest.entries.map((entry) => (
+              {latest.entries.map((entry) => {
+                const known = exercises.find((exercise) => exercise.id === entry.exerciseId);
+                const side = known ? sideKind(known) : null;
+                return (
                 <li key={entry.id}>
-                  <h3 className={styles.exerciseName}>{entry.exerciseName}</h3>
+                  <h3 className={styles.exerciseName}>
+                    {entry.exerciseName}
+                    {side && (
+                      <>
+                        {' '}
+                        <span className={styles.exerciseTag}>{g.sides[side]}</span>
+                      </>
+                    )}
+                  </h3>
                   {entry.setup && (
                     <p className={styles.meta}>
                       {g.last.setup}: {entry.setup}
@@ -60,7 +73,8 @@ const GymLast: React.FC<GymLastProps> = ({ workouts, onEdit }) => {
                     ))}
                   </ul>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </>
         )}

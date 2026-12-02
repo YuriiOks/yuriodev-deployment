@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createWorkout, deleteWorkout, parseExercises, parseSummary, parseWorkout, parseWorkoutPage, replaceWorkout } from './gymApi';
+import { createWorkout, deleteBodyWeight, deleteWorkout, parseBodyWeights, parseExercises, parseMuscleDetail, parseSummary, parseWorkout, parseWorkoutPage, replaceWorkout, saveBodyWeight } from './gymApi';
 
 const rawWorkout = {
   id: 'w-1',
@@ -58,8 +58,36 @@ describe('the gym parsers', () => {
         { name: 'no id' },
       ],
     });
-    expect(parsed).toEqual([{ id: 'a', name: 'A', equipment: 'other', perSide: true, note: null, archived: false, muscles: [{ muscle: 'chest', role: 'primary' }] }]);
+    expect(parsed).toEqual([{ id: 'a', name: 'A', equipment: 'other', perSide: true, barG: null, note: null, archived: false, muscles: [{ muscle: 'chest', role: 'primary' }] }]);
     expect(parseExercises({})).toBeNull();
+    expect(parseExercises({ exercises: [{ id: 'b', name: 'B', bar_g: 20000 }, { id: 'c', name: 'C', bar_g: 20.5 }] })?.map((e) => e.barG)).toEqual([20000, null]);
+  });
+
+  it('reads one muscle with its weeks and its exercises, and drops what it cannot use', () => {
+    const parsed = parseMuscleDetail({
+      id: 'chest',
+      group: 'chest',
+      as_of: '2026-11-23',
+      last_day: '2026-11-20',
+      days_since: 3,
+      week_starts: ['2026-11-16', '2026-11-23'],
+      weeks: [{ week_start: '2026-11-16', half_sets: 4 }, { week_start: '2026-11-23', half_sets: 5 }, { nope: 1 }],
+      exercises: [
+        { id: 'press', name: 'Press', equipment: 'machine', per_side: false, bar_g: null, role: 'primary', last_day: '2026-11-20', last_sets: [{ weight_g: 40000, level: null, reps: 10 }, 7] },
+        { id: 'fly', name: 'Fly', equipment: 'sled', per_side: true, bar_g: 20000, role: 'secondary', last_day: null, last_sets: [] },
+        { id: 'odd', name: 'Odd', role: 'tertiary' },
+      ],
+    });
+    expect(parsed?.weeks).toEqual([{ weekStart: '2026-11-16', halfSets: 4 }, { weekStart: '2026-11-23', halfSets: 5 }]);
+    expect(parsed?.exercises.map((e) => [e.id, e.role, e.equipment, e.barG, e.lastSets.length])).toEqual([['press', 'primary', 'machine', null, 1], ['fly', 'secondary', 'other', 20000, 0]]);
+    expect(parsed?.exercises[0].lastSets[0]).toEqual({ weightG: 40000, level: null, reps: 10 });
+    expect(parseMuscleDetail({ id: 'wings', as_of: '2026-11-23' })).toBeNull();
+    expect(parseMuscleDetail({ id: 'chest' })).toBeNull();
+  });
+
+  it('reads the body-weight log and keeps only whole grams', () => {
+    expect(parseBodyWeights({ weights: [{ day: '2026-11-20', weight_g: 80400 }, { day: '2026-11-19', weight_g: 80.4 }, { weight_g: 1 }] })).toEqual([{ day: '2026-11-20', weightG: 80400 }]);
+    expect(parseBodyWeights({})).toBeNull();
   });
 
   it('reads the summary', () => {
@@ -74,7 +102,22 @@ describe('the gym parsers', () => {
     expect(parsed?.muscles[0]).toMatchObject({ id: 'chest', daysSince: 3, weeks: [{ halfSets: 4 }, { halfSets: 5 }] });
     expect(parsed?.exercises[0]).toMatchObject({ workouts: 3, est1rmG: null, bestSet: { reps: 30, weightG: null } });
     expect(parsed?.exercises[0].series).toHaveLength(1);
+    expect(parsed?.currentWeek).toEqual({ workouts: 0, workSets: 0 });
     expect(parseSummary({ as_of: '2026-11-23' })).toBeNull();
+  });
+
+  it('reads the week totals, the top level and the body weight of a point', () => {
+    const parsed = parseSummary({
+      as_of: '2026-11-23',
+      weeks: 1,
+      week_starts: ['2026-11-23'],
+      current_week: { workouts: 2, work_sets: 19 },
+      muscles: [],
+      exercises: [{ id: 'pull', name: 'Pull-ups', equipment: 'bodyweight', per_side: false, bar_g: 15000, last_day: '2026-11-23', workouts: 1, best_set: null, est_1rm_g: null, series: [{ day: '2026-11-23', top_weight_g: null, top_level: 7, top_reps: 8, volume_g: 640000, body_weight_g: 80000, total_reps: 8 }] }],
+    });
+    expect(parsed?.currentWeek).toEqual({ workouts: 2, workSets: 19 });
+    expect(parsed?.exercises[0]).toMatchObject({ barG: 15000 });
+    expect(parsed?.exercises[0].series[0]).toMatchObject({ topLevel: 7, bodyWeightG: 80000, volumeG: 640000 });
   });
 });
 
@@ -100,6 +143,23 @@ describe('the gym calls', () => {
       { method: 'POST', url: '/api/dashboards/v1/gym/workouts' },
       { method: 'PUT', url: '/api/dashboards/v1/gym/workouts/w-1' },
       { method: 'DELETE', url: '/api/dashboards/v1/gym/workouts/w-1' },
+    ]);
+  });
+
+  it('logs and removes a body weight by its day', async () => {
+    const seen: { method: string; url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        seen.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : null });
+        return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response(JSON.stringify({ day: '2026-11-20', weight_g: 80400 }), { status: 201, headers: { 'content-type': 'application/json' } });
+      }),
+    );
+    await saveBodyWeight('2026-11-20', 80400);
+    await deleteBodyWeight('2026-11-20');
+    expect(seen).toEqual([
+      { method: 'POST', url: '/api/dashboards/v1/gym/body-weight', body: { day: '2026-11-20', weight_g: 80400 } },
+      { method: 'DELETE', url: '/api/dashboards/v1/gym/body-weight/2026-11-20', body: null },
     ]);
   });
 });

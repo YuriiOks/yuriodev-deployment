@@ -23,6 +23,9 @@ from src.dashboards.gym.muscles import MUSCLES, Equipment, Role
 MAX_WEIGHT_G = 1_000_000  # 1000 kg: far above any lift, far below the column
 MAX_LEVEL = 999
 MAX_REPS = 1000
+MAX_BAR_G = 100_000  # 100 kg: a bar, a sled or a lever's own weight
+MIN_BODY_G = 20_000
+MAX_BODY_G = 500_000
 MAX_ENTRIES = 40
 MAX_SETS = 50
 FIRST_DAY = date(2000, 1, 1)
@@ -71,6 +74,7 @@ class ExerciseIn(BaseModel):
     name: Name
     equipment: Equipment = "other"
     per_side: bool = False
+    bar_g: Annotated[int | None, Field(ge=0, le=MAX_BAR_G)] = None
     note: Annotated[str | None, Field(max_length=500)] = None
     muscles: list[MuscleRef] = Field(default_factory=list, max_length=len(MUSCLES))
 
@@ -86,6 +90,7 @@ class ExercisePatch(BaseModel):
     name: Name | None = None
     equipment: Equipment | None = None
     per_side: bool | None = None
+    bar_g: Annotated[int | None, Field(ge=0, le=MAX_BAR_G)] = None
     note: Annotated[str | None, Field(max_length=500)] = None
     archived: bool | None = None
     muscles: list[MuscleRef] | None = Field(default=None, max_length=len(MUSCLES))
@@ -169,6 +174,7 @@ class ExerciseOut(BaseModel):
     name: str
     equipment: str
     per_side: bool
+    bar_g: int | None
     note: str | None
     archived: bool
     muscles: list[MuscleOut]
@@ -262,15 +268,23 @@ class BestSet(BaseModel):
 
 
 class SeriesPoint(BaseModel):
-    """One workout day of one exercise, work sets only. `volume_g` is the sum of weight x reps over
-    the sets that have both, doubled for a per-side exercise (each hand moves the weight)."""
+    """One workout day of one exercise, work sets only.
+
+    `volume_g` is the sum of load x reps. The load of a set with a weight is the weight, doubled
+    for a per-side exercise (each side moves it) plus the exercise's `bar_g` once; a set without a
+    weight on a bodyweight exercise takes the owner's latest body weight on or before the day as
+    its load. `body_weight_g` is that body weight when it was used in `volume_g`, else null (not a
+    bodyweight exercise, no weightless set, or no body weight logged yet). `top_level` is the
+    highest stack level of the day (null when no set has one)."""
 
     model_config = _OUT
 
     day: date
     top_weight_g: int | None
+    top_level: int | None
     top_reps: int | None
     volume_g: int
+    body_weight_g: int | None
     total_reps: int
 
 
@@ -281,6 +295,7 @@ class ExerciseSummary(BaseModel):
     name: str
     equipment: str
     per_side: bool
+    bar_g: int | None
     last_day: date
     workouts: int
     best_set: BestSet
@@ -305,11 +320,98 @@ class MuscleSummary(BaseModel):
     weeks: list[MuscleWeek]
 
 
+class WeekTotals(BaseModel):
+    """The current ISO week (the last of `week_starts`): workouts with at least one work set, and
+    the work sets of all of them."""
+
+    model_config = _OUT
+
+    workouts: int
+    work_sets: int
+
+
 class SummaryOut(BaseModel):
     model_config = _OUT
 
     as_of: date
     weeks: int
     week_starts: list[date]
+    current_week: WeekTotals
     muscles: list[MuscleSummary]
     exercises: list[ExerciseSummary]
+
+
+class LastSet(BaseModel):
+    """One work set of an exercise's latest workout."""
+
+    model_config = _OUT
+
+    weight_g: int | None
+    level: int | None
+    reps: int | None
+
+
+class MuscleExercise(BaseModel):
+    """An exercise that trains the muscle, its role and the sets of its latest workout (empty when
+    the owner never did it)."""
+
+    model_config = _OUT
+
+    id: str
+    name: str
+    equipment: str
+    per_side: bool
+    bar_g: int | None
+    role: Role
+    last_day: date | None
+    last_sets: list[LastSet]
+
+
+class MuscleDetailOut(BaseModel):
+    """GET /gym/muscles/{id}: one muscle with its weeks and the exercises that train it, primary
+    first, then the latest done first."""
+
+    model_config = _OUT
+
+    id: str
+    group: str
+    as_of: date
+    last_day: date | None
+    days_since: int | None
+    week_starts: list[date]
+    weeks: list[MuscleWeek]
+    exercises: list[MuscleExercise]
+
+
+# Body weight -----------------------------------------------------------------------------------
+
+
+class BodyWeightIn(BaseModel):
+    """The owner's weight on a day, grams; posting the same day again replaces it."""
+
+    model_config = _IN
+
+    day: date
+    weight_g: Annotated[int, Field(ge=MIN_BODY_G, le=MAX_BODY_G)]
+
+    @field_validator("day")
+    @classmethod
+    def _plausible(cls, value: date) -> date:
+        if not FIRST_DAY <= value < LAST_DAY:
+            raise ValueError("day out of range")
+        return value
+
+
+class BodyWeightOut(BaseModel):
+    model_config = _OUT
+
+    day: date
+    weight_g: int
+
+
+class BodyWeightsOut(BaseModel):
+    """Newest day first."""
+
+    model_config = _OUT
+
+    weights: list[BodyWeightOut]

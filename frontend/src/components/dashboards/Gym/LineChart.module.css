@@ -1,7 +1,13 @@
-/* A hand-drawn line chart: every colour is a token, set here and never on the elements. */
+/* A hand-drawn line chart: every colour is a token, set here and never on the elements. The drawing is as wide as its box (one unit, one pixel), so
+   its type is the page's own 12px at any width. */
+.box {
+  min-width: 0;
+  width: 100%;
+}
+
 .svg {
   display: block;
-  width: 100%;
+  max-width: 100%;
   height: auto;
   overflow: visible;
 }
@@ -17,6 +23,13 @@
   font-size: var(--dash-fs-meta);
 }
 
+.value {
+  fill: var(--dash-t1);
+  font-family: var(--font-mono);
+  font-size: var(--dash-fs-meta);
+  font-weight: 700;
+}
+
 .line {
   fill: none;
   stroke: var(--dash-accent);
@@ -26,7 +39,13 @@
 }
 
 .dot {
+  fill: var(--dash-surface);
+  stroke: var(--dash-accent);
+  stroke-width: 2;
+}
+
+.dotLast {
   fill: var(--dash-accent);
-  stroke: var(--dash-page, var(--dash-chip));
-  stroke-width: 1;
+  stroke: var(--dash-surface);
+  stroke-width: 2;
 }

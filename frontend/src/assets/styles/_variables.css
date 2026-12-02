@@ -520,6 +520,10 @@
     --dash-cat-subscriptions: #a970eb; --dash-cat-health: #e85e75;        --dash-cat-shopping: #e651b9;      --dash-cat-entertainment: #c99e1d;
     --dash-cat-debt: #e6614c;          --dash-cat-income: #1dc981;        --dash-cat-out: #7f8dad;           --dash-cat-transfers: #8d86b1;
     --dash-cat-cash: #95c91d;          --dash-cat-other: #818d9c;
+    /* The Gym page's body map: the figure, its hatch (a muscle never trained), the load steps (brighter = more sets) and the recovery steps (1 = stale ... 5 = fresh). A scale is never the only carrier: values sit in a list and on hover and focus. */
+    --dash-heat-none: #26314b;         --dash-heat-hatch: #5a6b92;
+    --dash-heat-load-1: #2f6f8f;       --dash-heat-load-2: #2a8fb5;       --dash-heat-load-3: #1fb0d6;       --dash-heat-load-4: #4fd0ee;       --dash-heat-load-5: #a8f0ff;
+    --dash-heat-rec-1: #ff6b57;        --dash-heat-rec-2: #ffb020;        --dash-heat-rec-3: #8e9ab3;        --dash-heat-rec-4: #5aa9e0;        --dash-heat-rec-5: #2ee6c8;
     --dash-prio-bg: rgba(0, 212, 255, 0.16);
     --dash-prio-edge: rgba(0, 212, 255, 0.35);
 
@@ -601,6 +605,9 @@
     --dash-cat-subscriptions: #6d1dc9; --dash-cat-health: #c91d39;        --dash-cat-shopping: #c41c92;      --dash-cat-entertainment: #866913;
     --dash-cat-debt: #c9341d;          --dash-cat-income: #11784d;        --dash-cat-out: #5a698c;           --dash-cat-transfers: #625a8c;
     --dash-cat-cash: #567411;          --dash-cat-other: #636e7e;
+    --dash-heat-none: #d3dbe7;         --dash-heat-hatch: #8795b0;
+    --dash-heat-load-1: #5f9db6;       --dash-heat-load-2: #3f8aa8;       --dash-heat-load-3: #1f7798;       --dash-heat-load-4: #0e5f7c;       --dash-heat-load-5: #073f55;
+    --dash-heat-rec-1: #c42b1a;        --dash-heat-rec-2: #b8620a;        --dash-heat-rec-3: #6b7a90;        --dash-heat-rec-4: #2b7fa8;        --dash-heat-rec-5: #0e7f6e;
     --dash-prio-bg: rgba(14, 116, 144, 0.07);
     --dash-prio-edge: rgba(14, 116, 144, 0.35);
 

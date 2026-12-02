@@ -11,7 +11,14 @@ from tests.test_dashboards_mcp import rpc
 
 pytestmark = pytest.mark.anyio
 
-TOOLS = {"gym_exercises", "gym_add_exercise", "gym_log_workout", "gym_workouts", "gym_summary"}
+TOOLS = {
+    "gym_exercises",
+    "gym_add_exercise",
+    "gym_log_workout",
+    "gym_workouts",
+    "gym_summary",
+    "gym_log_body_weight",
+}
 
 
 async def call(mcp, tool, **arguments):
@@ -228,3 +235,27 @@ async def test_workouts_and_the_summary_come_back_through_the_tools(db_url, make
     (press,) = summary["exercises"]
     assert press["best_set"]["weight_g"] == 55000
     assert [p["top_weight_g"] for p in press["series"]] == [50000, 52500, 55000]
+
+
+async def test_the_body_weight_is_logged_through_the_tool_and_a_bar_through_add_exercise(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client, Client(app.state.mcp) as mcp:
+        today = await ok(mcp, "gym_log_body_weight", weight_kg="78.4")
+        replaced = await ok(mcp, "gym_log_body_weight", weight_kg=78.5, day="2026-11-20")
+        too_light = await call(mcp, "gym_log_body_weight", weight_kg="3")
+        precise = await call(mcp, "gym_log_body_weight", weight_kg="78.4321")
+        bad_day = await call(mcp, "gym_log_body_weight", weight_kg="80", day="soon")
+        made = await ok(mcp, "gym_add_exercise", name="Smith press", bar_kg="15.5")
+        heavy_bar = await call(mcp, "gym_add_exercise", name="Heavy bar", bar_kg="500")
+        rest = (await client.get(f"{BASE}/body-weight")).json()
+
+    assert today == {"day": "2026-11-22", "weight_g": 78400}
+    assert replaced == {"day": "2026-11-20", "weight_g": 78500}
+    assert too_light[0] and "Invalid fields: weight_g" in too_light[1]
+    assert precise[0] and "at most three decimals" in precise[1]
+    assert bad_day[0] and "Invalid fields: day" in bad_day[1]
+    assert made["bar_g"] == 15500
+    assert heavy_bar[0] and "Invalid fields: bar_g" in heavy_bar[1]
+    assert [w["day"] for w in rest["weights"]] == ["2026-11-22", "2026-11-20"]

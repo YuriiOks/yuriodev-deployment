@@ -22,12 +22,20 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.dashboards.gym import service
-from src.dashboards.gym.schemas import ExerciseIn, ExerciseOut, WorkoutIn, WorkoutOut
+from src.dashboards.gym.schemas import (
+    BodyWeightIn,
+    BodyWeightOut,
+    ExerciseIn,
+    ExerciseOut,
+    WorkoutIn,
+    WorkoutOut,
+)
 
 type Scope = Callable[[str], AbstractAsyncContextManager[tuple[AsyncSession, datetime]]]
 
 INSTRUCTIONS = (
-    " Gym log (gym_exercises, gym_add_exercise, gym_log_workout, gym_workouts, gym_summary): "
+    " Gym log (gym_exercises, gym_add_exercise, gym_log_workout, gym_workouts, gym_summary, "
+    "gym_log_body_weight): "
     "exercises have a slug id, an equipment kind and the muscles they work (primary or "
     "secondary); a workout is a day with exercises in order, each with its sets. Weights are "
     'integer grams (17.5 kg is 17500) or weight_kg as a string such as "17.5"; level is the '
@@ -103,18 +111,21 @@ def register(server: MCPServer[Any], scope: Scope, zone: ZoneInfo) -> None:
         primary: list[str] | None = None,
         secondary: list[str] | None = None,
         note: str | None = None,
+        bar_kg: str | float | None = None,
     ) -> str:
         """Add an exercise to the catalogue. The id is made from the name. equipment is machine,
         dumbbell, barbell, cable, bodyweight or other; per_side is true when the weight is per
         hand or side. primary and secondary list the muscles worked (chest, front_delts,
         side_delts, rear_delts, triceps, biceps, forearms, lats, upper_back, lower_back, abs,
-        obliques, glutes, quads, hamstrings, calves, adductors). Fails when the id exists."""
+        obliques, glutes, quads, hamstrings, calves, adductors). bar_kg is the bar's or lever's
+        own weight, added once to a per-side load. Fails when the id exists."""
         refs = [{"muscle": m, "role": "primary"} for m in primary or []]
         refs += [{"muscle": m, "role": "secondary"} for m in secondary or []]
         fields = {
             "name": name,
             "equipment": equipment,
             "per_side": per_side,
+            "bar_g": None if bar_kg is None else kg_to_grams(bar_kg),
             "note": note,
             "muscles": refs,
         }
@@ -183,3 +194,19 @@ def register(server: MCPServer[Any], scope: Scope, zone: ZoneInfo) -> None:
         async with scope("gym_summary") as (session, now):
             report = await service.summary(session, now.astimezone(zone).date(), weeks)
             return _json(report.model_dump(mode="json"))
+
+    @server.tool(structured_output=False)
+    async def gym_log_body_weight(weight_kg: str | float, day: str | None = None) -> str:
+        """Log the owner's body weight in kilograms (a string such as "78.4" or a number, at most
+        three decimals, 20 to 500 kg) for a day (YYYY-MM-DD, default today). A day already logged
+        is replaced. The latest weight on or before a workout day is the load of bodyweight
+        exercises in the summary's volume figures."""
+        grams = kg_to_grams(weight_kg)
+        async with scope("gym_log_body_weight") as (session, now):
+            fields = {"day": day or now.astimezone(zone).date().isoformat(), "weight_g": grams}
+            try:
+                data = BodyWeightIn.model_validate(fields)
+            except ValidationError as exc:
+                raise _bad_fields(exc) from None
+            row, _ = await service.put_body_weight(session, data, now)
+            return _json(BodyWeightOut.model_validate(row).model_dump(mode="json"))

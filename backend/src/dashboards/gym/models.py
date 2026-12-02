@@ -17,6 +17,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     MetaData,
     SmallInteger,
     String,
@@ -38,6 +39,7 @@ class Exercise(GymBase):
     __tablename__ = "exercise"
     __table_args__ = (
         CheckConstraint("id ~ '^[a-z0-9][a-z0-9-]{0,30}$'", name="ck_exercise_id"),
+        CheckConstraint("bar_g >= 0 AND bar_g <= 100000", name="ck_exercise_bar"),
         CheckConstraint(
             "equipment IN ('machine', 'dumbbell', 'barbell', 'cable', 'bodyweight', 'other')",
             name="ck_exercise_equipment",
@@ -50,6 +52,7 @@ class Exercise(GymBase):
     per_side: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     archived: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+    bar_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -153,3 +156,18 @@ class SetRow(GymBase):
     reps: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     warmup: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class BodyMetric(GymBase):
+    """The owner's body weight on a day (one row per day, grams)."""
+
+    __tablename__ = "body_metric"
+    __table_args__ = (
+        CheckConstraint("weight_g BETWEEN 20000 AND 500000", name="ck_body_metric_weight"),
+    )
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    weight_g: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
