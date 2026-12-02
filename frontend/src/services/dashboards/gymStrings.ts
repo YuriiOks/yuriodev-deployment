@@ -57,6 +57,7 @@ export interface GymStrings {
     readonly editExercise: string;
     readonly editSave: string;
     readonly editOpen: string;
+    readonly archiveIt: string;
     readonly kind: string;
     readonly duration: string;
     /** '{text}' the owner's limitations, shown as a quiet reminder. */
@@ -330,6 +331,7 @@ export const GYM_EN: GymStrings = {
     editExercise: 'Edit the exercise',
     editSave: 'Save the exercise',
     editOpen: 'Edit exercise',
+    archiveIt: 'Archived: kept in the history, listed last',
     kind: 'Type of session',
     duration: 'Minutes (optional)',
     limitationsLine: 'Keep in mind: {text}',
@@ -542,6 +544,7 @@ export const GYM_RU: GymStrings = {
     editExercise: 'Изменить упражнение',
     editSave: 'Сохранить упражнение',
     editOpen: 'Изменить упражнение',
+    archiveIt: 'В архиве: остаётся в истории, в списке последним',
     kind: 'Тип тренировки',
     duration: 'Минуты (необязательно)',
     limitationsLine: 'Помните: {text}',

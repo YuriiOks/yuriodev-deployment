@@ -35,6 +35,7 @@ const ExerciseForm: React.FC<ExerciseFormProps> = ({ exercise, initialName, onDo
   const [name, setName] = useState(exercise ? exercise.name : initialName);
   const [equipment, setEquipment] = useState<Equipment>(exercise ? exercise.equipment : 'machine');
   const [perSide, setPerSide] = useState(exercise ? exercise.perSide : false);
+  const [archived, setArchived] = useState(exercise ? exercise.archived : false);
   const [bar, setBar] = useState(exercise?.barG ? formatKg(exercise.barG) : '');
   const [primary, setPrimary] = useState<readonly MuscleId[]>(musclesOf(exercise, 'primary'));
   const [secondary, setSecondary] = useState<readonly MuscleId[]>(musclesOf(exercise, 'secondary'));
@@ -69,7 +70,7 @@ const ExerciseForm: React.FC<ExerciseFormProps> = ({ exercise, initialName, onDo
     setFailure(null);
     try {
       const saved = exercise
-        ? await updateExercise(exercise.id, { name: name.trim(), equipment, per_side: perSide, bar_g: barG, muscles })
+        ? await updateExercise(exercise.id, { name: name.trim(), equipment, per_side: perSide, bar_g: barG, archived, muscles })
         : await createExercise({ name: name.trim(), equipment, per_side: perSide, ...(barG === null ? {} : { bar_g: barG }), muscles });
       onDone(saved);
     } catch (error) {
@@ -115,6 +116,12 @@ const ExerciseForm: React.FC<ExerciseFormProps> = ({ exercise, initialName, onDo
         <span className={styles.label}>{f.newBar}</span>
         <input type="text" inputMode="decimal" className={styles.input} value={bar} onKeyDown={noSubmit} onChange={(event) => setBar(event.target.value)} />
       </label>
+      {exercise && (
+        <label className={styles.check}>
+          <input type="checkbox" checked={archived} onChange={(event) => setArchived(event.target.checked)} />
+          <span>{f.archiveIt}</span>
+        </label>
+      )}
       {musclePicks('primary', f.newPrimary, primary)}
       {musclePicks('secondary', f.newSecondary, secondary)}
       {failure && (
