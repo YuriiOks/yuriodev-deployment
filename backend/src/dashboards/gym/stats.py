@@ -10,9 +10,10 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 from datetime import UTC, date, datetime, timedelta
 
-from src.dashboards.gym.muscles import GROUP_OF, HALF_SETS, MUSCLES, Role
+from src.dashboards.gym.muscles import GROUP_OF, HALF_SETS, MUSCLES, Kind, Role
 from src.dashboards.gym.schemas import (
     BestSet,
     ExerciseSummary,
@@ -197,7 +198,9 @@ def _recency(work: WorkSet) -> tuple[date, datetime, str]:
 def _last_workout(work: WorkSet | None) -> LastWorkout | None:
     if work is None:
         return None
-    return LastWorkout(id=work.workout_id, day=work.day, kind=work.kind, title=work.title)
+    # The column has a CHECK that keeps it to the three kinds.
+    kind = cast(Kind, work.kind)
+    return LastWorkout(id=work.workout_id, day=work.day, kind=kind, title=work.title)
 
 
 def summarize(
