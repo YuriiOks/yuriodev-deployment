@@ -462,15 +462,19 @@ async def test_the_summary_is_worked_from_work_sets_only(db_url, make_dashboards
     assert press["series"][0] == {
         "day": "2026-11-12",
         "top_weight_g": 52500,
+        "top_level": None,
         "top_reps": 8,
         "volume_g": 52500 * 8,
+        "body_weight_g": None,
         "total_reps": 8,
     }
     assert press["series"][1] == {
         "day": "2026-11-19",
         "top_weight_g": 55000,
+        "top_level": None,
         "top_reps": 8,
         "volume_g": 55000 * 14,
+        "body_weight_g": None,
         "total_reps": 14,  # the warmup is not counted
     }
     incline = by_id["incline-dumbbell-press"]
@@ -528,7 +532,11 @@ async def test_nothing_is_open_without_the_token_and_every_route_is_behind_the_g
             await client.post(f"{BASE}/workouts", json=workout()),
             await client.delete(f"{BASE}/workouts/{uuid.uuid4()}"),
             await client.get(f"{BASE}/summary"),
+            await client.get(f"{BASE}/muscles/chest"),
+            await client.get(f"{BASE}/body-weight"),
+            await client.post(f"{BASE}/body-weight", json={"day": "2026-11-20", "weight_g": 80000}),
+            await client.delete(f"{BASE}/body-weight/2026-11-20"),
         ]
 
-    assert [r.status_code for r in routes] == [401] * 6
+    assert [r.status_code for r in routes] == [401] * 10
     assert all(r.headers["cache-control"] == "no-store" for r in routes)

@@ -11,6 +11,8 @@ export interface GymStrings {
   readonly groups: Readonly<Record<MuscleGroup, string>>;
   readonly equipment: Readonly<Record<Equipment, string>>;
   readonly kg: string;
+  /** How a weight is meant: a dumbbell's is per hand, any other per-side weight (a plate-loaded machine or bar) per side. */
+  readonly sides: { readonly hand: string; readonly side: string };
   readonly last: {
     readonly title: string;
     readonly failed: string;
@@ -35,6 +37,13 @@ export interface GymStrings {
     readonly searchPlaceholder: string;
     readonly noMatch: string;
     readonly archivedTag: string;
+    readonly pickerRecent: string;
+    /** '{name}' is what was typed. */
+    readonly pickerAddNew: string;
+    readonly repeatLast: string;
+    readonly repeatNone: string;
+    readonly newBar: string;
+    readonly newBarBad: string;
     readonly newExercise: string;
     readonly newName: string;
     readonly newEquipment: string;
@@ -59,6 +68,7 @@ export interface GymStrings {
     readonly copySet: string;
     readonly removeSet: string;
     readonly removeExercise: string;
+    readonly perHandHint: string;
     readonly perSideHint: string;
     readonly save: string;
     readonly saveEdit: string;
@@ -76,18 +86,80 @@ export interface GymStrings {
       readonly badDay: string;
     };
   };
-  readonly musclesPanel: {
+  readonly map: {
     readonly title: string;
-    readonly hint: string;
+    readonly modeLabel: string;
+    readonly load: string;
+    readonly recovery: string;
+    readonly front: string;
+    readonly back: string;
+    readonly hintLoad: string;
+    readonly hintRecovery: string;
     readonly failed: string;
-    readonly muscle: string;
-    readonly lastTrained: string;
-    readonly setsThisWeek: string;
+    readonly scale: string;
+    readonly none: string;
+    readonly neverTrained: string;
+    /** The five load steps, lowest first, in sets a week. */
+    readonly loadSteps: readonly [string, string, string, string, string];
+    /** The five recovery steps, stalest first. */
+    readonly recoverySteps: readonly [string, string, string, string, string];
+    readonly list: string;
+    /** '{n}' sets this week. */
+    readonly sets: string;
     readonly today: string;
     readonly oneDay: string;
     /** '{n}' days. */
     readonly days: string;
     readonly never: string;
+  };
+  readonly detail: {
+    readonly title: string;
+    readonly empty: string;
+    readonly failed: string;
+    /** '{when}' is "3 days ago" and the like; '{day}' the date. */
+    readonly trainedAgo: string;
+    readonly notTrained: string;
+    /** '{n}' weeks. */
+    readonly weeks: string;
+    /** '{day}' is the Monday of the week. */
+    readonly weekOf: string;
+    readonly thisWeek: string;
+    readonly primary: string;
+    readonly secondary: string;
+    readonly notDone: string;
+    /** '{day}'. */
+    readonly lastTime: string;
+    readonly noExercises: string;
+  };
+  readonly week: {
+    readonly title: string;
+    readonly workouts: string;
+    readonly workSets: string;
+    readonly musclesHit: string;
+    /** '{n}' of the muscles. */
+    readonly ofMuscles: string;
+    readonly neglected: string;
+    readonly neglectedList: string;
+    readonly allFresh: string;
+    readonly failed: string;
+  };
+  readonly bodyWeight: {
+    readonly title: string;
+    readonly none: string;
+    /** '{day}' of the latest entry. */
+    readonly on: string;
+    /** '{delta}' signed kilograms, '{day}' of the entry compared with. */
+    readonly change: string;
+    readonly input: string;
+    readonly save: string;
+    readonly saving: string;
+    readonly bad: string;
+    readonly saveFailed: string;
+    readonly failed: string;
+    readonly chart: string;
+    /** '{what}', '{n}' entries, '{from}', '{to}', '{first}', '{last}'. */
+    readonly chartLabel: string;
+    readonly note: string;
   };
   readonly progress: {
     readonly title: string;
@@ -98,8 +170,12 @@ export interface GymStrings {
     readonly volume: string;
     readonly bestSet: string;
     readonly est1rm: string;
-    readonly perHand: string;
     readonly workouts: string;
+    /** '{value}' and '{day}' of the only workout. */
+    readonly oneWorkout: string;
+    readonly topLevel: string;
+    /** '{kg}' kilograms of the bar. */
+    readonly withBar: string;
     readonly lastDay: string;
     readonly noFigure: string;
     /** '{what}', '{n}' points, '{from}', '{to}', '{first}', '{last}'. */
@@ -182,6 +258,7 @@ export const GYM_EN: GymStrings = {
   groups: { chest: 'Chest', shoulders: 'Shoulders', arms: 'Arms', back: 'Back', core: 'Core', legs: 'Legs' },
   equipment: { machine: 'Machine', dumbbell: 'Dumbbell', barbell: 'Barbell', cable: 'Cable', bodyweight: 'Bodyweight', other: 'Other' },
   kg: 'kg',
+  sides: { hand: 'per hand', side: 'per side' },
   last: {
     title: 'Last workout',
     failed: 'Could not load the last workout.',
@@ -201,9 +278,15 @@ export const GYM_EN: GymStrings = {
     feel: 'How it felt',
     feelOption: '{n} of 5',
     findExercise: 'Add an exercise',
-    searchPlaceholder: 'Search the catalogue',
-    noMatch: 'Nothing found. Add it as a new exercise.',
+    searchPlaceholder: 'Type to search, or pick a recent one',
+    noMatch: 'Nothing found.',
     archivedTag: 'archived',
+    pickerRecent: 'Recent',
+    pickerAddNew: 'Add "{name}" as a new exercise',
+    repeatLast: 'Repeat last time',
+    repeatNone: 'No earlier sets of this exercise in the recent workouts.',
+    newBar: 'Bar or lever weight, kg (optional)',
+    newBarBad: 'The bar weight is kilograms up to 100, for example 20.',
     newExercise: 'New exercise',
     newName: 'Name',
     newEquipment: 'Equipment',
@@ -227,7 +310,8 @@ export const GYM_EN: GymStrings = {
     copySet: 'Copy the last set',
     removeSet: 'Remove the set',
     removeExercise: 'Remove the exercise',
-    perSideHint: 'Weight is per hand',
+    perHandHint: 'Weight is per hand',
+    perSideHint: 'Weight is per side',
     save: 'Save the workout',
     saveEdit: 'Save the changes',
     saving: 'Saving ...',
@@ -244,17 +328,68 @@ export const GYM_EN: GymStrings = {
       badDay: 'Pick the date.',
     },
   },
-  musclesPanel: {
-    title: 'Muscles',
-    hint: 'Work sets this week; a secondary muscle counts half.',
+  map: {
+    title: 'Body map',
+    modeLabel: 'Colour by',
+    load: 'Load',
+    recovery: 'Recovery',
+    front: 'Front',
+    back: 'Back',
+    hintLoad: 'Work sets this week; a secondary muscle counts half.',
+    hintRecovery: 'Days since each muscle was last trained.',
     failed: 'Could not load the muscles.',
-    muscle: 'Muscle',
-    lastTrained: 'Last trained',
-    setsThisWeek: 'Sets this week',
+    scale: 'Scale',
+    none: 'none',
+    neverTrained: 'never trained',
+    loadSteps: ['1-2 sets', '3-5', '6-9', '10-14', '15+'],
+    recoverySteps: ['14+ days', '7-13', '4-6', '2-3', 'today, yesterday'],
+    list: 'Muscles',
+    sets: '{n} sets',
     today: 'today',
     oneDay: '1 day ago',
     days: '{n} days ago',
     never: 'never',
+  },
+  detail: {
+    title: 'Muscle',
+    empty: 'Pick a muscle on the map or in the list.',
+    failed: 'Could not load this muscle.',
+    trainedAgo: 'Trained {when} ({day})',
+    notTrained: 'Not trained yet',
+    weeks: 'Sets per week, last {n}',
+    weekOf: 'week of {day}',
+    thisWeek: 'this week',
+    primary: 'Primary',
+    secondary: 'Secondary',
+    notDone: 'not done yet',
+    lastTime: 'last time {day}',
+    noExercises: 'No exercise trains this muscle yet.',
+  },
+  week: {
+    title: 'This week',
+    workouts: 'workouts',
+    workSets: 'work sets',
+    musclesHit: 'muscles hit',
+    ofMuscles: 'of {n}',
+    neglected: 'neglected 7+ days',
+    neglectedList: 'Not trained for a week or more',
+    allFresh: 'Every muscle was trained in the last week.',
+    failed: 'Could not load the week.',
+  },
+  bodyWeight: {
+    title: 'Body weight',
+    none: 'Not logged yet.',
+    on: 'on {day}',
+    change: '{delta} kg since {day}',
+    input: 'Weight today, kg',
+    save: 'Log',
+    saving: 'Saving ...',
+    bad: 'Weight in kilograms, 20 to 500, up to three decimals.',
+    saveFailed: 'Could not save the weight. Try again.',
+    failed: 'Could not load the body weight.',
+    chart: 'Body weight per entry, kg',
+    chartLabel: '{what}: {n} entries, from {from} to {to}, first {first}, last {last}',
+    note: 'Bodyweight exercises count it as their load.',
   },
   progress: {
     title: 'Progress',
@@ -265,8 +400,10 @@ export const GYM_EN: GymStrings = {
     volume: 'Volume per workout, kg',
     bestSet: 'Best set',
     est1rm: 'Estimated 1RM',
-    perHand: 'per hand',
     workouts: 'Workouts',
+    oneWorkout: 'One workout so far ({value}, {day}). The line starts with the second one.',
+    topLevel: 'Top level per workout',
+    withBar: 'with the {kg} kg bar',
     lastDay: 'Last time',
     noFigure: 'no figure',
     chartLabel: '{what}: {n} workouts, from {from} to {to}, first {first}, last {last}',
@@ -307,6 +444,7 @@ export const GYM_RU: GymStrings = {
   groups: { chest: 'Грудь', shoulders: 'Плечи', arms: 'Руки', back: 'Спина', core: 'Корпус', legs: 'Ноги' },
   equipment: { machine: 'Тренажёр', dumbbell: 'Гантели', barbell: 'Штанга', cable: 'Блок', bodyweight: 'Свой вес', other: 'Другое' },
   kg: 'кг',
+  sides: { hand: 'на руку', side: 'на сторону' },
   last: {
     title: 'Последняя тренировка',
     failed: 'Не удалось загрузить последнюю тренировку.',
@@ -326,9 +464,15 @@ export const GYM_RU: GymStrings = {
     feel: 'Как прошло',
     feelOption: '{n} из 5',
     findExercise: 'Добавить упражнение',
-    searchPlaceholder: 'Поиск по каталогу',
-    noMatch: 'Ничего не найдено. Добавьте как новое упражнение.',
+    searchPlaceholder: 'Начните вводить или выберите недавнее',
+    noMatch: 'Ничего не найдено.',
     archivedTag: 'в архиве',
+    pickerRecent: 'Недавние',
+    pickerAddNew: 'Добавить «{name}» как новое упражнение',
+    repeatLast: 'Повторить прошлый раз',
+    repeatNone: 'В недавних тренировках нет подходов этого упражнения.',
+    newBar: 'Вес грифа или рычага, кг (необязательно)',
+    newBarBad: 'Вес грифа в килограммах, до 100, например 20.',
     newExercise: 'Новое упражнение',
     newName: 'Название',
     newEquipment: 'Оборудование',
@@ -352,7 +496,8 @@ export const GYM_RU: GymStrings = {
     copySet: 'Скопировать последний подход',
     removeSet: 'Убрать подход',
     removeExercise: 'Убрать упражнение',
-    perSideHint: 'Вес указан на одну руку',
+    perHandHint: 'Вес указан на одну руку',
+    perSideHint: 'Вес указан на одну сторону',
     save: 'Сохранить тренировку',
     saveEdit: 'Сохранить изменения',
     saving: 'Сохраняем ...',
@@ -369,17 +514,68 @@ export const GYM_RU: GymStrings = {
       badDay: 'Выберите дату.',
     },
   },
-  musclesPanel: {
-    title: 'Мышцы',
-    hint: 'Рабочие подходы за эту неделю; дополнительная мышца считается вполовину.',
+  map: {
+    title: 'Карта тела',
+    modeLabel: 'Раскраска',
+    load: 'Нагрузка',
+    recovery: 'Восстановление',
+    front: 'Спереди',
+    back: 'Сзади',
+    hintLoad: 'Рабочие подходы за эту неделю; дополнительная мышца считается вполовину.',
+    hintRecovery: 'Сколько дней назад мышцу тренировали в последний раз.',
     failed: 'Не удалось загрузить мышцы.',
-    muscle: 'Мышца',
-    lastTrained: 'Последняя тренировка',
-    setsThisWeek: 'Подходов за неделю',
+    scale: 'Шкала',
+    none: 'нет',
+    neverTrained: 'не тренировалась',
+    loadSteps: ['1–2 подх.', '3–5', '6–9', '10–14', '15 и более'],
+    recoverySteps: ['14 дн. и больше', '7–13', '4–6', '2–3', 'сегодня, вчера'],
+    list: 'Мышцы',
+    sets: '{n} подх.',
     today: 'сегодня',
     oneDay: '1 день назад',
     days: '{n} дн. назад',
     never: 'никогда',
+  },
+  detail: {
+    title: 'Мышца',
+    empty: 'Выберите мышцу на карте или в списке.',
+    failed: 'Не удалось загрузить эту мышцу.',
+    trainedAgo: 'Тренировали {when} ({day})',
+    notTrained: 'Ещё не тренировали',
+    weeks: 'Подходов за неделю, последние {n}',
+    weekOf: 'неделя с {day}',
+    thisWeek: 'эта неделя',
+    primary: 'Основные',
+    secondary: 'Дополнительные',
+    notDone: 'ещё не делали',
+    lastTime: 'в последний раз {day}',
+    noExercises: 'Пока нет упражнений на эту мышцу.',
+  },
+  week: {
+    title: 'Эта неделя',
+    workouts: 'тренировок',
+    workSets: 'рабочих подходов',
+    musclesHit: 'мышц задействовано',
+    ofMuscles: 'из {n}',
+    neglected: 'без нагрузки 7+ дней',
+    neglectedList: 'Не тренировались неделю и дольше',
+    allFresh: 'Каждую мышцу тренировали за последнюю неделю.',
+    failed: 'Не удалось загрузить неделю.',
+  },
+  bodyWeight: {
+    title: 'Вес тела',
+    none: 'Пока не записан.',
+    on: '{day}',
+    change: '{delta} кг с {day}',
+    input: 'Вес сегодня, кг',
+    save: 'Записать',
+    saving: 'Сохраняем ...',
+    bad: 'Вес в килограммах, от 20 до 500, до трёх знаков после запятой.',
+    saveFailed: 'Не удалось сохранить вес. Повторите.',
+    failed: 'Не удалось загрузить вес тела.',
+    chart: 'Вес тела по записям, кг',
+    chartLabel: '{what}: записей {n}, с {from} по {to}, сначала {first}, в конце {last}',
+    note: 'Упражнения со своим весом берут его как нагрузку.',
   },
   progress: {
     title: 'Прогресс',
@@ -390,8 +586,10 @@ export const GYM_RU: GymStrings = {
     volume: 'Объём за тренировку, кг',
     bestSet: 'Лучший подход',
     est1rm: 'Расчётный максимум на 1 повтор',
-    perHand: 'на руку',
     workouts: 'Тренировок',
+    oneWorkout: 'Пока одна тренировка ({value}, {day}). Линия появится после второй.',
+    topLevel: 'Лучший уровень за тренировку',
+    withBar: 'с грифом {kg} кг',
     lastDay: 'В последний раз',
     noFigure: 'нет данных',
     chartLabel: '{what}: тренировок {n}, с {from} по {to}, сначала {first}, в конце {last}',

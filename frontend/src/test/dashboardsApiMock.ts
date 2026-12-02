@@ -23,6 +23,10 @@ export interface GymData {
   /** Workouts of a second page: when there are any, the first page names a cursor and a request with a cursor gets them. */
   more?: Record<string, unknown>[];
   summary: Record<string, unknown>;
+  /** What GET /gym/muscles/{id} answers, by muscle id (a muscle with none is a 404). */
+  muscles?: Record<string, Record<string, unknown>>;
+  /** The body-weight log, newest day first; POST sets a day, DELETE removes one. */
+  bodyWeights?: Record<string, unknown>[];
 }
 
 export interface FakeApi {
@@ -221,7 +225,7 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       if (path === '/gym/exercises' && method === 'POST') {
         const slug = String(body?.name ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         if (data.exercises.some((known) => known.id === slug)) return json({ error: 'exercise_exists', message: 'x', request_id: 'test' }, 409);
-        const created = { id: slug, name: body?.name, equipment: body?.equipment ?? 'other', per_side: body?.per_side ?? false, note: null, archived: false, muscles: body?.muscles ?? [], created_at: now, updated_at: now };
+        const created = { id: slug, name: body?.name, equipment: body?.equipment ?? 'other', per_side: body?.per_side ?? false, bar_g: body?.bar_g ?? null, note: null, archived: false, muscles: body?.muscles ?? [], created_at: now, updated_at: now };
         data.exercises.push(created);
         return json(created, 201);
       }
@@ -249,6 +253,26 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
         return json(data.workouts[at]);
       }
       if (path === '/gym/summary') return json(data.summary);
+      const muscleMatch = /^\/gym\/muscles\/([\w-]+)$/.exec(path);
+      if (muscleMatch) {
+        const found = data.muscles?.[muscleMatch[1]];
+        return found ? json(found) : json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
+      }
+      if (path === '/gym/body-weight' && method === 'GET') return json({ weights: data.bodyWeights ?? [] });
+      if (path === '/gym/body-weight' && method === 'POST') {
+        const list = (data.bodyWeights ??= []);
+        const stored = { day: body?.day, weight_g: body?.weight_g };
+        const at = list.findIndex((known) => known.day === stored.day);
+        if (at >= 0) list[at] = stored;
+        else list.push(stored);
+        list.sort((a, b) => String(b.day).localeCompare(String(a.day)));
+        return json(stored, at >= 0 ? 200 : 201);
+      }
+      const weightMatch = /^\/gym\/body-weight\/([\d-]+)$/.exec(path);
+      if (weightMatch && method === 'DELETE') {
+        data.bodyWeights = (data.bodyWeights ?? []).filter((known) => known.day !== weightMatch[1]);
+        return new Response(null, { status: 204 });
+      }
       return json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
     }
     if (path === '/today') {

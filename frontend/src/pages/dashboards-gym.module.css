@@ -1,4 +1,4 @@
-/* The Gym page: the top of the personal space (its strip and tabs), then the panels one under the other. */
+/* The Gym page: the top of the personal space (its strip and tabs), then the top row (map, chosen muscle, week), then the panels one under the other. */
 .page {
   display: flex;
   flex-direction: column;
@@ -16,4 +16,49 @@
 .none {
   margin: 0;
   color: var(--dash-t2);
+}
+
+/* A phone: the week first (it is short), then the map, then the muscle. A tablet: the week across the top, the map and the muscle side by side.
+   A desktop: the three in a row. */
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "week"
+    "map"
+    "detail";
+  align-items: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.areaMap {
+  grid-area: map;
+  min-width: 0;
+}
+
+.areaDetail {
+  grid-area: detail;
+  min-width: 0;
+}
+
+.areaWeek {
+  grid-area: week;
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .overview {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-areas:
+      "week week"
+      "map detail";
+  }
+}
+
+@media (min-width: 64rem) {
+  .overview {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.85fr);
+    grid-template-areas: "map detail week";
+  }
 }

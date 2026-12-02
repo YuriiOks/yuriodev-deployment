@@ -46,6 +46,7 @@ TOOLS = {
     "gym_log_workout",
     "gym_workouts",
     "gym_summary",
+    "gym_log_body_weight",
 }
 
 

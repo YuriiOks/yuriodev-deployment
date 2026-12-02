@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { fetchExercises, fetchSummary, fetchWorkouts, type Exercise, type GymSummary, type Workout, type WorkoutPage } from '../services/dashboards/gymApi';
+import { fetchBodyWeights, fetchExercises, fetchMuscleDetail, fetchSummary, fetchWorkouts, type BodyWeight, type Exercise, type GymSummary, type MuscleDetail, type MuscleId, type Workout, type WorkoutPage } from '../services/dashboards/gymApi';
 import { useKeepLast, useOnce, type LoadStatus } from './useFinance';
 
 const loadExercises = (signal: AbortSignal) => fetchExercises(signal);
@@ -11,6 +11,20 @@ export const useExercises = (enabled: boolean) => useKeepLast(useOnce<Exercise[]
 
 /** The per-muscle and per-exercise figures (GET /gym/summary). */
 export const useGymSummary = (enabled: boolean) => useKeepLast(useOnce<GymSummary>(loadSummary, enabled));
+
+const loadBodyWeights = (signal: AbortSignal) => fetchBodyWeights(signal);
+
+/** The body-weight log, newest day first (GET /gym/body-weight). */
+export const useBodyWeights = (enabled: boolean) => useKeepLast(useOnce<BodyWeight[]>(loadBodyWeights, enabled));
+
+/**
+ * One muscle with its weeks and exercises (GET /gym/muscles/{id}), asked when a muscle is picked and again when `version` changes (a workout
+ * was saved). The answer of the muscle shown before stays until the new one is in, so the caller checks `value.id`.
+ */
+export function useMuscleDetail(muscle: MuscleId | null, version: number, enabled: boolean) {
+  const load = useCallback((signal: AbortSignal) => (muscle === null ? Promise.reject(new Error('no muscle')) : fetchMuscleDetail(muscle, signal)), [muscle, version]);
+  return useKeepLast(useOnce<MuscleDetail>(load, enabled && muscle !== null));
+}
 
 interface Extra {
   /** The first page these rows were appended to: a new first page (after a change) drops them. */

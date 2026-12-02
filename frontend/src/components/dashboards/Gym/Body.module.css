@@ -1,0 +1,506 @@
+/* The Gym page's top row: the body map, the chosen muscle and the week. Every colour is a token; the heat scales are --dash-heat-* (both themes,
+   3:1 on the surface in contrast.test.ts). A colour is never the only carrier: the legend names the steps, the list beside the map and the
+   tip say the figure in words, and a muscle never trained is hatched. */
+.panel {
+  composes: panel from './Gym.module.css';
+}
+
+.head {
+  composes: head from './Gym.module.css';
+  flex-wrap: wrap;
+}
+
+.title {
+  composes: title from './Gym.module.css';
+}
+
+.body {
+  composes: body from './Gym.module.css';
+}
+
+.meta {
+  composes: meta from './Gym.module.css';
+}
+
+.num {
+  composes: num from './Gym.module.css';
+}
+
+.none {
+  composes: none from './Gym.module.css';
+}
+
+.note {
+  margin-left: auto;
+  color: var(--dash-t3);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+/* The mode switch: a segmented control. */
+.segment {
+  composes: segment from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.option {
+  composes: option from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.optionOn {
+  composes: optionOn from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+/* The figures. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 34rem;
+}
+
+.caption {
+  color: var(--dash-t3);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.base {
+  fill: none;
+  stroke: var(--dash-heat-none);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.part {
+  fill: var(--dash-heat-none);
+}
+
+.muscle {
+  stroke: var(--dash-surface);
+  stroke-width: 0.35;
+  stroke-linejoin: round;
+  cursor: pointer;
+  transition: fill 120ms;
+}
+
+.figures[data-mode="load"] .muscle[data-level="1"] {
+  fill: var(--dash-heat-load-1);
+}
+
+.figures[data-mode="load"] .muscle[data-level="2"] {
+  fill: var(--dash-heat-load-2);
+}
+
+.figures[data-mode="load"] .muscle[data-level="3"] {
+  fill: var(--dash-heat-load-3);
+}
+
+.figures[data-mode="load"] .muscle[data-level="4"] {
+  fill: var(--dash-heat-load-4);
+}
+
+.figures[data-mode="load"] .muscle[data-level="5"] {
+  fill: var(--dash-heat-load-5);
+}
+
+.figures[data-mode="recovery"] .muscle[data-level="1"] {
+  fill: var(--dash-heat-rec-1);
+}
+
+.figures[data-mode="recovery"] .muscle[data-level="2"] {
+  fill: var(--dash-heat-rec-2);
+}
+
+.figures[data-mode="recovery"] .muscle[data-level="3"] {
+  fill: var(--dash-heat-rec-3);
+}
+
+.figures[data-mode="recovery"] .muscle[data-level="4"] {
+  fill: var(--dash-heat-rec-4);
+}
+
+.figures[data-mode="recovery"] .muscle[data-level="5"] {
+  fill: var(--dash-heat-rec-5);
+}
+
+.muscle[data-hot="true"] {
+  stroke: var(--dash-t1);
+  stroke-width: 0.8;
+}
+
+.muscle[data-selected="true"] {
+  stroke: var(--dash-accent);
+  stroke-width: 1.2;
+}
+
+.line {
+  fill: none;
+  stroke: var(--dash-surface);
+  stroke-width: 0.45;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.hatchBack {
+  fill: var(--dash-heat-none);
+}
+
+.hatchLine {
+  stroke: var(--dash-heat-hatch);
+  stroke-width: 1;
+}
+
+.tip {
+  position: absolute;
+  padding: var(--space-1) var(--space-2);
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-r-tag);
+  box-shadow: var(--dash-glass-shadow);
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -130%);
+}
+
+/* The legend: the steps in words beside their colours. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  box-sizing: border-box;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-r-tag);
+}
+
+.swatch[data-level="0"] {
+  background: repeating-linear-gradient(45deg, var(--dash-heat-none) 0 2px, var(--dash-heat-hatch) 2px 3px);
+}
+
+.swatch[data-scale="load"][data-level="1"] {
+  background: var(--dash-heat-load-1);
+}
+
+.swatch[data-scale="load"][data-level="2"] {
+  background: var(--dash-heat-load-2);
+}
+
+.swatch[data-scale="load"][data-level="3"] {
+  background: var(--dash-heat-load-3);
+}
+
+.swatch[data-scale="load"][data-level="4"] {
+  background: var(--dash-heat-load-4);
+}
+
+.swatch[data-scale="load"][data-level="5"] {
+  background: var(--dash-heat-load-5);
+}
+
+.swatch[data-scale="recovery"][data-level="1"] {
+  background: var(--dash-heat-rec-1);
+}
+
+.swatch[data-scale="recovery"][data-level="2"] {
+  background: var(--dash-heat-rec-2);
+}
+
+.swatch[data-scale="recovery"][data-level="3"] {
+  background: var(--dash-heat-rec-3);
+}
+
+.swatch[data-scale="recovery"][data-level="4"] {
+  background: var(--dash-heat-rec-4);
+}
+
+.swatch[data-scale="recovery"][data-level="5"] {
+  background: var(--dash-heat-rec-5);
+}
+
+/* The same data as a list: the keyboard's and the screen reader's way to the muscles. */
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-2);
+  box-sizing: border-box;
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-r-control);
+  color: var(--dash-t1);
+  font-family: var(--dash-font-ui);
+  font-size: var(--dash-fs-meta);
+  text-align: left;
+  cursor: pointer;
+}
+
+.item[aria-pressed="true"] {
+  border-color: var(--dash-accent);
+  box-shadow: inset 0 0 0 1px var(--dash-accent);
+}
+
+.itemValue {
+  margin-left: auto;
+  color: var(--dash-t2);
+}
+
+/* The chosen muscle. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-title);
+  font-weight: 700;
+  line-height: var(--dash-lh-title);
+}
+
+.pill {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 0 var(--space-2);
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--radius-pill);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: 1.125rem;
+}
+
+.sub {
+  margin: 0;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  font-weight: 700;
+  line-height: var(--dash-lh-meta);
+}
+
+.bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-2);
+  height: 6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  height: 100%;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.barFill {
+  display: block;
+  width: 100%;
+  max-width: 1.5rem;
+  min-height: 0.125rem;
+  background: var(--dash-heat-load-3);
+  border-radius: var(--dash-r-tag);
+}
+
+.bar[data-now="true"] .barFill {
+  background: var(--dash-accent);
+}
+
+.exercises {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exercise {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--dash-line);
+}
+
+.exercise:first-child {
+  border-top: 0;
+}
+
+.exerciseHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-ui);
+  font-weight: 700;
+}
+
+.exerciseNote {
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  font-weight: 400;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  composes: chip from './Gym.module.css';
+}
+
+/* The week. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-r-control);
+}
+
+.tileWide {
+  grid-column: 1 / -1;
+}
+
+.tileValue {
+  composes: num;
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-stat);
+  font-weight: 700;
+  line-height: var(--dash-lh-stat);
+}
+
+.tileLabel {
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.late {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lateItem {
+  padding: 0 var(--space-2);
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--radius-pill);
+  color: var(--dash-warn);
+  font-size: var(--dash-fs-meta);
+  line-height: 1.125rem;
+}
+
+.weightForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.weightField {
+  composes: field from '../../../assets/styles/dashboard-forms.module.css';
+  flex: 1 1 6rem;
+}
+
+.label {
+  composes: label from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.input {
+  composes: input from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.primary {
+  composes: button buttonPrimary from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.error {
+  composes: error from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

@@ -2,17 +2,20 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDashboardLang } from '../context/useDashboardLang';
 import { pagePath } from '../data/site';
+import GymBody from '../components/dashboards/Gym/GymBody';
 import GymHistory from '../components/dashboards/Gym/GymHistory';
 import GymLast from '../components/dashboards/Gym/GymLast';
 import GymLog from '../components/dashboards/Gym/GymLog';
-import GymMuscles from '../components/dashboards/Gym/GymMuscles';
+import GymMuscleDetail from '../components/dashboards/Gym/GymMuscleDetail';
 import GymProgress from '../components/dashboards/Gym/GymProgress';
+import GymWeek from '../components/dashboards/Gym/GymWeek';
 import SourceTabs from '../components/dashboards/SourceTabs/SourceTabs';
 import SpaceHero from '../components/dashboards/SpaceHero/SpaceHero';
 import { useDashboardMode } from '../hooks/useDashboardMode';
-import { useExercises, useGymSummary, useWorkouts } from '../hooks/useGym';
+import { useBodyWeights, useExercises, useGymSummary, useMuscleDetail, useWorkouts } from '../hooks/useGym';
 import { usePageTitle } from '../hooks/usePageTitle';
-import type { Workout } from '../services/dashboards/gymApi';
+import type { MuscleId, Workout } from '../services/dashboards/gymApi';
+import { mostRecentMuscle } from '../services/dashboards/gymModel';
 import { localDate } from '../services/dashboards/liveTime';
 import { getSpace } from '../services/dashboards/source';
 import type { TabId } from '../services/dashboards/types';
@@ -23,8 +26,8 @@ const TABS: readonly TabId[] = ['today', ...getSpace('personal').tabs.filter((ta
 
 /**
  * /dashboards/personal/gym: the workouts of the personal space. It wears the top of the space's other tabs (the strip and the tab row, the
- * Gym link marked as the page shown); below it the last workout, the form that logs or edits one, the muscles of the week, the progress of
- * one exercise and the history. Real data only: on the sample data the page says so and asks for nothing.
+ * Gym link marked as the page shown); below it a top row (the body map, the chosen muscle, the week), the last workout, the form that logs or
+ * edits one, the progress of one exercise and the history. Real data only: on the sample data the page says so and asks for nothing.
  */
 const DashboardsGym = () => {
   const { t } = useDashboardLang();
@@ -34,14 +37,26 @@ const DashboardsGym = () => {
   usePageTitle(t.titles.gym);
   const [today] = useState(() => localDate(new Date()));
   const [editing, setEditing] = useState<Workout | null>(null);
+  const [picked, setPicked] = useState<MuscleId | null>(null);
+  // A saved workout or body weight changes the figures: the chosen muscle is asked for again.
+  const [version, setVersion] = useState(0);
   const exercises = useExercises(live);
   const summary = useGymSummary(live);
   const workouts = useWorkouts(live);
+  const bodyWeights = useBodyWeights(live);
+  // Until one is picked the panel shows the muscle trained last.
+  const selected = picked ?? mostRecentMuscle(summary.value?.muscles ?? [])?.id ?? null;
+  const detail = useMuscleDetail(selected, version, live);
 
   const personal = pagePath('dashboards-personal');
   const select = (tab: TabId) => navigate(tab === 'today' ? personal : `${personal}?tab=${tab}`);
+  const changed = async () => {
+    setVersion((n) => n + 1);
+    await summary.reload();
+  };
   const saved = async () => {
     setEditing(null);
+    setVersion((n) => n + 1);
     await Promise.all([workouts.reload(), summary.reload()]);
   };
 
@@ -63,10 +78,20 @@ const DashboardsGym = () => {
         <p className={styles.none}>{t.gym.needsData}</p>
       ) : (
         <>
-          <GymLast workouts={workouts} onEdit={setEditing} />
-          <GymLog exercises={exercises} editing={editing} today={today} onCancelEdit={() => setEditing(null)} onSaved={saved} onExerciseAdded={exercises.reload} />
-          <GymMuscles summary={summary} />
-          <GymProgress summary={summary} />
+          <div className={styles.overview}>
+            <div className={styles.areaMap}>
+              <GymBody summary={summary} selected={selected} onSelect={setPicked} />
+            </div>
+            <div className={styles.areaDetail}>
+              <GymMuscleDetail selected={selected} detail={detail} />
+            </div>
+            <div className={styles.areaWeek}>
+              <GymWeek summary={summary} bodyWeights={bodyWeights} today={today} onWeightSaved={changed} />
+            </div>
+          </div>
+          <GymLast workouts={workouts} exercises={exercises.value ?? []} onEdit={setEditing} />
+          <GymLog exercises={exercises} workouts={workouts.workouts} editing={editing} today={today} onCancelEdit={() => setEditing(null)} onSaved={saved} onExerciseAdded={exercises.reload} />
+          <GymProgress summary={summary} bodyWeights={bodyWeights} />
           <GymHistory workouts={workouts} onEdit={setEditing} onChanged={saved} />
         </>
       )}

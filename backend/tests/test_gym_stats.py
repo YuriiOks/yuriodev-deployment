@@ -1,15 +1,20 @@
 """The gym summary maths, with no database: work sets in, integer figures out."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from src.dashboards.gym.muscles import MUSCLE_GROUPS, MUSCLES
 from src.dashboards.gym.stats import (
+    BodyWeights,
     ExerciseInfo,
+    LoggedSet,
     WorkSet,
     estimate_1rm_g,
+    latest_sets,
     monday,
+    muscle_detail,
+    set_load_g,
     summarize,
 )
 
@@ -91,15 +96,19 @@ def test_an_exercise_gets_its_best_set_estimate_and_a_point_per_day():
     assert first.model_dump() == {
         "day": date(2026, 11, 16),
         "top_weight_g": 50_000,
+        "top_level": None,
         "top_reps": 12,
         "volume_g": 50_000 * 10 + 50_000 * 12,
+        "body_weight_g": None,
         "total_reps": 22,
     }
     assert second.model_dump() == {
         "day": date(2026, 11, 23),
         "top_weight_g": 52_500,
+        "top_level": None,
         "top_reps": 8,
         "volume_g": 52_500 * 8 + 52_500 * 6,
+        "body_weight_g": None,
         "total_reps": 34,
     }
 
@@ -185,6 +194,21 @@ def test_muscles_count_half_sets_per_iso_week_and_days_since():
     assert muscles["biceps"].group == "arms"
 
 
+def test_the_current_week_has_its_workouts_and_work_sets():
+    sets = [
+        work(date(2026, 11, 22), "press", 50_000, 10, "last-week"),  # a Sunday: the week before
+        work(date(2026, 11, 23), "press", 52_500, 8, "w1"),
+        work(date(2026, 11, 23), "press", 52_500, 6, "w1"),
+        work(date(2026, 11, 25), "curl", 12_000, 10, "w2"),
+    ]
+
+    summary = summarize(sets, INFO, TODAY, 4)
+
+    assert summary.current_week.model_dump() == {"workouts": 2, "work_sets": 3}
+    empty = summarize([], INFO, TODAY, 1)
+    assert empty.current_week.model_dump() == {"workouts": 0, "work_sets": 0}
+
+
 def test_a_set_of_an_unknown_exercise_and_a_future_day_are_harmless():
     sets = [work(date(2026, 11, 23), "gone", 1000, 1), work(date(2026, 11, 28), "press", 1000, 5)]
 
@@ -194,3 +218,114 @@ def test_a_set_of_an_unknown_exercise_and_a_future_day_are_harmless():
     chest = next(m for m in summary.muscles if m.id == "chest")
     assert chest.days_since == 0  # a workout dated ahead is "today", never a negative number
     assert chest.weeks[0].half_sets == 2
+
+
+def test_the_best_level_only_set_is_the_highest_level_not_the_first():
+    sets = [
+        work(date(2026, 11, 16), "curl", None, 10, "w1", level=9),
+        work(date(2026, 11, 23), "curl", None, 10, "w2", level=4),
+        work(date(2026, 11, 23), "curl", None, 12, "w2", level=6),
+    ]
+
+    (curl,) = summarize(sets, INFO, TODAY, 8).exercises
+
+    assert (curl.best_set.level, curl.best_set.day) == (9, date(2026, 11, 16))
+    assert [p.top_level for p in curl.series] == [9, 6]
+
+
+def test_a_bar_is_added_once_to_the_per_side_load_in_volume_and_the_estimate():
+    plated = ExerciseInfo("Sled press", "machine", True, [("quads", "primary")], bar_g=40_000)
+    bare = ExerciseInfo("Press", "machine", False, [("chest", "primary")], bar_g=20_000)
+    info = {"sled": plated, "bar": bare}
+    sets = [
+        work(date(2026, 11, 23), "sled", 50_000, 10, "w"),
+        work(date(2026, 11, 23), "bar", 30_000, 5, "w"),
+    ]
+
+    summary = summarize(sets, info, TODAY, 8)
+
+    by_id = {e.id: e for e in summary.exercises}
+    assert set_load_g(50_000, plated) == 140_000
+    assert by_id["sled"].series[0].volume_g == 140_000 * 10
+    assert by_id["sled"].bar_g == 40_000
+    assert by_id["sled"].est_1rm_g == estimate_1rm_g(140_000, 10)  # the whole load, not a hand
+    assert by_id["bar"].series[0].volume_g == 50_000 * 5
+    assert by_id["bar"].est_1rm_g == estimate_1rm_g(50_000, 5)
+    assert by_id["bar"].best_set.weight_g == 30_000  # the entered weight is what the set shows
+
+
+def test_weightless_bodyweight_sets_use_the_latest_body_weight_on_or_before_the_day():
+    pull = ExerciseInfo("Pull-ups", "bodyweight", False, [("lats", "primary")])
+    weights = BodyWeights([(date(2026, 11, 20), 80_000), (date(2026, 11, 1), 82_000)])
+    sets = [
+        work(date(2026, 11, 19), "pull", None, 8, "w1"),  # the 1 November weight is the latest
+        work(date(2026, 11, 20), "pull", None, 8, "w2"),
+        work(date(2026, 11, 23), "pull", None, 5, "w3"),
+        work(date(2026, 11, 23), "pull", 10_000, 5, "w3"),  # a set with a weight keeps its own
+    ]
+
+    (summary,) = summarize(sets, {"pull": pull}, TODAY, 8, weights).exercises
+
+    assert [(p.volume_g, p.body_weight_g) for p in summary.series] == [
+        (82_000 * 8, 82_000),
+        (80_000 * 8, 80_000),
+        (80_000 * 5 + 10_000 * 5, 80_000),
+    ]
+    assert weights.on(date(2026, 10, 31)) is None
+    (none,) = summarize(sets[:1], {"pull": pull}, TODAY, 8).exercises
+    assert (none.series[0].volume_g, none.series[0].body_weight_g) == (0, None)
+
+
+def _logged(day, workout, exercise, entry, position, weight, reps, hour=9):
+    stamp = datetime(day.year, day.month, day.day, hour, tzinfo=UTC)
+    return LoggedSet(day, stamp, workout, exercise, entry, position, weight, None, reps)
+
+
+def test_the_latest_sets_are_those_of_the_newest_workout_in_the_order_done():
+    logged = [
+        _logged(date(2026, 11, 16), "w1", "press", 0, 0, 40_000, 10),
+        _logged(date(2026, 11, 23), "w2", "press", 0, 1, 50_000, 8),
+        _logged(date(2026, 11, 23), "w2", "press", 0, 0, 52_500, 8),
+        _logged(date(2026, 11, 23), "w3", "press", 0, 0, 55_000, 6, hour=18),  # later that day
+        _logged(date(2026, 11, 20), "w4", "curl", 1, 0, 12_000, 10),
+    ]
+
+    last = latest_sets(logged)
+
+    assert [(s.workout_id, s.weight_g) for s in last["press"]] == [("w3", 55_000)]
+    assert [s.weight_g for s in last["curl"]] == [12_000]
+    sets = latest_sets(logged[1:3])["press"]
+    assert [s.weight_g for s in sets] == [52_500, 50_000]
+
+
+def test_a_muscle_detail_lists_its_exercises_with_their_latest_sets():
+    other = ExerciseInfo("Fly", "machine", False, [("chest", "secondary")])
+    skipped = ExerciseInfo("Never done", "machine", False, [("chest", "secondary")])
+    info = {"press": PRESS, "curl": CURL, "fly": other, "skipped": skipped}
+    logged = [
+        _logged(date(2026, 11, 16), "w1", "press", 0, 0, 50_000, 10),
+        _logged(date(2026, 11, 23), "w2", "press", 0, 0, 52_500, 8),
+        _logged(date(2026, 11, 23), "w2", "press", 0, 1, 52_500, 6),
+        _logged(date(2026, 11, 20), "w3", "fly", 0, 0, 30_000, 12),
+        _logged(date(2026, 11, 24), "w4", "curl", 0, 0, 12_000, 10),  # trains no chest
+    ]
+
+    detail = muscle_detail("chest", logged, info, TODAY, 3)
+
+    assert (detail.id, detail.group, detail.last_day, detail.days_since) == (
+        "chest",
+        "chest",
+        date(2026, 11, 23),
+        2,
+    )
+    assert [w.half_sets for w in detail.weeks] == [0, 2 + 1, 4]  # the fly adds a half-set
+    assert [(e.id, e.role, e.last_day) for e in detail.exercises] == [
+        ("press", "primary", date(2026, 11, 23)),
+        ("fly", "secondary", date(2026, 11, 20)),
+        ("skipped", "secondary", None),
+    ]
+    assert [(s.weight_g, s.reps) for s in detail.exercises[0].last_sets] == [
+        (52_500, 8),
+        (52_500, 6),
+    ]
+    assert detail.exercises[2].last_sets == []

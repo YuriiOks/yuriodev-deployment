@@ -3,7 +3,7 @@ import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import { createWorkout, replaceWorkout, type Exercise, type Workout } from '../../../services/dashboards/gymApi';
-import { buildInput, draftFromWorkout, emptyDraft, emptySet, newEntry, type Draft, type DraftEntry, type DraftProblem, type DraftSet } from '../../../services/dashboards/gymModel';
+import { buildInput, draftFromWorkout, emptyDraft, emptySet, lastSetsOf, newEntry, recentExerciseIds, sideKind, type Draft, type DraftEntry, type DraftProblem, type DraftSet } from '../../../services/dashboards/gymModel';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
 import ExercisePicker from './ExercisePicker';
@@ -11,6 +11,8 @@ import styles from './Gym.module.css';
 
 export interface GymLogProps {
   readonly exercises: Kept<Exercise[]>;
+  /** The recent workouts (newest first): where "repeat last time" and the picker's recent exercises come from. */
+  readonly workouts: readonly Workout[];
   /** The workout being edited (its Save is a PUT), or null for a new one. */
   readonly editing: Workout | null;
   /** Today as "YYYY-MM-DD", the default date of a new workout. */
@@ -24,6 +26,7 @@ export interface GymLogProps {
 
 interface FormProps {
   readonly exercises: readonly Exercise[];
+  readonly workouts: readonly Workout[];
   readonly editing: Workout | null;
   readonly today: string;
   readonly onCancelEdit: () => void;
@@ -37,7 +40,7 @@ const patchEntry = (draft: Draft, key: string, change: (entry: DraftEntry) => Dr
 
 const patchSet = (entry: DraftEntry, key: string, change: Partial<DraftSet>): DraftEntry => ({ ...entry, sets: entry.sets.map((set) => (set.key === key ? { ...set, ...change } : set)) });
 
-const WorkoutForm: React.FC<FormProps> = ({ exercises, editing, today, onCancelEdit, onDone, onExerciseAdded }) => {
+const WorkoutForm: React.FC<FormProps> = ({ exercises, workouts, editing, today, onCancelEdit, onDone, onExerciseAdded }) => {
   const { t } = useDashboardLang();
   const f = t.gym.form;
   const [draft, setDraft] = useState<Draft>(() => (editing ? draftFromWorkout(editing) : emptyDraft(today)));
@@ -86,6 +89,7 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, editing, today, onCancelE
 
       <ExercisePicker
         exercises={exercises}
+        recentIds={recentExerciseIds(workouts)}
         onPick={(exercise) => {
           add(exercise);
           // A new exercise is in the catalogue now: the list is asked for again.
@@ -94,40 +98,58 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, editing, today, onCancelE
       />
 
       {draft.entries.length > 0 && (
-        <ul className={styles.sets} aria-label={f.entries}>
+        <ul className={styles.entries} aria-label={f.entries}>
           {draft.entries.map((entry) => {
-            const perSide = exercises.find((known) => known.id === entry.exerciseId)?.perSide === true;
+            const known = exercises.find((exercise) => exercise.id === entry.exerciseId);
+            const side = known ? sideKind(known) : null;
+            const hasLast = lastSetsOf(workouts, entry.exerciseId) !== null;
             return (
               <li key={entry.key}>
                 <fieldset className={styles.entry}>
                   <legend className={styles.entryName}>{entry.exerciseName}</legend>
                   <div className={styles.entryHead}>
-                    <span className={styles.meta}>{perSide ? f.perSideHint : ''}</span>
-                    <button type="button" className={styles.ghost} aria-label={`${f.removeExercise}: ${entry.exerciseName}`} onClick={() => setDraft({ ...draft, entries: draft.entries.filter((other) => other.key !== entry.key) })}>
-                      {f.removeExercise}
-                    </button>
+                    <span className={styles.meta}>{side === 'hand' ? f.perHandHint : side === 'side' ? f.perSideHint : ''}</span>
+                    <div className={styles.setRowActions}>
+                      <button
+                        type="button"
+                        className={styles.ghost}
+                        disabled={!hasLast}
+                        title={hasLast ? undefined : f.repeatNone}
+                        aria-label={`${f.repeatLast}: ${entry.exerciseName}`}
+                        onClick={() => {
+                          const last = lastSetsOf(workouts, entry.exerciseId);
+                          if (last) setDraft(patchEntry(draft, entry.key, (own) => ({ ...own, sets: last })));
+                        }}
+                      >
+                        {f.repeatLast}
+                      </button>
+                      <button type="button" className={styles.ghost} aria-label={`${f.removeExercise}: ${entry.exerciseName}`} onClick={() => setDraft({ ...draft, entries: draft.entries.filter((other) => other.key !== entry.key) })}>
+                        {f.removeExercise}
+                      </button>
+                    </div>
                   </div>
                   <label className={styles.field}>
                     <span className={styles.label}>{f.setup}</span>
                     <input type="text" className={styles.input} value={entry.setup} maxLength={200} placeholder={f.setupPlaceholder} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => ({ ...own, setup: event.target.value })))} />
                   </label>
+                  <div className={styles.setHead} aria-hidden="true">
+                    <span />
+                    <span>{f.weight}</span>
+                    <span>{f.reps}</span>
+                    <span>{f.level}</span>
+                    <span />
+                  </div>
                   <ul className={styles.sets}>
                     {entry.sets.map((set, index) => (
                       <li key={set.key}>
                         <div role="group" aria-label={fill(f.setN, { n: index + 1 })} className={styles.setRow}>
-                          <label className={styles.field}>
-                            <span className={styles.label}>{f.weight}</span>
-                            <input type="text" inputMode="decimal" className={styles.input} value={set.weight} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => patchSet(own, set.key, { weight: event.target.value })))} />
-                          </label>
-                          <label className={styles.field}>
-                            <span className={styles.label}>{f.reps}</span>
-                            <input type="text" inputMode="numeric" className={styles.input} value={set.reps} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => patchSet(own, set.key, { reps: event.target.value })))} />
-                          </label>
-                          <label className={styles.field}>
-                            <span className={styles.label}>{f.level}</span>
-                            <input type="text" inputMode="numeric" className={styles.input} value={set.level} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => patchSet(own, set.key, { level: event.target.value })))} />
-                          </label>
-                          <div className={styles.setRowActions}>
+                          <span className={styles.setNo} aria-hidden="true">
+                            {index + 1}
+                          </span>
+                          <input type="text" inputMode="decimal" aria-label={f.weight} className={styles.cell} value={set.weight} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => patchSet(own, set.key, { weight: event.target.value })))} />
+                          <input type="text" inputMode="numeric" aria-label={f.reps} className={styles.cell} value={set.reps} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => patchSet(own, set.key, { reps: event.target.value })))} />
+                          <input type="text" inputMode="numeric" aria-label={f.level} className={styles.cell} value={set.level} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => patchSet(own, set.key, { level: event.target.value })))} />
+                          <span className={styles.setRowActions}>
                             <label className={styles.check}>
                               <input type="checkbox" checked={set.warmup} onChange={(event) => setDraft(patchEntry(draft, entry.key, (own) => patchSet(own, set.key, { warmup: event.target.checked })))} />
                               <span>{f.warmup}</span>
@@ -139,9 +161,9 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, editing, today, onCancelE
                               disabled={entry.sets.length === 1}
                               onClick={() => setDraft(patchEntry(draft, entry.key, (own) => ({ ...own, sets: own.sets.filter((other) => other.key !== set.key) })))}
                             >
-                              {f.removeSet}
+                              ×
                             </button>
-                          </div>
+                          </span>
                         </div>
                       </li>
                     ))}
@@ -184,7 +206,7 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, editing, today, onCancelE
 
       <label className={styles.field}>
         <span className={styles.label}>{f.workoutNote}</span>
-        <textarea className={styles.textarea} value={draft.note} maxLength={1000} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
+        <textarea className={styles.textarea} rows={2} value={draft.note} maxLength={1000} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
       </label>
 
       {problem && (
@@ -212,7 +234,7 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, editing, today, onCancelE
 };
 
 /** The "Log a workout" panel: the form for a new workout, or for the one being edited. The form is remounted (a new key) after every save and every change of what is edited, so it never keeps what was typed for another workout. */
-const GymLog: React.FC<GymLogProps> = ({ exercises, editing, today, onCancelEdit, onSaved, onExerciseAdded }) => {
+const GymLog: React.FC<GymLogProps> = ({ exercises, workouts, editing, today, onCancelEdit, onSaved, onExerciseAdded }) => {
   const { t } = useDashboardLang();
   const f = t.gym.form;
   const [version, setVersion] = useState(0);
@@ -237,7 +259,7 @@ const GymLog: React.FC<GymLogProps> = ({ exercises, editing, today, onCancelEdit
       <div className={styles.body}>
         {exercises.status === 'loading' && <LoadingBlock rows={3} />}
         {exercises.status === 'error' && <InlineError message={f.exercisesFailed} onRetry={() => void exercises.reload()} />}
-        {exercises.value && <WorkoutForm key={`${editing?.id ?? 'new'}-${version}`} exercises={exercises.value} editing={editing} today={today} onCancelEdit={onCancelEdit} onDone={done} onExerciseAdded={onExerciseAdded} />}
+        {exercises.value && <WorkoutForm key={`${editing?.id ?? 'new'}-${version}`} exercises={exercises.value} workouts={workouts} editing={editing} today={today} onCancelEdit={onCancelEdit} onDone={done} onExerciseAdded={onExerciseAdded} />}
         <p role="status" className={styles.ok}>
           {saved && !editing ? f.saved : ''}
         </p>

@@ -423,3 +423,19 @@ describe('the spending category colours', () => {
     });
   }
 });
+
+describe('the Gym body map colours', () => {
+  const STEPS = [1, 2, 3, 4, 5];
+  const HEAT_TOKENS = [...STEPS.map((n) => `--dash-heat-load-${n}`), ...STEPS.map((n) => `--dash-heat-rec-${n}`), '--dash-heat-hatch'];
+  for (const theme of ['dark', 'light'] as const) {
+    it(`${theme} theme: every step of both scales and the hatch holds 3:1 on the panel's surface (a muscle's colour is a UI part; its value is always in words beside it)`, () => {
+      const tokens = tokensFor(theme);
+      const failures = HEAT_TOKENS.map((fg) => ({ fg, got: ratio(paint(tokens, [fg]), paint(tokens, ['--dash-surface'])) }))
+        .filter(({ got }) => !(got >= UI))
+        .map(({ fg, got }) => `${fg}: ${got.toFixed(2)}`);
+      expect(HEAT_TOKENS.every((token) => tokens.has(token))).toBe(true);
+      expect(tokens.has('--dash-heat-none')).toBe(true);
+      expect(failures).toEqual([]);
+    });
+  }
+});

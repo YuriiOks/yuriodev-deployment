@@ -11,17 +11,33 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.errors import AppError
-from src.dashboards.gym.models import Entry, Exercise, ExerciseMuscle, SetRow, Workout
+from src.dashboards.gym.models import (
+    BodyMetric,
+    Entry,
+    Exercise,
+    ExerciseMuscle,
+    SetRow,
+    Workout,
+)
 from src.dashboards.gym.muscles import GROUP_OF, MUSCLES
 from src.dashboards.gym.schemas import (
+    BodyWeightIn,
     ExerciseIn,
     ExercisePatch,
+    MuscleDetailOut,
     MuscleInfo,
     MuscleRef,
     SummaryOut,
     WorkoutIn,
 )
-from src.dashboards.gym.stats import ExerciseInfo, WorkSet, summarize
+from src.dashboards.gym.stats import (
+    BodyWeights,
+    ExerciseInfo,
+    LoggedSet,
+    WorkSet,
+    muscle_detail,
+    summarize,
+)
 from src.dashboards.projects import slugify
 from src.dashboards.service import guarded
 
@@ -94,6 +110,7 @@ async def create_exercise(session: AsyncSession, body: ExerciseIn, now: datetime
         name=body.name,
         equipment=body.equipment,
         per_side=body.per_side,
+        bar_g=body.bar_g,
         note=body.note,
         archived=False,
         created_at=now,
@@ -123,6 +140,8 @@ async def update_exercise(
         exercise.equipment = patch.equipment
     if "per_side" in fields and patch.per_side is not None:
         exercise.per_side = patch.per_side
+    if "bar_g" in fields:
+        exercise.bar_g = patch.bar_g
     if "note" in fields:
         exercise.note = patch.note
     if "archived" in fields and patch.archived is not None:
@@ -271,19 +290,60 @@ async def delete_workout(session: AsyncSession, workout_id: uuid.UUID) -> None:
 # Summary ---------------------------------------------------------------------------------------
 
 
-@guarded
-async def summary(session: AsyncSession, today: date, weeks: int = DEFAULT_WEEKS) -> SummaryOut:
-    if not 1 <= weeks <= MAX_WEEKS:
-        raise _invalid("Invalid weeks")
-    exercises = {
+async def _catalogue(session: AsyncSession) -> dict[str, ExerciseInfo]:
+    return {
         row.id: ExerciseInfo(
             name=row.name,
             equipment=row.equipment,
             per_side=row.per_side,
             muscles=[(m.muscle, m.role) for m in row.muscles],
+            bar_g=row.bar_g,
         )
         for row in await session.scalars(select(Exercise))
     }
+
+
+@guarded
+async def muscle_detail_of(
+    session: AsyncSession, muscle: str, today: date, weeks: int = DEFAULT_WEEKS
+) -> MuscleDetailOut:
+    """One muscle with its weeks and the exercises that train it (404 for an unknown muscle)."""
+    if muscle not in GROUP_OF:
+        raise _not_found("Muscle")
+    if not 1 <= weeks <= MAX_WEEKS:
+        raise _invalid("Invalid weeks")
+    exercises = await _catalogue(session)
+    training = [i for i, info in exercises.items() if muscle in dict(info.muscles)]
+    rows = await session.execute(
+        select(
+            Workout.day,
+            Workout.created_at,
+            Workout.id,
+            Entry.exercise_id,
+            Entry.position,
+            SetRow.position,
+            SetRow.weight_g,
+            SetRow.level,
+            SetRow.reps,
+        )
+        .join(Entry, Entry.workout_id == Workout.id)
+        .join(SetRow, SetRow.entry_id == Entry.id)
+        .where(SetRow.warmup.is_(False), Entry.exercise_id.in_(training))
+    )
+    logged = [
+        LoggedSet(day, stamp, str(workout_id), exercise_id, entry_pos, pos, weight_g, level, reps)
+        for day, stamp, workout_id, exercise_id, entry_pos, pos, weight_g, level, reps in rows
+    ]
+    return muscle_detail(muscle, logged, exercises, today, weeks)
+
+
+@guarded
+async def summary(session: AsyncSession, today: date, weeks: int = DEFAULT_WEEKS) -> SummaryOut:
+    if not 1 <= weeks <= MAX_WEEKS:
+        raise _invalid("Invalid weeks")
+    exercises = await _catalogue(session)
+    body_rows = await session.execute(select(BodyMetric.day, BodyMetric.weight_g))
+    body_weights = BodyWeights([(day, grams) for day, grams in body_rows])
     rows = await session.execute(
         select(
             Workout.day,
@@ -301,4 +361,63 @@ async def summary(session: AsyncSession, today: date, weeks: int = DEFAULT_WEEKS
         WorkSet(day, str(workout_id), exercise_id, weight_g, level, reps)
         for day, workout_id, exercise_id, weight_g, level, reps in rows
     ]
-    return summarize(work_sets, exercises, today, weeks)
+    return summarize(work_sets, exercises, today, weeks, body_weights)
+
+
+# Body weight -----------------------------------------------------------------------------------
+
+DEFAULT_WEIGHTS = 120
+MAX_WEIGHTS = 400
+
+
+def parse_day(raw: str) -> date:
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise _not_found("Weight") from None
+
+
+@guarded
+async def list_body_weights(
+    session: AsyncSession,
+    start: date | None,
+    end: date | None,
+    limit: int = DEFAULT_WEIGHTS,
+) -> Sequence[BodyMetric]:
+    """Newest day first, at most `limit` (1..400); `from` and `to` days are both included."""
+    if not 1 <= limit <= MAX_WEIGHTS:
+        raise _invalid("Invalid limit")
+    if start is not None and end is not None and start > end:
+        raise _invalid("from must not be after to")
+    query = select(BodyMetric)
+    if start is not None:
+        query = query.where(BodyMetric.day >= start)
+    if end is not None:
+        query = query.where(BodyMetric.day <= end)
+    return (await session.scalars(query.order_by(BodyMetric.day.desc()).limit(limit))).all()
+
+
+@guarded
+async def put_body_weight(
+    session: AsyncSession, body: BodyWeightIn, now: datetime
+) -> tuple[BodyMetric, bool]:
+    """Set the weight of a day; the second value is true when the day was new."""
+    row = await session.get(BodyMetric, body.day)
+    created = row is None
+    if row is None:
+        row = BodyMetric(day=body.day, weight_g=body.weight_g, updated_at=now)
+        session.add(row)
+    else:
+        row.weight_g = body.weight_g
+        row.updated_at = now
+    await session.commit()
+    return row, created
+
+
+@guarded
+async def delete_body_weight(session: AsyncSession, day: date) -> None:
+    row = await session.get(BodyMetric, day)
+    if row is None:
+        raise _not_found("Weight")
+    await session.delete(row)
+    await session.commit()

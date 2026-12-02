@@ -47,6 +47,8 @@ export interface Exercise {
   readonly name: string;
   readonly equipment: Equipment;
   readonly perSide: boolean;
+  /** The bar's or lever's own weight in grams, added once to a per-side load; null when none. */
+  readonly barG: number | null;
   readonly note: string | null;
   readonly archived: boolean;
   readonly muscles: readonly ExerciseMuscle[];
@@ -102,8 +104,13 @@ export interface MuscleSummary {
 export interface SeriesPoint {
   readonly day: string;
   readonly topWeightG: number | null;
+  /** The highest stack level of the day (a level-only exercise has no weight to chart). */
+  readonly topLevel: number | null;
   readonly topReps: number | null;
+  /** Load x reps: a per-side weight counts twice, the bar once, a weightless bodyweight set counts the body weight. */
   readonly volumeG: number;
+  /** The body weight that went into `volumeG`; null when none did. */
+  readonly bodyWeightG: number | null;
   readonly totalReps: number;
 }
 
@@ -119,6 +126,7 @@ export interface ExerciseSummary {
   readonly name: string;
   readonly equipment: Equipment;
   readonly perSide: boolean;
+  readonly barG: number | null;
   readonly lastDay: string | null;
   readonly workouts: number;
   readonly bestSet: BestSet | null;
@@ -130,8 +138,43 @@ export interface GymSummary {
   readonly asOf: string;
   readonly weeks: number;
   readonly weekStarts: readonly string[];
+  /** The current week: workouts with a work set, and the work sets. */
+  readonly currentWeek: { readonly workouts: number; readonly workSets: number };
   readonly muscles: readonly MuscleSummary[];
   readonly exercises: readonly ExerciseSummary[];
+}
+
+export interface LastSet {
+  readonly weightG: number | null;
+  readonly level: number | null;
+  readonly reps: number | null;
+}
+
+export interface MuscleExercise {
+  readonly id: string;
+  readonly name: string;
+  readonly equipment: Equipment;
+  readonly perSide: boolean;
+  readonly barG: number | null;
+  readonly role: MuscleRole;
+  readonly lastDay: string | null;
+  readonly lastSets: readonly LastSet[];
+}
+
+/** GET /gym/muscles/{id}. */
+export interface MuscleDetail {
+  readonly id: MuscleId;
+  readonly group: MuscleGroup;
+  readonly asOf: string;
+  readonly lastDay: string | null;
+  readonly daysSince: number | null;
+  readonly weeks: readonly MuscleWeek[];
+  readonly exercises: readonly MuscleExercise[];
+}
+
+export interface BodyWeight {
+  readonly day: string;
+  readonly weightG: number;
 }
 
 type Json = Record<string, unknown>;
@@ -152,7 +195,7 @@ export function parseExercise(raw: unknown): Exercise | null {
   const muscles = list(raw.muscles).flatMap((entry): ExerciseMuscle[] =>
     isObject(entry) && isMuscle(entry.muscle) && (entry.role === 'primary' || entry.role === 'secondary') ? [{ muscle: entry.muscle, role: entry.role }] : [],
   );
-  return { id, name, equipment: isEquipment(raw.equipment) ? raw.equipment : 'other', perSide: raw.per_side === true, note: str(raw.note), archived: raw.archived === true, muscles };
+  return { id, name, equipment: isEquipment(raw.equipment) ? raw.equipment : 'other', perSide: raw.per_side === true, barG: int(raw.bar_g), note: str(raw.note), archived: raw.archived === true, muscles };
 }
 
 export function parseExercises(body: unknown): Exercise[] | null {
@@ -212,7 +255,7 @@ function parseBest(raw: unknown): BestSet | null {
 function parsePoint(raw: unknown): SeriesPoint | null {
   if (!isObject(raw)) return null;
   const day = str(raw.day);
-  return day ? { day, topWeightG: int(raw.top_weight_g), topReps: int(raw.top_reps), volumeG: int(raw.volume_g) ?? 0, totalReps: int(raw.total_reps) ?? 0 } : null;
+  return day ? { day, topWeightG: int(raw.top_weight_g), topLevel: int(raw.top_level), topReps: int(raw.top_reps), volumeG: int(raw.volume_g) ?? 0, bodyWeightG: int(raw.body_weight_g), totalReps: int(raw.total_reps) ?? 0 } : null;
 }
 
 function parseExerciseSummary(raw: unknown): ExerciseSummary | null {
@@ -229,6 +272,7 @@ function parseExerciseSummary(raw: unknown): ExerciseSummary | null {
     name,
     equipment: isEquipment(raw.equipment) ? raw.equipment : 'other',
     perSide: raw.per_side === true,
+    barG: int(raw.bar_g),
     lastDay: str(raw.last_day),
     workouts: int(raw.workouts) ?? 0,
     bestSet: parseBest(raw.best_set),
@@ -259,7 +303,44 @@ export function parseSummary(body: unknown): GymSummary | null {
     return found ? [found] : [];
   });
   const weekStarts = list(body.week_starts).flatMap((day) => (typeof day === 'string' ? [day] : []));
-  return { asOf, weeks: int(body.weeks) ?? weekStarts.length, weekStarts, muscles, exercises };
+  const week = isObject(body.current_week) ? body.current_week : {};
+  return { asOf, weeks: int(body.weeks) ?? weekStarts.length, weekStarts, currentWeek: { workouts: int(week.workouts) ?? 0, workSets: int(week.work_sets) ?? 0 }, muscles, exercises };
+}
+
+function parseMuscleWeeks(value: unknown): MuscleWeek[] {
+  return list(value).flatMap((week): MuscleWeek[] => {
+    const start = isObject(week) ? str(week.week_start) : null;
+    return isObject(week) && start ? [{ weekStart: start, halfSets: int(week.half_sets) ?? 0 }] : [];
+  });
+}
+
+function parseMuscleExercise(raw: unknown): MuscleExercise | null {
+  if (!isObject(raw)) return null;
+  const id = str(raw.id);
+  const name = str(raw.name);
+  if (!id || name === null || (raw.role !== 'primary' && raw.role !== 'secondary')) return null;
+  const lastSets = list(raw.last_sets).flatMap((set): LastSet[] => (isObject(set) ? [{ weightG: int(set.weight_g), level: int(set.level), reps: int(set.reps) }] : []));
+  return { id, name, equipment: isEquipment(raw.equipment) ? raw.equipment : 'other', perSide: raw.per_side === true, barG: int(raw.bar_g), role: raw.role, lastDay: str(raw.last_day), lastSets };
+}
+
+export function parseMuscleDetail(body: unknown): MuscleDetail | null {
+  if (!isObject(body) || !isMuscle(body.id)) return null;
+  const asOf = str(body.as_of);
+  if (!asOf) return null;
+  const exercises = list(body.exercises).flatMap((raw) => {
+    const found = parseMuscleExercise(raw);
+    return found ? [found] : [];
+  });
+  return { id: body.id, group: isGroup(body.group) ? body.group : GROUP_OF[body.id], asOf, lastDay: str(body.last_day), daysSince: int(body.days_since), weeks: parseMuscleWeeks(body.weeks), exercises };
+}
+
+export function parseBodyWeights(body: unknown): BodyWeight[] | null {
+  if (!isObject(body) || !Array.isArray(body.weights)) return null;
+  return body.weights.flatMap((raw): BodyWeight[] => {
+    const day = isObject(raw) ? str(raw.day) : null;
+    const grams = isObject(raw) ? int(raw.weight_g) : null;
+    return day && grams !== null ? [{ day, weightG: grams }] : [];
+  });
 }
 
 /** What the form sends for one set (grams already; a missing figure is left out). */
@@ -291,6 +372,7 @@ export interface ExerciseInput {
   readonly name: string;
   readonly equipment?: Equipment;
   readonly per_side?: boolean;
+  readonly bar_g?: number;
   readonly note?: string;
   readonly muscles?: readonly ExerciseMuscle[];
 }
@@ -321,6 +403,28 @@ export async function fetchSummary(signal?: AbortSignal): Promise<GymSummary> {
   const parsed = parseSummary(await request('/gym/summary', { signal }));
   if (!parsed) throw BAD('summary');
   return parsed;
+}
+
+export async function fetchMuscleDetail(muscle: MuscleId, signal?: AbortSignal): Promise<MuscleDetail> {
+  const parsed = parseMuscleDetail(await request(`/gym/muscles/${encodeURIComponent(muscle)}`, { signal }));
+  if (!parsed) throw BAD('muscle');
+  return parsed;
+}
+
+/** The body-weight log, newest day first. */
+export async function fetchBodyWeights(signal?: AbortSignal): Promise<BodyWeight[]> {
+  const parsed = parseBodyWeights(await request('/gym/body-weight?limit=120', { signal }));
+  if (!parsed) throw BAD('body weight');
+  return parsed;
+}
+
+/** Sets the weight of a day (a day logged again is replaced). */
+export async function saveBodyWeight(day: string, weightG: number): Promise<void> {
+  await request('/gym/body-weight', { method: 'POST', body: { day, weight_g: weightG } });
+}
+
+export async function deleteBodyWeight(day: string): Promise<void> {
+  await request(`/gym/body-weight/${encodeURIComponent(day)}`, { method: 'DELETE' });
 }
 
 export async function createWorkout(input: WorkoutInput): Promise<Workout> {

@@ -75,12 +75,19 @@
 }
 
 .exercises {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-2) var(--space-5);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.exerciseTag {
+  margin-left: var(--space-2);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  font-weight: 400;
 }
 
 .exerciseName {
@@ -237,11 +244,124 @@
   font-weight: 700;
 }
 
+/* A set is one compact row: its number, weight, reps and level as bare cells (the column heads sit above the first row), then warm-up and remove. */
+.setHead,
 .setRow {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
-  align-items: end;
+  grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  align-items: center;
   gap: var(--space-2);
+}
+
+.setHead {
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.setNo {
+  composes: num;
+  color: var(--dash-t3);
+  font-size: var(--dash-fs-meta);
+  text-align: center;
+}
+
+.cell {
+  composes: input from '../../../assets/styles/dashboard-forms.module.css';
+  height: 2.25rem;
+  padding: 0 var(--space-2);
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The exercise combobox. */
+.comboRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.combo {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.listbox {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: var(--z-raised);
+  max-height: 20rem;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-r-control);
+  box-shadow: var(--dash-glass-shadow);
+}
+
+.option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--dash-r-tag);
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-ui);
+  cursor: pointer;
+}
+
+.option[data-active="true"] {
+  background: var(--dash-chip);
+  box-shadow: inset 0 0 0 1px var(--dash-accent);
+}
+
+.listHint {
+  padding: var(--space-1) var(--space-2);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+}
+
+/* Progress: a chart or the sentence that stands in for it. */
+.chartBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+}
+
+.emptyChart {
+  margin: 0;
+  padding: var(--space-4) var(--space-3);
+  border: 1px dashed var(--dash-border);
+  border-radius: var(--dash-r-control);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-ui);
+  text-align: center;
+}
+
+.headSelect {
+  display: inline-flex;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.headSelect .select {
+  height: var(--dash-h-control);
 }
 
 .setRowActions {
@@ -254,7 +374,7 @@
 .sets {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -357,40 +477,8 @@
   font-weight: 700;
 }
 
-.groupRow th {
-  color: var(--dash-heading);
-  font-size: var(--dash-fs-ui);
-}
-
 .right {
   text-align: right;
-}
-
-/* A muscle's week: the number is the information, the bar is its picture (aria-hidden). */
-.barCell {
-  min-width: 8rem;
-}
-
-.barLine {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.track {
-  flex: 1 1 auto;
-  min-width: 3rem;
-  height: 0.5rem;
-  background: var(--dash-chip);
-  border: 1px solid var(--dash-line);
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-}
-
-.fill {
-  display: block;
-  height: 100%;
-  background: var(--dash-fill);
 }
 
 /* Progress. */

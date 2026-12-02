@@ -11,10 +11,14 @@ from fastapi import APIRouter, Query, Response
 
 from src.dashboards.gym import service
 from src.dashboards.gym.schemas import (
+    BodyWeightIn,
+    BodyWeightOut,
+    BodyWeightsOut,
     ExerciseIn,
     ExerciseOut,
     ExercisePatch,
     ExercisesOut,
+    MuscleDetailOut,
     SummaryOut,
     WorkoutIn,
     WorkoutOut,
@@ -105,3 +109,45 @@ async def summary(
     per muscle: days since it was last worked and, per ISO week, the work sets in half-sets."""
     today = clock().astimezone(zone).date()
     return await service.summary(session, today, weeks)
+
+
+@router.get("/muscles/{muscle}")
+async def muscle_detail(
+    muscle: str,
+    session: SessionDep,
+    clock: ClockDep,
+    zone: ZoneDep,
+    weeks: Annotated[int, Query()] = service.DEFAULT_WEEKS,
+) -> MuscleDetailOut:
+    """One muscle: its weekly half-sets and the exercises that train it with their latest sets."""
+    today = clock().astimezone(zone).date()
+    return await service.muscle_detail_of(session, muscle, today, weeks)
+
+
+@router.get("/body-weight")
+async def list_body_weights(
+    session: SessionDep,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    limit: Annotated[int, Query()] = service.DEFAULT_WEIGHTS,
+) -> BodyWeightsOut:
+    """The body-weight log, newest day first."""
+    rows = await service.list_body_weights(session, start, end, limit)
+    return BodyWeightsOut(weights=[BodyWeightOut.model_validate(row) for row in rows])
+
+
+@router.post("/body-weight", status_code=201)
+async def put_body_weight(
+    body: BodyWeightIn, session: SessionDep, clock: ClockDep, response: Response
+) -> BodyWeightOut:
+    """Set the weight of a day (grams): 201 for a new day, 200 when it replaces one."""
+    row, created = await service.put_body_weight(session, body, clock())
+    if not created:
+        response.status_code = 200
+    return BodyWeightOut.model_validate(row)
+
+
+@router.delete("/body-weight/{day}", status_code=204)
+async def delete_body_weight(day: str, session: SessionDep) -> Response:
+    await service.delete_body_weight(session, service.parse_day(day))
+    return Response(status_code=204)

@@ -27,6 +27,7 @@ const exercise = (id: string, name: string, equipment: string, perSide: boolean,
   name,
   equipment,
   per_side: perSide,
+  bar_g: null,
   note: null,
   archived: false,
   muscles,
@@ -56,8 +57,36 @@ const muscleRow = (id: string, group: string, lastDay: string | null, daysSince:
 const W1 = workout('w-2', '2026-11-20', 'Push day', 4, [
   entry('w-2-e0', 'chest-press-machine', 'Chest press machine', 'Seat 4', [set('w-2-e0s0', 20000, 12, { warmup: true }), set('w-2-e0s1', 40000, 10), set('w-2-e0s2', 42500, 8)]),
   entry('w-2-e1', 'crunches', 'Crunches', null, [set('w-2-e1s0', null, 20)]),
+  entry('w-2-e2', 'leg-press', 'Leg press', null, [set('w-2-e2s0', 60000, 10)]),
 ]);
 const W0 = workout('w-1', '2026-11-13', null, null, [entry('w-1-e0', 'pec-fly-machine', 'Pec fly machine', null, [set('w-1-e0s0', 35000, 12)])]);
+
+const point = (day: string, extra: Record<string, unknown>) => ({ day, top_weight_g: null, top_level: null, top_reps: null, volume_g: 0, body_weight_g: null, total_reps: 0, ...extra });
+
+const absDetail = {
+  id: 'abs',
+  group: 'core',
+  as_of: '2026-11-23',
+  last_day: '2026-11-22',
+  days_since: 1,
+  week_starts: ['2026-11-16', '2026-11-23'],
+  weeks: [week('2026-11-16', 3), week('2026-11-23', 2)],
+  exercises: [
+    { id: 'crunches', name: 'Crunches', equipment: 'bodyweight', per_side: false, bar_g: null, role: 'primary', last_day: '2026-11-22', last_sets: [{ weight_g: null, level: null, reps: 20 }, { weight_g: null, level: null, reps: 18 }] },
+    { id: 'plank', name: 'Plank', equipment: 'bodyweight', per_side: false, bar_g: null, role: 'secondary', last_day: null, last_sets: [] },
+  ],
+};
+
+const tricepsDetail = {
+  id: 'triceps',
+  group: 'arms',
+  as_of: '2026-11-23',
+  last_day: '2026-11-20',
+  days_since: 3,
+  week_starts: ['2026-11-16', '2026-11-23'],
+  weeks: [week('2026-11-16', 4), week('2026-11-23', 2)],
+  exercises: [{ id: 'triceps-dips', name: 'Triceps dips', equipment: 'bodyweight', per_side: false, bar_g: null, role: 'primary', last_day: '2026-11-20', last_sets: [{ weight_g: 10000, level: null, reps: 8 }] }],
+};
 
 function gym(overrides: Partial<GymData> = {}): GymData {
   return {
@@ -70,38 +99,77 @@ function gym(overrides: Partial<GymData> = {}): GymData {
       exercise('incline-dumbbell-press', 'Incline dumbbell press', 'dumbbell', true, [{ muscle: 'chest', role: 'primary' }]),
       exercise('triceps-dips', 'Triceps dips', 'bodyweight', false, [{ muscle: 'triceps', role: 'primary' }]),
       exercise('crunches', 'Crunches', 'bodyweight', false, [{ muscle: 'abs', role: 'primary' }]),
+      exercise('leg-press', 'Leg press', 'machine', true, [{ muscle: 'quads', role: 'primary' }]),
     ],
     workouts: [structuredClone(W1), structuredClone(W0)],
+    bodyWeights: [],
+    muscles: { abs: structuredClone(absDetail), triceps: structuredClone(tricepsDetail) },
     summary: {
       as_of: '2026-11-23',
       weeks: 2,
       week_starts: ['2026-11-16', '2026-11-23'],
-      muscles: [muscleRow('chest', 'chest', '2026-11-20', 3, 5), muscleRow('triceps', 'arms', '2026-11-20', 3, 2), muscleRow('abs', 'core', '2026-11-20', 1, 2), muscleRow('quads', 'legs', null, null, 0)],
+      current_week: { workouts: 2, work_sets: 19 },
+      muscles: [muscleRow('chest', 'chest', '2026-11-20', 3, 5), muscleRow('triceps', 'arms', '2026-11-20', 3, 2), muscleRow('abs', 'core', '2026-11-22', 1, 2), muscleRow('quads', 'legs', null, null, 0)],
       exercises: [
         {
           id: 'chest-press-machine',
           name: 'Chest press machine',
           equipment: 'machine',
           per_side: false,
+          bar_g: null,
           last_day: '2026-11-20',
           workouts: 2,
           best_set: { day: '2026-11-20', weight_g: 42500, level: null, reps: 8 },
           est_1rm_g: 53833,
-          series: [
-            { day: '2026-11-13', top_weight_g: 40000, top_reps: 8, volume_g: 640000, total_reps: 16 },
-            { day: '2026-11-20', top_weight_g: 42500, top_reps: 8, volume_g: 740000, total_reps: 18 },
-          ],
+          series: [point('2026-11-13', { top_weight_g: 40000, top_reps: 8, volume_g: 640000, total_reps: 16 }), point('2026-11-20', { top_weight_g: 42500, top_reps: 8, volume_g: 740000, total_reps: 18 })],
         },
         {
           id: 'incline-dumbbell-press',
           name: 'Incline dumbbell press',
           equipment: 'dumbbell',
           per_side: true,
+          bar_g: null,
           last_day: '2026-11-16',
           workouts: 1,
           best_set: { day: '2026-11-16', weight_g: 17500, level: null, reps: 10 },
           est_1rm_g: 23333,
-          series: [{ day: '2026-11-16', top_weight_g: 17500, top_reps: 10, volume_g: 350000, total_reps: 20 }],
+          series: [point('2026-11-16', { top_weight_g: 17500, top_reps: 10, volume_g: 350000, total_reps: 20 })],
+        },
+        {
+          id: 'leg-press',
+          name: 'Leg press',
+          equipment: 'machine',
+          per_side: true,
+          bar_g: 40000,
+          last_day: '2026-11-15',
+          workouts: 2,
+          best_set: { day: '2026-11-15', weight_g: 50000, level: null, reps: 10 },
+          est_1rm_g: 186667,
+          series: [point('2026-11-08', { top_weight_g: 45000, top_reps: 10, volume_g: 1300000 }), point('2026-11-15', { top_weight_g: 50000, top_reps: 10, volume_g: 1400000 })],
+        },
+        {
+          id: 'sled-press',
+          name: 'Sled press',
+          equipment: 'machine',
+          per_side: true,
+          bar_g: null,
+          last_day: '2026-11-14',
+          workouts: 1,
+          best_set: { day: '2026-11-14', weight_g: 40000, level: null, reps: 10 },
+          est_1rm_g: 53333,
+          series: [point('2026-11-14', { top_weight_g: 40000, top_reps: 10, volume_g: 800000 })],
+        },
+        {
+          id: 'pec-fly-machine',
+          name: 'Pec fly machine',
+          equipment: 'machine',
+          per_side: false,
+          bar_g: null,
+          last_day: '2026-11-13',
+          workouts: 2,
+          best_set: { day: '2026-11-13', weight_g: null, level: 9, reps: 10 },
+          est_1rm_g: null,
+          series: [point('2026-11-06', { top_level: 9, top_reps: 10 }), point('2026-11-13', { top_level: 6, top_reps: 12 })],
         },
       ],
     },
@@ -141,23 +209,150 @@ describe('the Gym page: what it shows', () => {
     expect(last.getByText(/20 Nov/)).toBeInTheDocument();
   });
 
+  it('calls a plate-loaded per-side weight per side, and only a dumbbell\'s per hand', async () => {
+    setup({ gym: { workouts: [workout('w-3', '2026-11-21', null, null, [entry('a', 'leg-press', 'Leg press', null, [set('a0', 60000, 10)]), entry('b', 'incline-dumbbell-press', 'Incline dumbbell press', null, [set('b0', 20000, 10)])])] } as Partial<GymData> });
+    renderAt(PATH);
+    const last = await panel('Last workout');
+    expect(await last.findByRole('heading', { level: 3, name: 'Leg press per side' })).toBeInTheDocument();
+    expect(last.getByRole('heading', { level: 3, name: 'Incline dumbbell press per hand' })).toBeInTheDocument();
+  });
+
   it('says so when there is no workout yet', async () => {
-    setup({ gym: { workouts: [] } });
+    setup({ gym: { workouts: [] } as Partial<GymData> });
     renderAt(PATH);
     const last = await panel('Last workout');
     expect(await last.findByText('No workouts yet. Log the first one below.')).toBeInTheDocument();
   });
 
-  it('lists the muscles by group with days since and this week\'s sets (a bar beside the number, hidden from a screen reader)', async () => {
+  it('draws both sides of the figure with every muscle once, hatched when it has nothing, and lists them with their figures', async () => {
+    const { container } = (() => {
+      setup();
+      return renderAt(PATH);
+    })();
+    const map = await panel('Body map');
+    const chest = await map.findByRole('button', { name: /Chest.*2\.5 sets/ });
+    expect(chest).toHaveAttribute('aria-pressed', 'false');
+    expect(map.getByRole('button', { name: /Triceps.*1 sets/ })).toBeInTheDocument();
+    expect(map.getByRole('button', { name: /Quads.*0 sets/ })).toBeInTheDocument();
+    const shapes = Array.from(container.querySelectorAll('[data-muscle]'));
+    expect(new Set(shapes.map((shape) => shape.getAttribute('data-muscle'))).size).toBe(17);
+    expect(container.querySelectorAll('svg[aria-hidden="true"]').length).toBeGreaterThanOrEqual(2);
+    // Chest: 5 half-sets is the first step of the load scale; quads: none, hatched.
+    expect(shapes.find((shape) => shape.getAttribute('data-muscle') === 'chest')).toHaveAttribute('data-level', '1');
+    const quads = shapes.find((shape) => shape.getAttribute('data-muscle') === 'quads');
+    expect(quads).toHaveAttribute('data-level', '0');
+    expect(quads?.getAttribute('fill')).toMatch(/^url\(#gym-hatch-/);
+    // The scale is named in words.
+    const legend = map.getByRole('list', { name: 'Scale' });
+    expect(within(legend).getByText('none')).toBeInTheDocument();
+    expect(within(legend).getByText('15+')).toBeInTheDocument();
+  });
+
+  it('switches to the days since each muscle was trained, with its own scale', async () => {
+    const user = userEvent.setup();
+    const { container } = (() => {
+      setup();
+      return renderAt(PATH);
+    })();
+    const map = await panel('Body map');
+    await user.click(await map.findByRole('button', { name: 'Recovery' }));
+    expect(map.getByRole('button', { name: 'Recovery' })).toHaveAttribute('aria-pressed', 'true');
+    expect(map.getByRole('button', { name: /Chest.*3 days ago/ })).toBeInTheDocument();
+    expect(map.getByRole('button', { name: /Abs.*1 day ago/ })).toBeInTheDocument();
+    expect(map.getByRole('button', { name: /Quads.*never/ })).toBeInTheDocument();
+    const legend = map.getByRole('list', { name: 'Scale' });
+    expect(within(legend).getByText('never trained')).toBeInTheDocument();
+    expect(within(legend).getByText('14+ days')).toBeInTheDocument();
+    // Abs, yesterday, is the freshest step; chest, three days, the next.
+    expect(container.querySelector('[data-muscle="abs"]')).toHaveAttribute('data-level', '5');
+    expect(container.querySelector('[data-muscle="chest"]')).toHaveAttribute('data-level', '4');
+    expect(container.querySelector('[data-muscle="quads"]')).toHaveAttribute('data-level', '0');
+    expect(container.querySelector('[data-mode="recovery"]')).not.toBeNull();
+  });
+
+  it('starts the muscle panel on the muscle trained last and changes it when a muscle is clicked, on the figure or in the list', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    const { container } = renderAt(PATH);
+    const detail = await panel('Muscle');
+    expect(await detail.findByText('Crunches')).toBeInTheDocument();
+    expect(api.callsTo('GET', '/gym/muscles/abs')).toHaveLength(1);
+    expect(detail.getByText('Abs')).toBeInTheDocument();
+    expect(detail.getByText('Trained 1 day ago (22 Nov)')).toBeInTheDocument();
+    // The sets of the last time, and an exercise never done.
+    expect(detail.getByText('20')).toBeInTheDocument();
+    expect(detail.getByText('18')).toBeInTheDocument();
+    expect(detail.getByText('not done yet')).toBeInTheDocument();
+    // The weeks as a list with a name for each bar.
+    const bars = detail.getByRole('list', { name: 'Sets per week, last 2' });
+    expect(within(bars).getByRole('listitem', { name: 'week of 16 Nov: 1.5 sets' })).toBeInTheDocument();
+    expect(within(bars).getByRole('listitem', { name: 'this week: 1 sets' })).toBeInTheDocument();
+
+    const map = await panel('Body map');
+    expect(map.getByRole('button', { name: /Abs/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(map.getByRole('button', { name: /Triceps/ }));
+    expect(await detail.findByText('Triceps dips')).toBeInTheDocument();
+    expect(detail.getByText('10 × 8')).toBeInTheDocument();
+    expect(api.callsTo('GET', '/gym/muscles/triceps')).toHaveLength(1);
+    expect(map.getByRole('button', { name: /Triceps/ })).toHaveAttribute('aria-pressed', 'true');
+
+    // The figure itself is clickable too, and the figure's muscle is marked as chosen.
+    fireEvent.click(container.querySelector('[data-muscle="abs"]') as Element);
+    expect(await detail.findByText('Crunches')).toBeInTheDocument();
+    expect(container.querySelector('[data-muscle="abs"]')).toHaveAttribute('data-selected', 'true');
+    expect(container.querySelector('[data-muscle="triceps"]')).toHaveAttribute('data-selected', 'false');
+  });
+
+  it('names the figure under the pointer in a tip and lights the region while a list item has focus', async () => {
+    const user = userEvent.setup();
+    setup();
+    const { container } = renderAt(PATH);
+    const map = await panel('Body map');
+    await user.hover(await map.findByRole('button', { name: /Chest/ }));
+    expect(container.querySelector('[data-muscle="chest"]')).toHaveAttribute('data-hot', 'true');
+    expect(map.getByText('Chest: 2.5 sets')).toBeInTheDocument();
+    await user.unhover(map.getByRole('button', { name: /Chest/ }));
+    expect(container.querySelector('[data-muscle="chest"]')).toHaveAttribute('data-hot', 'false');
+    fireEvent.focus(map.getByRole('button', { name: /Quads/ }));
+    expect(container.querySelector('[data-muscle="quads"]')).toHaveAttribute('data-hot', 'true');
+  });
+
+  it('summarises the week: workouts, work sets, muscles hit and the neglected ones', async () => {
     setup();
     renderAt(PATH);
-    const muscles = await panel('Muscles');
-    const chest = await muscles.findByRole('row', { name: /Chest.*3 days ago/ });
-    expect(chest).toHaveTextContent('2.5');
-    expect(chest.querySelector('[aria-hidden="true"]')).not.toBeNull();
-    expect(muscles.getByRole('row', { name: /Abs.*1 day ago/ })).toBeInTheDocument();
-    expect(muscles.getByRole('row', { name: /Quads.*never.*0/ })).toBeInTheDocument();
-    expect(muscles.getByText('Legs')).toBeInTheDocument();
+    const week = await panel('This week');
+    const tile = (label: RegExp) => week.getByText(label).parentElement as HTMLElement;
+    expect(await week.findByText('workouts')).toBeInTheDocument();
+    expect(tile(/^workouts$/)).toHaveTextContent('2');
+    expect(tile(/^work sets$/)).toHaveTextContent('19');
+    expect(tile(/muscles hit of 17/)).toHaveTextContent('3');
+    expect(tile(/neglected 7\+ days/)).toHaveTextContent('1');
+    expect(week.getByText('Quads: never')).toBeInTheDocument();
+    expect(week.getByText(/^\d+ \w+ - \d+ \w+$/)).toHaveTextContent('23 Nov - 29 Nov');
+  });
+
+  it('shows the latest body weight and the change, and logs today\'s as exact grams', async () => {
+    const user = userEvent.setup();
+    const api = setup({ gym: { bodyWeights: [{ day: '2026-11-20', weight_g: 80400 }, { day: '2026-11-10', weight_g: 81000 }] } as Partial<GymData> });
+    renderAt(PATH);
+    const week = await panel('This week');
+    expect(await week.findByText('80.4 kg')).toBeInTheDocument();
+    expect(week.getByText('on 20 Nov · -0.6 kg since 10 Nov')).toBeInTheDocument();
+    await user.click(week.getByRole('button', { name: 'Log' }));
+    expect(await week.findByRole('alert')).toHaveTextContent('Weight in kilograms, 20 to 500');
+    await user.type(week.getByLabelText('Weight today, kg'), '5');
+    await user.click(week.getByRole('button', { name: 'Log' }));
+    expect(await week.findByRole('alert')).toHaveTextContent('Weight in kilograms, 20 to 500');
+    await user.clear(week.getByLabelText('Weight today, kg'));
+    await user.type(week.getByLabelText('Weight today, kg'), '79,5');
+    await user.click(week.getByRole('button', { name: 'Log' }));
+    await waitFor(() => expect(api.callsTo('POST', '/gym/body-weight')).toHaveLength(1));
+    const sent = api.callsTo('POST', '/gym/body-weight')[0].body as { day: string; weight_g: number };
+    expect(sent.weight_g).toBe(79500);
+    expect(sent.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // The summary is asked for again: the volumes of bodyweight exercises use it.
+    await waitFor(() => expect(api.callsTo('GET', '/gym/summary').length).toBeGreaterThan(1));
+    expect(await week.findByText('79.5 kg')).toBeInTheDocument();
   });
 
   it('shows the progress of the exercise trained last, and of another one picked', async () => {
@@ -178,8 +373,43 @@ describe('the Gym page: what it shows', () => {
     expect(progress.getByText('17.5 kg × 10')).toBeInTheDocument();
   });
 
+  it('says a lone workout has no line yet instead of drawing a dot, and draws the line from the second', async () => {
+    const user = userEvent.setup();
+    setup();
+    renderAt(PATH);
+    const progress = await panel('Progress');
+    await user.selectOptions(await progress.findByRole('combobox', { name: 'Exercise' }), 'sled-press');
+    expect(progress.queryAllByRole('img')).toHaveLength(0);
+    expect(progress.getAllByText('One workout so far (40 kg, 14 Nov). The line starts with the second one.').length).toBeGreaterThan(0);
+    expect(progress.getByText('One workout so far (800 kg, 14 Nov). The line starts with the second one.')).toBeInTheDocument();
+    expect(progress.getByText('53.33 kg (per side)')).toBeInTheDocument();
+    await user.selectOptions(progress.getByRole('combobox', { name: 'Exercise' }), 'leg-press');
+    expect(progress.getAllByRole('img')).toHaveLength(2);
+  });
+
+  it('says whether the bar is in the estimate, and charts the level of a machine with no kilograms', async () => {
+    const user = userEvent.setup();
+    setup();
+    renderAt(PATH);
+    const progress = await panel('Progress');
+    await user.selectOptions(await progress.findByRole('combobox', { name: 'Exercise' }), 'leg-press');
+    expect(progress.getByText('186.67 kg (with the 40 kg bar)')).toBeInTheDocument();
+    await user.selectOptions(progress.getByRole('combobox', { name: 'Exercise' }), 'pec-fly-machine');
+    // The best set is the highest level (9), not the first or the last.
+    expect(progress.getByText('lvl 9 × 10')).toBeInTheDocument();
+    const charts = progress.getAllByRole('img');
+    expect(charts[0]).toHaveAccessibleName(/Top level per workout: 2 workouts, from 6 Nov to 13 Nov, first 9, last 6/);
+  });
+
+  it('draws the body weight as a line once there are two entries', async () => {
+    setup({ gym: { bodyWeights: [{ day: '2026-11-20', weight_g: 80400 }, { day: '2026-11-10', weight_g: 81000 }] } as Partial<GymData> });
+    renderAt(PATH);
+    const progress = await panel('Progress');
+    expect(await progress.findByRole('img', { name: /Body weight per entry, kg: 2 entries, from 10 Nov to 20 Nov, first 81 kg, last 80.4 kg/ })).toBeInTheDocument();
+  });
+
   it('says so when no exercise has sets yet', async () => {
-    setup({ gym: { summary: { as_of: '2026-11-23', weeks: 8, week_starts: [], muscles: [], exercises: [] } } });
+    setup({ gym: { summary: { as_of: '2026-11-23', weeks: 8, week_starts: [], muscles: [], exercises: [] } } as Partial<GymData> });
     renderAt(PATH);
     const progress = await panel('Progress');
     expect(await progress.findByText('Log a workout and its progress shows here.')).toBeInTheDocument();
@@ -187,7 +417,7 @@ describe('the Gym page: what it shows', () => {
 
   it('lists the history, opens a row to its sets and loads more', async () => {
     const user = userEvent.setup();
-    setup({ gym: { workouts: [structuredClone(W1)], more: [structuredClone(W0)] } });
+    setup({ gym: { workouts: [structuredClone(W1)], more: [structuredClone(W0)] } as Partial<GymData> });
     renderAt(PATH);
     const history = await panel('History');
     const toggle = await history.findByRole('button', { name: 'Show the sets of 20 Nov 2026' });
@@ -201,11 +431,15 @@ describe('the Gym page: what it shows', () => {
     expect(history.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
-  it('shows a retry line when a block cannot be read', async () => {
+  it('shows a retry line in each block that cannot be read', async () => {
     setup({ fail: ['gym'] });
     renderAt(PATH);
     const last = await panel('Last workout');
     expect(await last.findByRole('alert')).toHaveTextContent('Could not load the last workout.');
+    const map = await panel('Body map');
+    expect(await map.findByRole('alert')).toHaveTextContent('Could not load the muscles.');
+    const week = await panel('This week');
+    expect((await week.findAllByRole('alert')).map((alert) => alert.textContent).join(' ')).toContain('Could not load the week.');
   });
 
   it('speaks Russian when the language is Russian', async () => {
@@ -213,6 +447,10 @@ describe('the Gym page: what it shows', () => {
     renderAt(PATH);
     expect(await panel('Последняя тренировка')).toBeTruthy();
     expect(await panel('Записать тренировку')).toBeTruthy();
+    const map = await panel('Карта тела');
+    expect(await map.findByRole('button', { name: /Грудь.*2\.5 подх\./ })).toBeInTheDocument();
+    expect(await panel('Эта неделя')).toBeTruthy();
+    expect(await panel('Мышца')).toBeTruthy();
   });
 });
 
@@ -239,10 +477,76 @@ describe('the Gym page: in the personal space', () => {
   });
 });
 
+describe('the Gym page: the exercise combobox', () => {
+  const logPanel = () => panel('Log a workout');
+  const many = Array.from({ length: 14 }, (_, i) => exercise(`row-${i}`, `Row variation ${String.fromCharCode(97 + i)}`, 'cable', false, [{ muscle: 'lats', role: 'primary' }]));
+  /** The recent workouts are in: the picker's recent exercises come from them. */
+  const workoutsIn = async () => (await panel('Last workout')).findByRole('heading', { level: 3, name: 'Chest press machine' });
+
+  it('shows nothing until the field is focused, then the recent exercises first, and at most eight', async () => {
+    const user = userEvent.setup();
+    setup({ gym: { exercises: [...gym().exercises, ...many] } as Partial<GymData> });
+    renderAt(PATH);
+    await workoutsIn();
+    const log = await logPanel();
+    const field = await log.findByRole('combobox', { name: 'Add an exercise' });
+    expect(field).toHaveAttribute('aria-expanded', 'false');
+    expect(log.queryByRole('listbox')).toBeNull();
+    await user.click(field);
+    expect(field).toHaveAttribute('aria-expanded', 'true');
+    const options = within(log.getByRole('listbox')).getAllByRole('option');
+    expect(options).toHaveLength(8);
+    // Done in the last workouts: the press, crunches and the leg press, then the fly.
+    expect(options.slice(0, 4).map((option) => option.textContent)).toEqual(['Chest press machineMachine', 'CrunchesBodyweight', 'Leg pressMachine', 'Pec fly machineMachine']);
+    expect(within(log.getByRole('listbox')).getByText('Recent')).toBeInTheDocument();
+  });
+
+  it('narrows to what is typed, moves with the arrow keys, chooses with Enter and closes with Escape', async () => {
+    const user = userEvent.setup();
+    setup();
+    renderAt(PATH);
+    await workoutsIn();
+    const log = await logPanel();
+    const field = await log.findByRole('combobox', { name: 'Add an exercise' });
+    await user.type(field, 'press');
+    const names = () => within(log.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent);
+    // A word that starts with it, the recent ones first (the press and the leg press were done lately), then the rest.
+    expect(names()).toEqual(['Chest press machineMachine', 'Leg pressMachine', 'Incline dumbbell pressDumbbell', 'Add "press" as a new exercise']);
+    expect(field).toHaveAttribute('aria-activedescendant', within(log.getByRole('listbox')).getAllByRole('option')[0].id);
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(within(log.getByRole('listbox')).getAllByRole('option')[2]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Enter}');
+    expect(await log.findByRole('group', { name: 'Incline dumbbell press' })).toBeInTheDocument();
+    expect(log.queryByRole('listbox')).toBeNull();
+    expect(field).toHaveValue('');
+    // Enter in the field did not save the workout.
+    expect(log.queryByText('Workout saved.')).toBeNull();
+    await user.type(field, 'cru');
+    expect(log.getByRole('listbox')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(log.queryByRole('listbox')).toBeNull();
+    await user.keyboard('{ArrowUp}');
+    expect(log.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('offers to add what was typed as a new exercise, with the name filled in', async () => {
+    const user = userEvent.setup();
+    setup();
+    renderAt(PATH);
+    const log = await logPanel();
+    await user.type(await log.findByRole('combobox', { name: 'Add an exercise' }), 'Cable row');
+    expect(within(log.getByRole('listbox')).getByText('Nothing found.')).toBeInTheDocument();
+    await user.click(within(log.getByRole('listbox')).getByRole('option', { name: 'Add "Cable row" as a new exercise' }));
+    const box = within(log.getByRole('group', { name: 'New exercise' }));
+    expect(box.getByLabelText('Name')).toHaveValue('Cable row');
+  });
+});
+
 describe('the Gym page: logging a workout', () => {
   const logPanel = () => panel('Log a workout');
   const pick = async (log: Awaited<ReturnType<typeof logPanel>>, user: ReturnType<typeof userEvent.setup>, name: string) => {
-    await user.click(await log.findByRole('button', { name: new RegExp(`^${name}`) }));
+    await user.type(await log.findByRole('combobox', { name: 'Add an exercise' }), name);
+    await user.click(await log.findByRole('option', { name: new RegExp(`^${name}`) }));
     return within(log.getByRole('group', { name }));
   };
 
@@ -285,6 +589,36 @@ describe('the Gym page: logging a workout', () => {
     // The form is empty again, and the history has the new workout.
     expect(log.queryByRole('group', { name: 'Chest press machine' })).toBeNull();
     expect(await panel('History').then((history) => history.findByRole('button', { name: 'Show the sets of 23 Nov 2026' }))).toBeInTheDocument();
+  });
+
+  it('says per hand for a dumbbell and per side for another per-side weight', async () => {
+    const user = userEvent.setup();
+    setup();
+    renderAt(PATH);
+    const log = await logPanel();
+    await pick(log, user, 'Incline dumbbell press');
+    expect(log.getByText('Weight is per hand')).toBeInTheDocument();
+    await pick(log, user, 'Leg press');
+    expect(log.getByText('Weight is per side')).toBeInTheDocument();
+    expect(log.getAllByText('Weight is per hand')).toHaveLength(1);
+  });
+
+  it('repeats the sets of the last time, without the warm-up, and leaves the button off for an exercise with no history', async () => {
+    const user = userEvent.setup();
+    setup();
+    renderAt(PATH);
+    await (await panel('Last workout')).findByRole('heading', { level: 3, name: 'Chest press machine' });
+    const log = await logPanel();
+    const press = await pick(log, user, 'Chest press machine');
+    expect(within(press.getByRole('group', { name: 'Set 1' })).getByLabelText('Weight, kg')).toHaveValue('');
+    await user.click(press.getByRole('button', { name: 'Repeat last time: Chest press machine' }));
+    expect(within(press.getByRole('group', { name: 'Set 1' })).getByLabelText('Weight, kg')).toHaveValue('40');
+    expect(within(press.getByRole('group', { name: 'Set 1' })).getByLabelText('Reps')).toHaveValue('10');
+    expect(within(press.getByRole('group', { name: 'Set 2' })).getByLabelText('Weight, kg')).toHaveValue('42.5');
+    expect(press.queryByRole('group', { name: 'Set 3' })).toBeNull();
+    expect(within(press.getByRole('group', { name: 'Set 1' })).getByRole('checkbox', { name: 'Warm-up' })).not.toBeChecked();
+    const dips = await pick(log, user, 'Triceps dips');
+    expect(dips.getByRole('button', { name: 'Repeat last time: Triceps dips' })).toBeDisabled();
   });
 
   it('copies the last set into a new one', async () => {
@@ -341,7 +675,7 @@ describe('the Gym page: logging a workout', () => {
     expect(within(press.getByRole('group', { name: 'Set 1' })).getByLabelText('Reps')).toHaveValue('9');
   });
 
-  it('adds a new exercise inline, posts it and chooses it', async () => {
+  it('adds a new exercise inline with its bar weight, posts it and chooses it', async () => {
     const user = userEvent.setup();
     const api = setup();
     renderAt(PATH);
@@ -349,6 +683,7 @@ describe('the Gym page: logging a workout', () => {
     await user.click(await log.findByRole('button', { name: 'New exercise' }));
     const box = within(log.getByRole('group', { name: 'New exercise' }));
     await user.type(box.getByLabelText('Name'), 'Cable row');
+    await user.type(box.getByLabelText('Bar or lever weight, kg (optional)'), '12.5');
     await user.click(within(box.getByRole('group', { name: 'Primary muscles' })).getByRole('checkbox', { name: 'Lats' }));
     await user.click(within(box.getByRole('group', { name: 'Secondary muscles' })).getByRole('checkbox', { name: 'Biceps' }));
     await user.click(box.getByRole('button', { name: 'Add the exercise' }));
@@ -357,6 +692,7 @@ describe('the Gym page: logging a workout', () => {
       name: 'Cable row',
       equipment: 'machine',
       per_side: false,
+      bar_g: 12500,
       muscles: [
         { muscle: 'lats', role: 'primary' },
         { muscle: 'biceps', role: 'secondary' },
@@ -365,6 +701,20 @@ describe('the Gym page: logging a workout', () => {
     expect(await log.findByRole('group', { name: 'Cable row' })).toBeInTheDocument();
     // The catalogue is asked for again, so the picker lists it too.
     await waitFor(() => expect(api.callsTo('GET', '/gym/exercises').length).toBeGreaterThan(1));
+  });
+
+  it('refuses a bar heavier than 100 kg before asking the server', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const log = await logPanel();
+    await user.click(await log.findByRole('button', { name: 'New exercise' }));
+    const box = within(log.getByRole('group', { name: 'New exercise' }));
+    await user.type(box.getByLabelText('Name'), 'Heavy thing');
+    await user.type(box.getByLabelText('Bar or lever weight, kg (optional)'), '101');
+    await user.click(box.getByRole('button', { name: 'Add the exercise' }));
+    expect(await box.findByRole('alert')).toHaveTextContent('The bar weight is kilograms up to 100');
+    expect(api.callsTo('POST', '/gym/exercises')).toHaveLength(0);
   });
 
   it('says when an exercise with that name exists', async () => {
@@ -411,6 +761,7 @@ describe('the Gym page: editing and deleting', () => {
           ],
         },
         { exercise_id: 'crunches', sets: [{ reps: 20, warmup: false }] },
+        { exercise_id: 'leg-press', sets: [{ weight_g: 60000, reps: 10, warmup: false }] },
       ],
     });
     expect(api.callsTo('POST', '/gym/workouts')).toHaveLength(0);
@@ -459,12 +810,17 @@ describe('the Gym page: without live data and for assistive technology', () => {
     renderAt(PATH);
     await panel('History');
     const headings = within(main()).getAllByRole('heading', { level: 2 });
-    expect(headings.map((heading) => heading.textContent)).toEqual(['Last workout', 'Log a workout', 'Muscles', 'Progress', 'History']);
-    for (const name of ['Last workout', 'Log a workout', 'Muscles', 'Progress', 'History']) {
+    const names = ['Body map', 'Muscle', 'This week', 'Last workout', 'Log a workout', 'Progress', 'History'];
+    expect(headings.map((heading) => heading.textContent)).toEqual(names);
+    for (const name of names) {
       expect(within(main()).getByRole('region', { name })).toBeInTheDocument();
     }
     await within(main()).findByRole('combobox', { name: 'Exercise' });
     for (const button of within(main()).getAllByRole('button')) expect(button).toHaveAccessibleName();
     for (const chart of within(main()).getAllByRole('img')) expect(chart).toHaveAccessibleName();
+    // The figure is a picture of the list beside it: it is hidden, and nothing inside it takes focus.
+    const figures = Array.from(main().querySelectorAll('svg[aria-hidden="true"]'));
+    expect(figures.length).toBeGreaterThanOrEqual(2);
+    expect(figures.every((figure) => figure.querySelector('[tabindex]') === null)).toBe(true);
   });
 });
