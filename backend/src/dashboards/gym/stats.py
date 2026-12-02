@@ -10,8 +10,8 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import cast
 from datetime import UTC, date, datetime, timedelta
+from typing import cast
 
 from src.dashboards.gym.muscles import GROUP_OF, HALF_SETS, MUSCLES, Kind, Role
 from src.dashboards.gym.schemas import (
