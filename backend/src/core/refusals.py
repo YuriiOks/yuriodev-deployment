@@ -71,6 +71,7 @@ REFUSALS: dict[str, tuple[str | None, str]] = {
         "date_required",
     ),
     "Invalid days": ("days", "out_of_range"),
+    "Invalid weeks": ("weeks", "out_of_range"),
     # conflicts
     "A payment with this reference exists": ("external_ref", "payment_reference_exists"),
     "This payment has already moved on": (None, "payment_moved_on"),
@@ -102,6 +103,11 @@ VALUE_RULES: dict[str, tuple[str | None, str]] = {
     "exactly one of balance and owed": ("balance", "balance_or_owed"),
     "internal_transfer is true or false": ("internal_transfer", "bad_format"),
     "days goes with snooze and only with it": ("days", "days_only_for_snooze"),
+    # the gym log
+    "unknown muscle": ("muscle", "unknown_value"),
+    "a muscle is listed twice": ("muscles", "duplicate_value"),
+    "a set needs a weight, a level or reps": ("weight_g", "required"),
+    "day out of range": ("day", "out_of_range"),
 }
 _CANNOT_BE_NULL = re.compile(r"^([a-z_]+) cannot be null$")
 

@@ -29,6 +29,7 @@ export function promptPlace(pathname: string, names: PromptNames): string {
     return `dashboards/projects/${promptSlug(names.projectName(id) ?? id) || 'project'}`;
   }
   if (pageAt(pathname)?.id === 'dashboards-money') return `dashboards/${promptSlug(names.spaceName('personal') ?? 'personal') || 'personal'}/money`;
+  if (pageAt(pathname)?.id === 'dashboards-gym') return `dashboards/${promptSlug(names.spaceName('personal') ?? 'personal') || 'personal'}/gym`;
   const space = spaceAt(pathname);
   if (space) return `dashboards/${promptSlug(names.spaceName(space) ?? space) || space}`;
   if (pageAt(pathname)?.id === 'dashboards-calendar') return 'dashboards/calendar';

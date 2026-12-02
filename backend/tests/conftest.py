@@ -27,6 +27,7 @@ from tests.dashboards_support import (
     new_database_name,
     url_for,
 )
+from tests.gym_support import forget_added_exercises
 
 # Projects keep their tasks in schemas of their own, which the app never drops; the tests do.
 DROP_PROJECT_SCHEMAS = (
@@ -141,6 +142,10 @@ def migrated_db_url(pg_server_url: str) -> Iterator[str]:
 def db_url(migrated_db_url: str) -> str:
     # DELETE, not TRUNCATE: it does not wait for readers, so a leaked transaction cannot hang it.
     statements = (
+        'DELETE FROM gym."set"',
+        "DELETE FROM gym.entry",
+        "DELETE FROM gym.workout",
+        forget_added_exercises(),
         "DELETE FROM finance.attention_state",
         "DELETE FROM finance.recurring",
         "DELETE FROM finance.transaction",

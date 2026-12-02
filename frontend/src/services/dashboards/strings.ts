@@ -9,9 +9,10 @@ import { SPACE_TODAY_EN, SPACE_TODAY_RU, type SpaceTodayStrings } from './spaceT
 import { STREAK_EN, STREAK_RU, type StreakStrings } from './streakStrings';
 import { TODAY_EN, TODAY_RU, type TodayStrings } from './todayStrings';
 import { BASIS_EN, BASIS_RU, type BasisStrings } from './basisStrings';
+import { GYM_EN, GYM_RU, type GymStrings } from './gymStrings';
 
 /** The page a document title is for. */
-export type TitleKey = SpaceId | 'hub' | 'calendar' | 'money';
+export type TitleKey = SpaceId | 'hub' | 'calendar' | 'money' | 'gym';
 
 export const LANGS: readonly Lang[] = ['ru', 'en'];
 export const DEFAULT_LANG: Lang = 'ru';
@@ -137,6 +138,8 @@ export interface Strings {
   readonly themeToDark: string;
   /** The document title of each page, before " | <name>". */
   readonly titles: Record<TitleKey, string>;
+  /** The Gym page of the personal space. */
+  readonly gym: GymStrings;
   /** The Money page of the personal space (read-only, from the finance API). */
   readonly money: {
     readonly rec: RecurringStrings;
@@ -476,7 +479,8 @@ export const STRINGS: Record<Lang, Strings> = {
     backToSite: 'yuriodev: на сайт',
     themeToLight: 'Включить светлую тему',
     themeToDark: 'Включить тёмную тему',
-    titles: { hub: 'Дашборды', personal: 'Личное', 'work-1': 'Работа 1', 'work-2': 'Работа 2', calendar: 'Календарь', money: 'Деньги' },
+    titles: { hub: 'Дашборды', personal: 'Личное', 'work-1': 'Работа 1', 'work-2': 'Работа 2', calendar: 'Календарь', money: 'Деньги', gym: 'Спортзал' },
+    gym: GYM_RU,
     money: {
       rec: RECURRING_RU,
       today: TODAY_RU,
@@ -820,7 +824,8 @@ export const STRINGS: Record<Lang, Strings> = {
     backToSite: 'yuriodev: back to the site',
     themeToLight: 'Switch to light theme',
     themeToDark: 'Switch to dark theme',
-    titles: { hub: 'Dashboards', personal: 'Personal', 'work-1': 'Work 1', 'work-2': 'Work 2', calendar: 'Calendar', money: 'Money' },
+    titles: { hub: 'Dashboards', personal: 'Personal', 'work-1': 'Work 1', 'work-2': 'Work 2', calendar: 'Calendar', money: 'Money', gym: 'Gym' },
+    gym: GYM_EN,
     money: {
       rec: RECURRING_EN,
       today: TODAY_EN,

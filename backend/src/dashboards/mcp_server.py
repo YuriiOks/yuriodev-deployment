@@ -36,6 +36,7 @@ from src.dashboards import service, streak
 from src.dashboards import today as page_today
 from src.dashboards.catalog import SPACE_IDS, TaskStatus, TaskStatusFilter
 from src.dashboards.finance import mcp as finance_mcp
+from src.dashboards.gym import mcp as gym_mcp
 from src.dashboards.runtime import DashboardsRuntime, session_scope, unavailable
 from src.dashboards.schemas import (
     EventCreate,
@@ -58,7 +59,7 @@ INSTRUCTIONS = (
     "exactly one space; every tool that lists or adds tasks takes the space. Dates are "
     "YYYY-MM-DD, times are ISO 8601 with a UTC offset. Personal tasks may carry an area slug "
     "(money, work-income, court-paperwork, health-sport, romantic, friends, family, travel, "
-    "home, hobbies-growth)." + finance_mcp.INSTRUCTIONS
+    "home, hobbies-growth)." + finance_mcp.INSTRUCTIONS + gym_mcp.INSTRUCTIONS
 )
 
 type RuntimeGetter = Callable[[], DashboardsRuntime | None]
@@ -310,6 +311,7 @@ def build_mcp_server(
             return _json({"deleted": id})
 
     finance_mcp.register(server, scope, zone, display_currency)
+    gym_mcp.register(server, scope, zone)
 
     # The SDK builds its session manager together with the Starlette app. Only the manager is
     # used (`McpEndpoint`), so the app itself is dropped.

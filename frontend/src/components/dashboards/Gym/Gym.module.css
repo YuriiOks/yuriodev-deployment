@@ -1,0 +1,449 @@
+/* The Gym page's parts. Panels reuse the dashboards' panel look (glass, the title led by '# ', flat rows); figures are data, so they are Fira Code
+   with tabular figures. A bar is only a picture of the number beside it, never the only carrier of it, and a warm-up is told by a word. */
+.panel {
+  composes: panel from '../Panel/Panel.module.css';
+}
+
+.head {
+  composes: head from '../Panel/Panel.module.css';
+}
+
+.title {
+  composes: title from '../Panel/Panel.module.css';
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.none {
+  margin: 0;
+  color: var(--dash-t2);
+}
+
+.meta {
+  margin: 0;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.num {
+  composes: dashNum from '../../../assets/styles/dashboard-type.module.css';
+}
+
+.primary {
+  composes: button buttonPrimary from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.secondary {
+  composes: button buttonSecondary from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.ghost {
+  composes: button buttonGhost from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.error {
+  composes: error from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.ok {
+  margin: 0;
+  color: var(--dash-ok);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+/* The last workout. */
+.workoutHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.workoutDay {
+  margin: 0;
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-ui);
+  font-weight: 700;
+}
+
+.exercises {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exerciseName {
+  margin: 0 0 var(--space-1);
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-ui);
+  font-weight: 700;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  composes: num;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.5rem;
+  padding: 0 var(--space-2);
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-r-tag);
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-meta);
+}
+
+.chip[data-warmup="true"] {
+  border-style: dashed;
+  color: var(--dash-t2);
+}
+
+/* The log form. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+
+.field {
+  composes: field from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.label {
+  composes: label from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.input {
+  composes: input from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.select {
+  composes: select from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.textarea {
+  composes: textarea from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.check {
+  composes: check from '../../../assets/styles/dashboard-forms.module.css';
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.legend {
+  padding: 0;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  font-weight: 700;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.feel {
+  composes: group;
+}
+
+.feelOption {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--dash-h-control);
+  padding: 0 var(--space-3);
+  box-sizing: border-box;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--radius-pill);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-ui);
+  cursor: pointer;
+}
+
+.feelOption:has(input:checked) {
+  background: var(--dash-heading-tint);
+  border-color: var(--dash-heading-edge);
+  color: var(--dash-heading);
+  font-weight: 700;
+}
+
+.feelOption input {
+  accent-color: var(--dash-fill);
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  box-sizing: border-box;
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-r-control);
+}
+
+.entryHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.entryName {
+  margin: 0;
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-ui);
+  font-weight: 700;
+}
+
+.setRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.setRowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.sets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The exercise picker. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.result {
+  composes: button buttonGhost from '../../../assets/styles/dashboard-controls.module.css';
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+}
+
+.newBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px dashed var(--dash-edge);
+  border-radius: var(--dash-r-control);
+}
+
+.musclePick {
+  composes: group;
+}
+
+.muscleChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.75rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--radius-pill);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  cursor: pointer;
+}
+
+.muscleChip:has(input:checked) {
+  background: var(--dash-heading-tint);
+  border-color: var(--dash-heading-edge);
+  color: var(--dash-heading);
+  font-weight: 700;
+}
+
+.muscleChip input {
+  accent-color: var(--dash-fill);
+}
+
+/* Tables: scroll inside their wrapper, never the page. */
+.scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--dash-fs-ui);
+}
+
+.table caption {
+  padding: var(--space-1) 0;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--dash-line);
+  color: var(--dash-t1);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  font-weight: 700;
+}
+
+.groupRow th {
+  color: var(--dash-heading);
+  font-size: var(--dash-fs-ui);
+}
+
+.right {
+  text-align: right;
+}
+
+/* A muscle's week: the number is the information, the bar is its picture (aria-hidden). */
+.barCell {
+  min-width: 8rem;
+}
+
+.barLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.track {
+  flex: 1 1 auto;
+  min-width: 3rem;
+  height: 0.5rem;
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--dash-fill);
+}
+
+/* Progress. */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-r-control);
+}
+
+.figureLabel {
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.figureValue {
+  composes: num;
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-title);
+  font-weight: 700;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-3);
+}
+
+/* History. */
+.rowButton {
+  composes: button buttonGhost from '../../../assets/styles/dashboard-controls.module.css';
+  padding-inline: var(--space-2);
+}
+
+.detail td {
+  background: var(--dash-chip);
+}
+
+.confirm {
+  composes: button buttonSecondary from '../../../assets/styles/dashboard-controls.module.css';
+  border-color: var(--dash-danger);
+  color: var(--dash-danger);
+}

@@ -1,0 +1,19 @@
+/* The Gym page: the top of the personal space (its strip and tabs), then the panels one under the other. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.none {
+  margin: 0;
+  color: var(--dash-t2);
+}

@@ -6,7 +6,7 @@ import { localDate } from '../services/dashboards/liveTime';
  * every call, applies writes to its own lists so a re-read sees them, and can be told which requests to refuse.
  */
 
-export type FailKey = 'bootstrap' | 'summary' | 'tasks' | 'events' | 'create' | 'patch' | 'delete' | 'createEvent' | 'projects' | 'createProject' | 'patchProject' | 'financeAccounts' | 'financeSummary' | 'financeTransactions' | 'financeMore' | 'financeCategories' | 'financeProviders' | 'financeRecurring' | 'financeUpcoming' | 'financeAttention' | 'today' | 'recurringWrite' | 'recurringIssues' | 'attentionWrite' | 'manualWrite' | 'manualConnection' | 'manualAccount' | 'accountPatch';
+export type FailKey = 'bootstrap' | 'summary' | 'tasks' | 'events' | 'create' | 'patch' | 'delete' | 'createEvent' | 'projects' | 'createProject' | 'patchProject' | 'financeAccounts' | 'financeSummary' | 'financeTransactions' | 'financeMore' | 'financeCategories' | 'financeProviders' | 'financeRecurring' | 'financeUpcoming' | 'financeAttention' | 'today' | 'recurringWrite' | 'recurringIssues' | 'attentionWrite' | 'manualWrite' | 'manualConnection' | 'manualAccount' | 'accountPatch' | 'gym';
 
 export interface Call {
   readonly method: string;
@@ -16,8 +16,19 @@ export interface Call {
   readonly headers: Record<string, string>;
 }
 
+/** The gym API's data (invented in the tests): the catalogue, the workouts (newest first) and what GET /gym/summary answers. */
+export interface GymData {
+  exercises: Record<string, unknown>[];
+  workouts: Record<string, unknown>[];
+  /** Workouts of a second page: when there are any, the first page names a cursor and a request with a cursor gets them. */
+  more?: Record<string, unknown>[];
+  summary: Record<string, unknown>;
+}
+
 export interface FakeApi {
   readonly calls: Call[];
+  /** The gym API's data. Writes change the lists in place; the summary is served as given. */
+  readonly gym: GymData;
   readonly tasks: Record<string, unknown>[];
   readonly events: Record<string, unknown>[];
   /** The finance API's data (invented in the tests): accounts, bank links, transactions (newest first), the month's summary. */
@@ -133,6 +144,7 @@ export interface FinanceData {
 }
 
 export interface FakeApiOptions {
+  readonly gym?: Partial<GymData>;
   readonly finance?: Partial<FinanceData>;
   /** What GET /today answers, by scope (the Today view of a space). */
   readonly today?: Record<string, Record<string, unknown>>;
@@ -151,9 +163,10 @@ export interface FakeApiOptions {
   readonly limits?: Record<string, Record<string, number>>;
 }
 
-export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks(), events = [], projects = [], fail = [], spaceNames = {}, spaceIcons = {}, finance = {}, nextEvents = {}, limits }: FakeApiOptions = {}): FakeApi {
+export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks(), events = [], projects = [], fail = [], spaceNames = {}, spaceIcons = {}, finance = {}, nextEvents = {}, limits, gym = {} }: FakeApiOptions = {}): FakeApi {
   const api: FakeApi = {
     calls: [],
+    gym: { exercises: [], workouts: [], summary: { as_of: '2026-11-23', weeks: 8, week_starts: [], muscles: [], exercises: [] }, ...gym },
     tasks,
     events,
     finance: { accounts: [], connections: [], transactions: [], summary: { month: '2026-11', as_of: null, currencies: [] }, ...finance },
@@ -180,6 +193,63 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
     if (path === '/bootstrap') {
       if (api.fail.has('bootstrap')) return failure();
       return json(enabled ? { enabled: true, spaces: [{ id: 'personal', name: spaceNames.personal ?? 'Personal', icon: spaceIcons.personal ?? null }, { id: 'work-1', name: spaceNames['work-1'] ?? 'Work 1', icon: spaceIcons['work-1'] ?? null }, { id: 'work-2', name: spaceNames['work-2'] ?? 'Work 2', icon: spaceIcons['work-2'] ?? null }], areas: AREAS, projects: api.projects.filter((p) => !p.archived).map(({ id, name, icon }) => ({ id, name, icon })), server_time: new Date().toISOString(), ...(limits ? { limits } : {}) } : { enabled: false });
+    }
+    if (path.startsWith('/gym/')) {
+      if (api.fail.has('gym')) return failure();
+      const data = api.gym;
+      const now = new Date().toISOString();
+      const workoutFrom = (id: string, sent: Record<string, unknown> | null): Record<string, unknown> => ({
+        id,
+        day: sent?.day,
+        title: sent?.title ?? null,
+        note: sent?.note ?? null,
+        feel: sent?.feel ?? null,
+        entries: ((sent?.entries as Record<string, unknown>[] | undefined) ?? []).map((entry, i) => ({
+          id: `${id}-e${i}`,
+          exercise_id: entry.exercise_id,
+          exercise_name: data.exercises.find((known) => known.id === entry.exercise_id)?.name ?? entry.exercise_id,
+          position: i,
+          setup: entry.setup ?? null,
+          feel: entry.feel ?? null,
+          note: entry.note ?? null,
+          sets: ((entry.sets as Record<string, unknown>[] | undefined) ?? []).map((set, j) => ({ id: `${id}-e${i}s${j}`, position: j, weight_g: set.weight_g ?? null, level: set.level ?? null, reps: set.reps ?? null, warmup: set.warmup === true, note: set.note ?? null })),
+        })),
+        created_at: now,
+        updated_at: now,
+      });
+      if (path === '/gym/exercises' && method === 'GET') return json({ exercises: data.exercises, muscles: [] });
+      if (path === '/gym/exercises' && method === 'POST') {
+        const slug = String(body?.name ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        if (data.exercises.some((known) => known.id === slug)) return json({ error: 'exercise_exists', message: 'x', request_id: 'test' }, 409);
+        const created = { id: slug, name: body?.name, equipment: body?.equipment ?? 'other', per_side: body?.per_side ?? false, note: null, archived: false, muscles: body?.muscles ?? [], created_at: now, updated_at: now };
+        data.exercises.push(created);
+        return json(created, 201);
+      }
+      if (path === '/gym/workouts' && method === 'GET') {
+        if (url.searchParams.get('cursor')) return json({ workouts: data.more ?? [], next_cursor: null });
+        return json({ workouts: data.workouts, next_cursor: data.more?.length ? 'next-page' : null });
+      }
+      if (path === '/gym/workouts' && method === 'POST') {
+        const created = workoutFrom(`w-new-${++counter}`, body);
+        data.workouts.unshift(created);
+        return json(created, 201);
+      }
+      const workoutMatch = /^\/gym\/workouts\/([\w-]+)$/.exec(path);
+      if (workoutMatch) {
+        const at = data.workouts.findIndex((known) => known.id === workoutMatch[1]);
+        if (at < 0) return json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
+        if (method === 'PUT') {
+          data.workouts[at] = workoutFrom(workoutMatch[1], body);
+          return json(data.workouts[at]);
+        }
+        if (method === 'DELETE') {
+          data.workouts.splice(at, 1);
+          return new Response(null, { status: 204 });
+        }
+        return json(data.workouts[at]);
+      }
+      if (path === '/gym/summary') return json(data.summary);
+      return json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
     }
     if (path === '/today') {
       if (api.fail.has('today')) return failure();

@@ -74,7 +74,7 @@ export function isSectionId(id: string): id is SectionId {
 
 export type PageId =
   | 'portfolio' | 'courses' | 'dashboard' | 'community' | 'privacy'
-  | 'dashboards' | 'dashboards-personal' | 'dashboards-work-1' | 'dashboards-work-2' | 'dashboards-calendar' | 'dashboards-money';
+  | 'dashboards' | 'dashboards-personal' | 'dashboards-work-1' | 'dashboards-work-2' | 'dashboards-calendar' | 'dashboards-money' | 'dashboards-gym';
 
 /** Where the header lists a page: inline, or in its More menu. */
 export type PageNav = 'primary' | 'more';
@@ -109,6 +109,7 @@ export const PAGES: readonly PageDef[] = [
   { id: 'dashboards-work-2', path: '/dashboards/work-2', label: 'Work 2 dashboard', navLabel: '--dashboards-work-2', chrome: false },
   { id: 'dashboards-calendar', path: '/dashboards/calendar', label: 'Dashboards calendar', navLabel: '--dashboards-calendar', chrome: false },
   { id: 'dashboards-money', path: '/dashboards/personal/money', label: 'Personal money', navLabel: '--dashboards-money', chrome: false },
+  { id: 'dashboards-gym', path: '/dashboards/personal/gym', label: 'Personal gym', navLabel: '--dashboards-gym', chrome: false },
 ];
 
 /** Every page the header lists, primary first: the one list the narrow-screen menu shows. */

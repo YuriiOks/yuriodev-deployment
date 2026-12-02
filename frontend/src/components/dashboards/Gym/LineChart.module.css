@@ -1,0 +1,32 @@
+/* A hand-drawn line chart: every colour is a token, set here and never on the elements. */
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--dash-line);
+  stroke-width: 1;
+}
+
+.tick {
+  fill: var(--dash-t2);
+  font-family: var(--font-mono);
+  font-size: var(--dash-fs-meta);
+}
+
+.line {
+  fill: none;
+  stroke: var(--dash-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--dash-accent);
+  stroke: var(--dash-page, var(--dash-chip));
+  stroke-width: 1;
+}

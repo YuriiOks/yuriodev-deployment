@@ -45,6 +45,7 @@ from src.routes import (
     finance,
     finance_manual,
     finance_recurring,
+    gym,
     health,
     posts,
     projects,
@@ -252,6 +253,7 @@ def create_app(settings: Settings | None = None, *, clock: Clock | None = None) 
     app.include_router(finance.router)
     app.include_router(finance_recurring.router)
     app.include_router(finance_manual.router)
+    app.include_router(gym.router)
     app.include_router(assistant.router)
     if settings.dashboards_enabled:
         _add_mcp(app)
