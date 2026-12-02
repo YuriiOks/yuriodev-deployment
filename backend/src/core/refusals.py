@@ -108,6 +108,7 @@ VALUE_RULES: dict[str, tuple[str | None, str]] = {
     "a muscle is listed twice": ("muscles", "duplicate_value"),
     "a set needs a weight, a level or reps": ("weight_g", "required"),
     "day out of range": ("day", "out_of_range"),
+    "a strength workout needs an exercise": ("entries", "required"),
 }
 _CANNOT_BE_NULL = re.compile(r"^([a-z_]+) cannot be null$")
 
