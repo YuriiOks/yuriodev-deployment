@@ -889,6 +889,7 @@ describe('the Gym page: kinds of session, the plan and the profile', () => {
       equipment: 'dumbbell',
       per_side: false,
       bar_g: 20000,
+      archived: false,
       muscles: [
         { muscle: 'chest', role: 'primary' },
         { muscle: 'triceps', role: 'secondary' },
@@ -897,6 +898,27 @@ describe('the Gym page: kinds of session, the plan and the profile', () => {
     // The catalogue is read again: the hint follows the change and the form closes.
     await waitFor(() => expect(log.queryByText('Weight is per hand')).toBeNull());
     expect(log.queryByRole('group', { name: 'Edit the exercise' })).toBeNull();
+  });
+
+  it('archives an exercise from its form, and the form of a new one has no such box', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const log = await panel('Log a workout');
+    await user.click(await log.findByRole('button', { name: 'New exercise' }));
+    expect(log.queryByRole('checkbox', { name: /^Archived/ })).toBeNull();
+    await user.click(log.getByRole('button', { name: 'Close' }));
+    const crunches = await pick(log, user, 'Crunches');
+    await user.click(crunches.getByRole('button', { name: 'Edit exercise: Crunches' }));
+    const box = within(log.getByRole('group', { name: 'Edit the exercise' }));
+    expect(box.getByRole('checkbox', { name: /^Archived/ })).not.toBeChecked();
+    await user.click(box.getByRole('checkbox', { name: /^Archived/ }));
+    await user.click(box.getByRole('button', { name: 'Save the exercise' }));
+    await waitFor(() => expect(api.callsTo('PATCH', '/gym/exercises/crunches')).toHaveLength(1));
+    expect(api.callsTo('PATCH', '/gym/exercises/crunches')[0].body).toMatchObject({ archived: true, bar_g: null });
+    // An archived exercise stays in the picker, listed last and tagged.
+    await user.type(log.getByRole('combobox', { name: 'Add an exercise' }), 'crunch');
+    expect(within(log.getByRole('listbox')).getByRole('option', { name: /Crunches.*archived/ })).toBeInTheDocument();
   });
 
   it('clears a bar weight with a null', async () => {

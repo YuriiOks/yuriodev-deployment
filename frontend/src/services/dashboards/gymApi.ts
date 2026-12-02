@@ -423,6 +423,7 @@ export interface ExercisePatchInput {
   readonly equipment?: Equipment;
   readonly per_side?: boolean;
   readonly bar_g?: number | null;
+  readonly archived?: boolean;
   readonly muscles?: readonly ExerciseMuscle[];
 }
 
