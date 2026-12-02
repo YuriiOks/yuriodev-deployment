@@ -152,6 +152,7 @@ async def test_a_muscle_has_its_weeks_and_the_latest_sets_of_its_exercises(
     roles = [e["role"] for e in detail["exercises"]]
     assert roles == sorted(roles, key=lambda r: r != "primary")
     never = [e for e in detail["exercises"] if e["last_day"] is None]
-    assert never and all(e["last_sets"] == [] for e in never)
+    assert never
+    assert all(e["last_sets"] == [] for e in never)
     assert (untouched["last_day"], untouched["days_since"]) == (None, None)
     assert (unknown.status_code, bad_weeks.status_code) == (404, 422)

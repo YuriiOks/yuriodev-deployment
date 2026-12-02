@@ -253,9 +253,13 @@ async def test_the_body_weight_is_logged_through_the_tool_and_a_bar_through_add_
 
     assert today == {"day": "2026-11-22", "weight_g": 78400}
     assert replaced == {"day": "2026-11-20", "weight_g": 78500}
-    assert too_light[0] and "Invalid fields: weight_g" in too_light[1]
-    assert precise[0] and "at most three decimals" in precise[1]
-    assert bad_day[0] and "Invalid fields: day" in bad_day[1]
+    for refused, message in (
+        (too_light, "Invalid fields: weight_g"),
+        (precise, "at most three decimals"),
+        (bad_day, "Invalid fields: day"),
+        (heavy_bar, "Invalid fields: bar_g"),
+    ):
+        assert refused[0] is True
+        assert message in refused[1]
     assert made["bar_g"] == 15500
-    assert heavy_bar[0] and "Invalid fields: bar_g" in heavy_bar[1]
     assert [w["day"] for w in rest["weights"]] == ["2026-11-22", "2026-11-20"]
