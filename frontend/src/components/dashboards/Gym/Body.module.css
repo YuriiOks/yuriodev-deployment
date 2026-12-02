@@ -471,6 +471,11 @@
   line-height: 1.125rem;
 }
 
+.planItem {
+  composes: lateItem;
+  color: var(--dash-t1);
+}
+
 .weightForm {
   display: flex;
   flex-wrap: wrap;

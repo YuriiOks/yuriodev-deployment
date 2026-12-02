@@ -10,6 +10,9 @@ from typing import Literal
 Role = Literal["primary", "secondary"]
 Equipment = Literal["machine", "dumbbell", "barbell", "cable", "bodyweight", "other"]
 
+Kind = Literal["strength", "stretch", "cardio"]
+
+KINDS: tuple[Kind, ...] = ("strength", "stretch", "cardio")
 ROLES: tuple[Role, ...] = ("primary", "secondary")
 EQUIPMENT: tuple[Equipment, ...] = (
     "machine",

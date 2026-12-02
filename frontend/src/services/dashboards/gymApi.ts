@@ -79,7 +79,21 @@ export interface Workout {
   readonly title: string | null;
   readonly note: string | null;
   readonly feel: number | null;
+  /** Strength has exercises; a stretch or cardio session may have none (its duration and note say it). */
+  readonly kind: WorkoutKind;
+  readonly durationMin: number | null;
   readonly entries: readonly GymEntry[];
+}
+
+export const KINDS = ['strength', 'stretch', 'cardio'] as const;
+export type WorkoutKind = (typeof KINDS)[number];
+
+/** The owner's profile (GET|PUT /gym/profile). */
+export interface GymProfile {
+  readonly heightMm: number | null;
+  readonly goal: string | null;
+  readonly plan: Readonly<Record<WorkoutKind, number>>;
+  readonly limitations: string | null;
 }
 
 export interface WorkoutPage {
@@ -140,6 +154,9 @@ export interface GymSummary {
   readonly weekStarts: readonly string[];
   /** The current week: workouts with a work set, and the work sets. */
   readonly currentWeek: { readonly workouts: number; readonly workSets: number };
+  /** The week's workouts by kind, against the weekly plan of the profile (zeros without one). */
+  readonly done: Readonly<Record<WorkoutKind, number>>;
+  readonly plan: Readonly<Record<WorkoutKind, number>>;
   readonly muscles: readonly MuscleSummary[];
   readonly exercises: readonly ExerciseSummary[];
 }
@@ -184,6 +201,7 @@ const str = (value: unknown): string | null => (typeof value === 'string' ? valu
 const int = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null);
 const isMuscle = (value: unknown): value is MuscleId => (MUSCLES as readonly unknown[]).includes(value);
 const isGroup = (value: unknown): value is MuscleGroup => (MUSCLE_GROUPS as readonly unknown[]).includes(value);
+const isKind = (value: unknown): value is WorkoutKind => (KINDS as readonly unknown[]).includes(value);
 const isEquipment = (value: unknown): value is Equipment => (EQUIPMENT as readonly unknown[]).includes(value);
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
@@ -234,7 +252,7 @@ export function parseWorkout(raw: unknown): Workout | null {
     const found = parseEntry(entry);
     return found ? [found] : [];
   });
-  return { id, day, title: str(raw.title), note: str(raw.note), feel: int(raw.feel), entries };
+  return { id, day, title: str(raw.title), note: str(raw.note), feel: int(raw.feel), kind: isKind(raw.kind) ? raw.kind : 'strength', durationMin: int(raw.duration_min), entries };
 }
 
 export function parseWorkoutPage(body: unknown): WorkoutPage | null {
@@ -304,7 +322,27 @@ export function parseSummary(body: unknown): GymSummary | null {
   });
   const weekStarts = list(body.week_starts).flatMap((day) => (typeof day === 'string' ? [day] : []));
   const week = isObject(body.current_week) ? body.current_week : {};
-  return { asOf, weeks: int(body.weeks) ?? weekStarts.length, weekStarts, currentWeek: { workouts: int(week.workouts) ?? 0, workSets: int(week.work_sets) ?? 0 }, muscles, exercises };
+  return { asOf, weeks: int(body.weeks) ?? weekStarts.length, weekStarts, currentWeek: { workouts: int(week.workouts) ?? 0, workSets: int(week.work_sets) ?? 0 }, done: parseKindCounts(body.done), plan: parseKindCounts(body.plan), muscles, exercises };
+}
+
+function parseKindCounts(value: unknown): Record<WorkoutKind, number> {
+  const raw = isObject(value) ? value : {};
+  return { strength: int(raw.strength) ?? 0, stretch: int(raw.stretch) ?? 0, cardio: int(raw.cardio) ?? 0 };
+}
+
+export function parseProfile(body: unknown): GymProfile | null {
+  if (!isObject(body)) return null;
+  return { heightMm: int(body.height_mm), goal: str(body.goal), plan: { strength: int(body.plan_strength) ?? 0, stretch: int(body.plan_stretch) ?? 0, cardio: int(body.plan_cardio) ?? 0 }, limitations: str(body.limitations) };
+}
+
+/** What the profile form sends: the whole profile (an empty text clears it). */
+export interface ProfileInput {
+  readonly height_mm: number | null;
+  readonly goal: string | null;
+  readonly plan_strength: number;
+  readonly plan_stretch: number;
+  readonly plan_cardio: number;
+  readonly limitations: string | null;
 }
 
 function parseMuscleWeeks(value: unknown): MuscleWeek[] {
@@ -365,6 +403,8 @@ export interface WorkoutInput {
   readonly title?: string;
   readonly note?: string;
   readonly feel?: number;
+  readonly kind?: WorkoutKind;
+  readonly duration_min?: number;
   readonly entries: readonly EntryInput[];
 }
 
@@ -421,6 +461,18 @@ export async function fetchBodyWeights(signal?: AbortSignal): Promise<BodyWeight
 /** Sets the weight of a day (a day logged again is replaced). */
 export async function saveBodyWeight(day: string, weightG: number): Promise<void> {
   await request('/gym/body-weight', { method: 'POST', body: { day, weight_g: weightG } });
+}
+
+export async function fetchProfile(signal?: AbortSignal): Promise<GymProfile> {
+  const parsed = parseProfile(await request('/gym/profile', { signal }));
+  if (!parsed) throw BAD('profile');
+  return parsed;
+}
+
+export async function saveProfile(input: ProfileInput): Promise<GymProfile> {
+  const parsed = parseProfile(await request('/gym/profile', { method: 'PUT', body: input }));
+  if (!parsed) throw BAD('profile');
+  return parsed;
 }
 
 export async function deleteBodyWeight(day: string): Promise<void> {

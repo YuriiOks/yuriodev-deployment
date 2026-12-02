@@ -19,6 +19,8 @@ from src.dashboards.gym.schemas import (
     ExercisePatch,
     ExercisesOut,
     MuscleDetailOut,
+    ProfileIn,
+    ProfileOut,
     SummaryOut,
     WorkoutIn,
     WorkoutOut,
@@ -122,6 +124,18 @@ async def muscle_detail(
     """One muscle: its weekly half-sets and the exercises that train it with their latest sets."""
     today = clock().astimezone(zone).date()
     return await service.muscle_detail_of(session, muscle, today, weeks)
+
+
+@router.get("/profile")
+async def get_profile(session: SessionDep) -> ProfileOut:
+    """The owner's profile (height, goal, weekly plan, limitations), empty until it is set."""
+    return await service.get_profile(session)
+
+
+@router.put("/profile")
+async def put_profile(body: ProfileIn, session: SessionDep, clock: ClockDep) -> ProfileOut:
+    """Replace the whole profile."""
+    return await service.put_profile(session, body, clock())
 
 
 @router.get("/body-weight")

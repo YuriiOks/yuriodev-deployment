@@ -47,6 +47,8 @@ TOOLS = {
     "gym_workouts",
     "gym_summary",
     "gym_log_body_weight",
+    "gym_profile",
+    "gym_set_profile",
 }
 
 

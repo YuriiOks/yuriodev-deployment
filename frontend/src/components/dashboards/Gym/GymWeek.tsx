@@ -3,7 +3,7 @@ import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import { formatDate } from '../../../services/dashboards/dateFormat';
-import { MUSCLES, saveBodyWeight, type BodyWeight, type GymSummary } from '../../../services/dashboards/gymApi';
+import { KINDS, MUSCLES, saveBodyWeight, type BodyWeight, type GymSummary } from '../../../services/dashboards/gymApi';
 import { isNeglected, musclesHit } from '../../../services/dashboards/gymModel';
 import { formatKg, parseKg } from '../../../services/dashboards/gymWeight';
 import InlineError from '../InlineError/InlineError';
@@ -93,6 +93,16 @@ const GymWeek: React.FC<GymWeekProps> = ({ summary, bodyWeights, today, onWeight
         <div className={styles.tile}>
           <span className={styles.tileValue}>{neglected.length}</span>
           <span className={styles.tileLabel}>{w.neglected}</span>
+        </div>
+        <div className={`${styles.tile} ${styles.tileWide}`}>
+          <span className={styles.tileLabel}>{w.planTitle}</span>
+          <ul className={styles.late}>
+            {KINDS.map((kind) => (
+              <li key={kind} className={styles.planItem}>
+                {g.kinds[kind]}: {data.plan[kind] > 0 ? fill(w.doneOf, { done: data.done[kind], plan: data.plan[kind] }) : String(data.done[kind])}
+              </li>
+            ))}
+          </ul>
         </div>
         <div className={`${styles.tile} ${styles.tileWide}`}>
           {neglected.length === 0 ? (

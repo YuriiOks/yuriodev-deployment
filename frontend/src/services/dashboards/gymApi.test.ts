@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createWorkout, deleteBodyWeight, deleteWorkout, parseBodyWeights, parseExercises, parseMuscleDetail, parseSummary, parseWorkout, parseWorkoutPage, replaceWorkout, saveBodyWeight } from './gymApi';
+import { createWorkout, deleteBodyWeight, deleteWorkout, parseBodyWeights, parseExercises, parseMuscleDetail, parseProfile, parseSummary, parseWorkout, parseWorkoutPage, replaceWorkout, saveBodyWeight } from './gymApi';
 
 const rawWorkout = {
   id: 'w-1',
@@ -83,6 +83,21 @@ describe('the gym parsers', () => {
     expect(parsed?.exercises[0].lastSets[0]).toEqual({ weightG: 40000, level: null, reps: 10 });
     expect(parseMuscleDetail({ id: 'wings', as_of: '2026-11-23' })).toBeNull();
     expect(parseMuscleDetail({ id: 'chest' })).toBeNull();
+  });
+
+  it('reads the kind and minutes of a workout, strength when the kind is missing or unknown', () => {
+    expect(parseWorkout({ ...rawWorkout, kind: 'cardio', duration_min: 35, entries: [] })).toMatchObject({ kind: 'cardio', durationMin: 35, entries: [] });
+    expect(parseWorkout({ ...rawWorkout, kind: 'yoga', duration_min: 2.5 })).toMatchObject({ kind: 'strength', durationMin: null });
+    expect(parseWorkout(rawWorkout)).toMatchObject({ kind: 'strength', durationMin: null });
+  });
+
+  it('reads the profile, and the done and planned sessions of the summary', () => {
+    expect(parseProfile({ height_mm: 1800, goal: 'g', plan_strength: 3, plan_stretch: 2, plan_cardio: 1, limitations: 'l' })).toEqual({ heightMm: 1800, goal: 'g', plan: { strength: 3, stretch: 2, cardio: 1 }, limitations: 'l' });
+    expect(parseProfile({})).toEqual({ heightMm: null, goal: null, plan: { strength: 0, stretch: 0, cardio: 0 }, limitations: null });
+    expect(parseProfile('nope')).toBeNull();
+    const summary = parseSummary({ as_of: '2026-11-23', muscles: [], exercises: [], done: { strength: 1, stretch: 'x' }, plan: { strength: 3, cardio: 2 } });
+    expect(summary?.done).toEqual({ strength: 1, stretch: 0, cardio: 0 });
+    expect(summary?.plan).toEqual({ strength: 3, stretch: 0, cardio: 2 });
   });
 
   it('reads the body-weight log and keeps only whole grams', () => {

@@ -1,4 +1,4 @@
-import type { BodyWeight, EntryInput, Equipment, GymSet, MuscleSummary, SeriesPoint, SetInput, Workout, WorkoutInput } from './gymApi';
+import type { BodyWeight, EntryInput, Equipment, GymSet, MuscleSummary, SeriesPoint, SetInput, Workout, WorkoutInput, WorkoutKind } from './gymApi';
 import { formatKg, parseKg } from './gymWeight';
 
 /** Pure helpers of the Gym page: the form's draft and what it sends, the muscle figures, the chart's geometry. */
@@ -33,6 +33,9 @@ export interface Draft {
   readonly title: string;
   readonly note: string;
   readonly feel: number | null;
+  readonly kind: WorkoutKind;
+  /** Typed minutes of a stretch or cardio session; empty = none. */
+  readonly duration: string;
   readonly entries: readonly DraftEntry[];
 }
 
@@ -45,7 +48,7 @@ export const nextKey = (): string => {
 
 export const emptySet = (): DraftSet => ({ key: nextKey(), weight: '', reps: '', level: '', warmup: false, note: '' });
 
-export const emptyDraft = (day: string): Draft => ({ day, title: '', note: '', feel: null, entries: [] });
+export const emptyDraft = (day: string): Draft => ({ day, title: '', note: '', feel: null, kind: 'strength', duration: '', entries: [] });
 
 export const newEntry = (exerciseId: string, exerciseName: string): DraftEntry => ({ key: nextKey(), exerciseId, exerciseName, setup: '', feel: null, note: '', sets: [emptySet()] });
 
@@ -56,6 +59,8 @@ export function draftFromWorkout(workout: Workout): Draft {
     title: workout.title ?? '',
     note: workout.note ?? '',
     feel: workout.feel,
+    kind: workout.kind,
+    duration: workout.durationMin === null ? '' : String(workout.durationMin),
     entries: workout.entries.map((entry) => ({
       key: nextKey(),
       exerciseId: entry.exerciseId,
@@ -75,7 +80,7 @@ export function draftFromWorkout(workout: Workout): Draft {
   };
 }
 
-export type DraftProblem = 'noEntries' | 'emptySet' | 'badWeight' | 'badReps' | 'badLevel' | 'badDay';
+export type DraftProblem = 'noEntries' | 'emptySet' | 'badWeight' | 'badReps' | 'badLevel' | 'badDay' | 'badDuration';
 
 export type Built = { readonly ok: true; readonly input: WorkoutInput } | { readonly ok: false; readonly problem: DraftProblem };
 
@@ -84,7 +89,10 @@ const WHOLE = /^\d{1,4}$/;
 /** The request body of the workout (weights in exact grams: 17.5 is 17500, 0 is sent as 0), or the first problem found. */
 export function buildInput(draft: Draft): Built {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.day)) return { ok: false, problem: 'badDay' };
-  if (draft.entries.length === 0) return { ok: false, problem: 'noEntries' };
+  // Only a strength workout needs exercises; a stretch or cardio one may be a duration and a note.
+  if (draft.entries.length === 0 && draft.kind === 'strength') return { ok: false, problem: 'noEntries' };
+  const durationText = draft.duration.trim();
+  if (draft.kind !== 'strength' && durationText !== '' && (!WHOLE.test(durationText) || Number(durationText) < 1 || Number(durationText) > 1440)) return { ok: false, problem: 'badDuration' };
   const entries: EntryInput[] = [];
   for (const entry of draft.entries) {
     const sets: SetInput[] = [];
@@ -121,6 +129,8 @@ export function buildInput(draft: Draft): Built {
       ...(draft.title.trim() === '' ? {} : { title: draft.title.trim() }),
       ...(draft.note.trim() === '' ? {} : { note: draft.note.trim() }),
       ...(draft.feel === null ? {} : { feel: draft.feel }),
+      ...(draft.kind === 'strength' ? {} : { kind: draft.kind }),
+      ...(draft.kind === 'strength' || durationText === '' ? {} : { duration_min: Number(durationText) }),
       entries,
     },
   };

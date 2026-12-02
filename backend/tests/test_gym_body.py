@@ -156,3 +156,112 @@ async def test_a_muscle_has_its_weeks_and_the_latest_sets_of_its_exercises(
     assert all(e["last_sets"] == [] for e in never)
     assert (untouched["last_day"], untouched["days_since"]) == (None, None)
     assert (unknown.status_code, bad_weeks.status_code) == (404, 422)
+
+
+def session(day, kind, **extra):
+    """A workout of another kind: no exercises."""
+    return {"day": day, "kind": kind, "entries": [], **extra}
+
+
+async def test_a_stretch_or_cardio_session_needs_no_exercise_but_a_strength_one_does(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        cardio = await client.post(
+            f"{BASE}/workouts", json=session("2026-11-18", "cardio", duration_min=35, note="easy")
+        )
+        stretch = await client.post(f"{BASE}/workouts", json=session("2026-11-19", "stretch"))
+        strength = await client.post(f"{BASE}/workouts", json=workout("2026-11-20"))
+        day = "2026-11-20"
+        empty_strength = await client.post(f"{BASE}/workouts", json=session(day, "strength"))
+        implied = await client.post(f"{BASE}/workouts", json={"day": day, "entries": []})
+        bad = [
+            await client.post(f"{BASE}/workouts", json=session(day, "yoga")),
+            await client.post(f"{BASE}/workouts", json=session(day, "cardio", duration_min=0)),
+            await client.post(f"{BASE}/workouts", json=session(day, "cardio", duration_min=1441)),
+        ]
+        replaced = await client.put(
+            f"{BASE}/workouts/{cardio.json()['id']}", json=session("2026-11-18", "stretch")
+        )
+        listed = (await client.get(f"{BASE}/workouts")).json()["workouts"]
+
+    assert cardio.status_code == 201
+    assert (cardio.json()["kind"], cardio.json()["duration_min"], cardio.json()["entries"]) == (
+        "cardio",
+        35,
+        [],
+    )
+    assert (stretch.json()["kind"], stretch.json()["duration_min"]) == ("stretch", None)
+    assert (strength.json()["kind"], strength.json()["duration_min"]) == ("strength", None)
+    assert (empty_strength.status_code, implied.status_code) == (422, 422)
+    assert [r.status_code for r in bad] == [422, 422, 422]
+    assert (replaced.json()["kind"], replaced.json()["duration_min"]) == ("stretch", None)
+    assert sorted(w["kind"] for w in listed) == ["strength", "stretch", "stretch"]
+
+
+async def test_the_profile_is_empty_until_set_then_replaced_whole(db_url, make_dashboards_app):
+    app = make_dashboards_app(db_url)
+    full = {
+        "height_mm": 1800,
+        "goal": "  stay strong  ",
+        "plan_strength": 3,
+        "plan_stretch": 2,
+        "plan_cardio": 1,
+        "limitations": "  invented: avoid overhead pressing  ",
+    }
+    async with running(app, AUTH) as client:
+        empty = await client.get(f"{BASE}/profile")
+        saved = await client.put(f"{BASE}/profile", json=full)
+        read = await client.get(f"{BASE}/profile")
+        cleared = await client.put(f"{BASE}/profile", json={"plan_strength": 2})
+        bad = [
+            await client.put(f"{BASE}/profile", json={**full, "plan_cardio": 15}),
+            await client.put(f"{BASE}/profile", json={**full, "height_mm": 100}),
+            await client.put(f"{BASE}/profile", json={**full, "goal": "x" * 201}),
+            await client.put(f"{BASE}/profile", json={**full, "extra": 1}),
+        ]
+
+    assert empty.json() == {
+        "height_mm": None,
+        "goal": None,
+        "plan_strength": 0,
+        "plan_stretch": 0,
+        "plan_cardio": 0,
+        "limitations": None,
+    }
+    assert saved.json() == {
+        **full,
+        "goal": "stay strong",
+        "limitations": "invented: avoid overhead pressing",
+    }
+    assert read.json() == saved.json()
+    assert cleared.json() == {**empty.json(), "plan_strength": 2}
+    assert [r.status_code for r in bad] == [422] * 4
+
+
+async def test_the_summary_counts_the_weeks_sessions_by_kind_against_the_plan(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        before = (await client.get(f"{BASE}/summary")).json()
+        await client.put(
+            f"{BASE}/profile", json={"plan_strength": 3, "plan_stretch": 2, "plan_cardio": 1}
+        )
+        await post_workout(client, workout("2026-11-17"))  # the week of Monday 16 November
+        await post_workout(client, workout("2026-11-12"))  # the week before
+        for body in (
+            session("2026-11-18", "cardio", duration_min=30),
+            session("2026-11-19", "stretch"),
+            session("2026-11-21", "stretch", duration_min=15),
+            session("2026-11-10", "cardio"),
+        ):
+            assert (await client.post(f"{BASE}/workouts", json=body)).status_code == 201
+        summary = (await client.get(f"{BASE}/summary")).json()
+
+    assert before["done"] == {"strength": 0, "stretch": 0, "cardio": 0}
+    assert before["plan"] == {"strength": 0, "stretch": 0, "cardio": 0}
+    assert summary["done"] == {"strength": 1, "stretch": 2, "cardio": 1}
+    assert summary["plan"] == {"strength": 3, "stretch": 2, "cardio": 1}
+    assert summary["current_week"]["workouts"] == 1  # only a workout with a work set is counted

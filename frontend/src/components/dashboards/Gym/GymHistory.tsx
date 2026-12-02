@@ -90,7 +90,11 @@ const GymHistory: React.FC<GymHistoryProps> = ({ workouts, onEdit, onChanged }) 
                           <span aria-hidden="true">{expanded ? '▾' : '▸'}</span> {label}
                         </button>
                       </th>
-                      <td>{workout.title ?? h.untitled}</td>
+                      <td>
+                        {workout.title ?? (workout.kind === 'strength' ? h.untitled : g.kinds[workout.kind])}
+                        {workout.kind !== 'strength' && workout.title !== null ? ` · ${g.kinds[workout.kind]}` : ''}
+                        {workout.durationMin !== null ? ` · ${fill(g.minutes, { n: workout.durationMin })}` : ''}
+                      </td>
                       <td className={styles.num}>{workout.feel === null ? '' : `${workout.feel}/5`}</td>
                       <td className={`${styles.num} ${styles.right}`}>{workout.entries.length}</td>
                       <td className={`${styles.num} ${styles.right}`}>{setCount(workout)}</td>
