@@ -272,6 +272,18 @@
   padding: 0 var(--space-2);
 }
 
+.inlineField {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+}
+
+.inlineField .cell {
+  width: 5rem;
+}
+
 .entries {
   display: flex;
   flex-direction: column;

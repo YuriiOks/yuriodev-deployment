@@ -14,11 +14,12 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
 
-from src.dashboards.gym.muscles import MUSCLES, Equipment, Role
+from src.dashboards.gym.muscles import MUSCLES, Equipment, Kind, Role
 
 MAX_WEIGHT_G = 1_000_000  # 1000 kg: far above any lift, far below the column
 MAX_LEVEL = 999
@@ -26,6 +27,10 @@ MAX_REPS = 1000
 MAX_BAR_G = 100_000  # 100 kg: a bar, a sled or a lever's own weight
 MIN_BODY_G = 20_000
 MAX_BODY_G = 500_000
+MAX_DURATION_MIN = 1440
+MAX_PLAN = 14  # sessions of one kind in a week
+MIN_HEIGHT_MM = 500
+MAX_HEIGHT_MM = 2500
 MAX_ENTRIES = 40
 MAX_SETS = 50
 FIRST_DAY = date(2000, 1, 1)
@@ -145,7 +150,10 @@ class WorkoutIn(BaseModel):
     title: Annotated[str | None, Field(max_length=80)] = None
     note: Annotated[str | None, Field(max_length=1000)] = None
     feel: Feel | None = None
-    entries: Annotated[list[EntryIn], Field(min_length=1, max_length=MAX_ENTRIES)]
+    kind: Kind = "strength"
+    duration_min: Annotated[int | None, Field(ge=1, le=MAX_DURATION_MIN)] = None
+    # A stretch or cardio workout may have no exercise at all (its duration and note say it).
+    entries: Annotated[list[EntryIn], Field(max_length=MAX_ENTRIES)] = Field(default_factory=list)
 
     trim_text = field_validator("title", "note", mode="before")(_blank_to_none)
 
@@ -154,6 +162,13 @@ class WorkoutIn(BaseModel):
     def _plausible(cls, value: date) -> date:
         if not FIRST_DAY <= value < LAST_DAY:
             raise ValueError("day out of range")
+        return value
+
+    @field_validator("entries")
+    @classmethod
+    def _strength_needs_exercises(cls, value: list[EntryIn], info: ValidationInfo) -> list[EntryIn]:
+        if not value and info.data.get("kind", "strength") == "strength":
+            raise ValueError("a strength workout needs an exercise")
         return value
 
 
@@ -246,6 +261,8 @@ class WorkoutOut(BaseModel):
     title: str | None
     note: str | None
     feel: int | None
+    kind: Kind
+    duration_min: int | None
     entries: list[EntryOut]
     created_at: datetime
     updated_at: datetime
@@ -320,6 +337,16 @@ class MuscleSummary(BaseModel):
     weeks: list[MuscleWeek]
 
 
+class KindCounts(BaseModel):
+    """A number per kind of workout."""
+
+    model_config = _OUT
+
+    strength: int = 0
+    stretch: int = 0
+    cardio: int = 0
+
+
 class WeekTotals(BaseModel):
     """The current ISO week (the last of `week_starts`): workouts with at least one work set, and
     the work sets of all of them."""
@@ -331,12 +358,17 @@ class WeekTotals(BaseModel):
 
 
 class SummaryOut(BaseModel):
+    """`done` counts the workouts of the current week by kind (every workout, work sets or not) and
+    `plan` is the owner's weekly plan from the profile (zeros without one)."""
+
     model_config = _OUT
 
     as_of: date
     weeks: int
     week_starts: list[date]
     current_week: WeekTotals
+    done: KindCounts = KindCounts()
+    plan: KindCounts = KindCounts()
     muscles: list[MuscleSummary]
     exercises: list[ExerciseSummary]
 
@@ -415,3 +447,35 @@ class BodyWeightsOut(BaseModel):
     model_config = _OUT
 
     weights: list[BodyWeightOut]
+
+
+# Profile ---------------------------------------------------------------------------------------
+
+Plan = Annotated[int, Field(ge=0, le=MAX_PLAN)]
+
+
+class ProfileIn(BaseModel):
+    """The owner's profile, replaced whole by PUT (a missing or null text clears it). `goal` and
+    `limitations` are free text and are treated like notes: never logged."""
+
+    model_config = _IN
+
+    height_mm: Annotated[int | None, Field(ge=MIN_HEIGHT_MM, le=MAX_HEIGHT_MM)] = None
+    goal: Annotated[str | None, Field(max_length=200)] = None
+    plan_strength: Plan = 0
+    plan_stretch: Plan = 0
+    plan_cardio: Plan = 0
+    limitations: Annotated[str | None, Field(max_length=1000)] = None
+
+    trim_text = field_validator("goal", "limitations", mode="before")(_blank_to_none)
+
+
+class ProfileOut(BaseModel):
+    model_config = _OUT
+
+    height_mm: int | None
+    goal: str | None
+    plan_strength: int
+    plan_stretch: int
+    plan_cardio: int
+    limitations: str | None

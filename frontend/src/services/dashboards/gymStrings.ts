@@ -1,4 +1,4 @@
-import type { Equipment, MuscleGroup, MuscleId } from './gymApi';
+import type { Equipment, MuscleGroup, MuscleId, WorkoutKind } from './gymApi';
 
 /** The words of the Gym page (both languages). Every text differs between the two (strings.test.ts holds it). */
 export interface GymStrings {
@@ -13,6 +13,26 @@ export interface GymStrings {
   readonly kg: string;
   /** How a weight is meant: a dumbbell's is per hand, any other per-side weight (a plate-loaded machine or bar) per side. */
   readonly sides: { readonly hand: string; readonly side: string };
+  /** The kinds of workout. */
+  readonly kinds: Readonly<Record<WorkoutKind, string>>;
+  /** '{n}' minutes. */
+  readonly minutes: string;
+  readonly profile: {
+    readonly title: string;
+    readonly loadFailed: string;
+    /** Height in centimetres. */
+    readonly height: string;
+    readonly goal: string;
+    readonly planLegend: string;
+    readonly limitations: string;
+    readonly limitationsHint: string;
+    readonly save: string;
+    readonly saving: string;
+    readonly saved: string;
+    readonly saveFailed: string;
+    readonly badHeight: string;
+    readonly badPlan: string;
+  };
   readonly last: {
     readonly title: string;
     readonly failed: string;
@@ -33,6 +53,10 @@ export interface GymStrings {
     readonly feel: string;
     /** '{n}' of 5. */
     readonly feelOption: string;
+    readonly kind: string;
+    readonly duration: string;
+    /** '{text}' the owner's limitations, shown as a quiet reminder. */
+    readonly limitationsLine: string;
     readonly findExercise: string;
     readonly searchPlaceholder: string;
     readonly noMatch: string;
@@ -84,6 +108,7 @@ export interface GymStrings {
       readonly badReps: string;
       readonly badLevel: string;
       readonly badDay: string;
+      readonly badDuration: string;
     };
   };
   readonly map: {
@@ -141,6 +166,10 @@ export interface GymStrings {
     readonly neglected: string;
     readonly neglectedList: string;
     readonly allFresh: string;
+    /** The plan tile: the week's sessions per kind. */
+    readonly planTitle: string;
+    /** '{done}' of '{plan}'. */
+    readonly doneOf: string;
     readonly failed: string;
   };
   readonly bodyWeight: {
@@ -259,6 +288,23 @@ export const GYM_EN: GymStrings = {
   equipment: { machine: 'Machine', dumbbell: 'Dumbbell', barbell: 'Barbell', cable: 'Cable', bodyweight: 'Bodyweight', other: 'Other' },
   kg: 'kg',
   sides: { hand: 'per hand', side: 'per side' },
+  kinds: { strength: 'Strength', stretch: 'Stretching', cardio: 'Cardio' },
+  minutes: '{n} min',
+  profile: {
+    title: 'About you',
+    loadFailed: 'Could not load the profile.',
+    height: 'Height, cm',
+    goal: 'Goal (short)',
+    planLegend: 'Sessions a week',
+    limitations: 'Limitations',
+    limitationsHint: 'Injuries or things to avoid. Shown near the logger; nothing is changed because of it.',
+    save: 'Save the profile',
+    saving: 'Saving ...',
+    saved: 'Profile saved.',
+    saveFailed: 'Could not save the profile. Try again.',
+    badHeight: 'Height in centimetres, 50 to 250.',
+    badPlan: 'Sessions a week: a whole number from 0 to 14.',
+  },
   last: {
     title: 'Last workout',
     failed: 'Could not load the last workout.',
@@ -277,6 +323,9 @@ export const GYM_EN: GymStrings = {
     workoutNote: 'Note (optional)',
     feel: 'How it felt',
     feelOption: '{n} of 5',
+    kind: 'Type of session',
+    duration: 'Minutes (optional)',
+    limitationsLine: 'Keep in mind: {text}',
     findExercise: 'Add an exercise',
     searchPlaceholder: 'Type to search, or pick a recent one',
     noMatch: 'Nothing found.',
@@ -326,6 +375,7 @@ export const GYM_EN: GymStrings = {
       badReps: 'Reps are a whole number up to 1000.',
       badLevel: 'A level is a whole number up to 999.',
       badDay: 'Pick the date.',
+      badDuration: 'Minutes are a whole number from 1 to 1440.',
     },
   },
   map: {
@@ -374,6 +424,8 @@ export const GYM_EN: GymStrings = {
     neglected: 'neglected 7+ days',
     neglectedList: 'Not trained for a week or more',
     allFresh: 'Every muscle was trained in the last week.',
+    planTitle: 'Sessions against the plan',
+    doneOf: '{done} of {plan}',
     failed: 'Could not load the week.',
   },
   bodyWeight: {
@@ -445,6 +497,23 @@ export const GYM_RU: GymStrings = {
   equipment: { machine: 'Тренажёр', dumbbell: 'Гантели', barbell: 'Штанга', cable: 'Блок', bodyweight: 'Свой вес', other: 'Другое' },
   kg: 'кг',
   sides: { hand: 'на руку', side: 'на сторону' },
+  kinds: { strength: 'Силовая', stretch: 'Растяжка', cardio: 'Кардио' },
+  minutes: '{n} мин',
+  profile: {
+    title: 'О вас',
+    loadFailed: 'Не удалось загрузить профиль.',
+    height: 'Рост, см',
+    goal: 'Цель (коротко)',
+    planLegend: 'Тренировок в неделю',
+    limitations: 'Ограничения',
+    limitationsHint: 'Травмы или то, чего стоит избегать. Показывается у формы записи; ничего не меняется само.',
+    save: 'Сохранить профиль',
+    saving: 'Сохраняем ...',
+    saved: 'Профиль сохранён.',
+    saveFailed: 'Не удалось сохранить профиль. Повторите.',
+    badHeight: 'Рост в сантиметрах, от 50 до 250.',
+    badPlan: 'Тренировок в неделю: целое число от 0 до 14.',
+  },
   last: {
     title: 'Последняя тренировка',
     failed: 'Не удалось загрузить последнюю тренировку.',
@@ -463,6 +532,9 @@ export const GYM_RU: GymStrings = {
     workoutNote: 'Заметка (необязательно)',
     feel: 'Как прошло',
     feelOption: '{n} из 5',
+    kind: 'Тип тренировки',
+    duration: 'Минуты (необязательно)',
+    limitationsLine: 'Помните: {text}',
     findExercise: 'Добавить упражнение',
     searchPlaceholder: 'Начните вводить или выберите недавнее',
     noMatch: 'Ничего не найдено.',
@@ -512,6 +584,7 @@ export const GYM_RU: GymStrings = {
       badReps: 'Повторы: целое число до 1000.',
       badLevel: 'Уровень: целое число до 999.',
       badDay: 'Выберите дату.',
+      badDuration: 'Минуты: целое число от 1 до 1440.',
     },
   },
   map: {
@@ -560,6 +633,8 @@ export const GYM_RU: GymStrings = {
     neglected: 'без нагрузки 7+ дней',
     neglectedList: 'Не тренировались неделю и дольше',
     allFresh: 'Каждую мышцу тренировали за последнюю неделю.',
+    planTitle: 'Тренировки по плану',
+    doneOf: '{done} из {plan}',
     failed: 'Не удалось загрузить неделю.',
   },
   bodyWeight: {

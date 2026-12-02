@@ -27,6 +27,7 @@ from src.dashboards.gym.schemas import (
     BodyWeightOut,
     ExerciseIn,
     ExerciseOut,
+    ProfileIn,
     WorkoutIn,
     WorkoutOut,
 )
@@ -35,7 +36,7 @@ type Scope = Callable[[str], AbstractAsyncContextManager[tuple[AsyncSession, dat
 
 INSTRUCTIONS = (
     " Gym log (gym_exercises, gym_add_exercise, gym_log_workout, gym_workouts, gym_summary, "
-    "gym_log_body_weight): "
+    "gym_log_body_weight, gym_profile, gym_set_profile): "
     "exercises have a slug id, an equipment kind and the muscles they work (primary or "
     "secondary); a workout is a day with exercises in order, each with its sets. Weights are "
     'integer grams (17.5 kg is 17500) or weight_kg as a string such as "17.5"; level is the '
@@ -144,8 +145,12 @@ def register(server: MCPServer[Any], scope: Scope, zone: ZoneInfo) -> None:
         title: str | None = None,
         note: str | None = None,
         feel: int | None = None,
+        kind: str = "strength",
+        duration_min: int | None = None,
     ) -> str:
-        """Log a whole workout. day is YYYY-MM-DD. entries is a list in order, each
+        """Log a whole workout. kind is strength (default, needs entries), stretch or cardio
+        (entries may be an empty list; duration_min in minutes and the note say what was done).
+        day is YYYY-MM-DD. entries is a list in order, each
         {exercise_id, setup?, feel?, note?, sets: [{weight_kg or weight_g, level?, reps?,
         warmup?, note?}]}; exercise_id comes from gym_exercises. A set needs at least one of a
         weight, a level or reps; weight_kg is a string such as "17.5" (0 is a real weight, leave
@@ -156,6 +161,8 @@ def register(server: MCPServer[Any], scope: Scope, zone: ZoneInfo) -> None:
             "title": title,
             "note": note,
             "feel": feel,
+            "kind": kind,
+            "duration_min": duration_min,
             "entries": _with_grams(entries),
         }
         try:
@@ -194,6 +201,43 @@ def register(server: MCPServer[Any], scope: Scope, zone: ZoneInfo) -> None:
         async with scope("gym_summary") as (session, now):
             report = await service.summary(session, now.astimezone(zone).date(), weeks)
             return _json(report.model_dump(mode="json"))
+
+    @server.tool(structured_output=False)
+    async def gym_profile() -> str:
+        """The owner's gym profile: height_mm, a short goal, the weekly plan (plan_strength,
+        plan_stretch, plan_cardio: sessions a week) and free-text limitations (injuries, things to
+        avoid). Read it before suggesting exercises; nothing is applied automatically."""
+        async with scope("gym_profile") as (session, _):
+            profile = await service.get_profile(session)
+            return _json(profile.model_dump(mode="json"))
+
+    @server.tool(structured_output=False)
+    async def gym_set_profile(
+        height_mm: int | None = None,
+        goal: str | None = None,
+        plan_strength: int = 0,
+        plan_stretch: int = 0,
+        plan_cardio: int = 0,
+        limitations: str | None = None,
+    ) -> str:
+        """Replace the whole gym profile: whatever is left out is cleared (texts) or zero (plan).
+        height_mm 500 to 2500, goal up to 200 characters, plan_* 0 to 14 sessions a week,
+        limitations up to 1000 characters."""
+        fields = {
+            "height_mm": height_mm,
+            "goal": goal,
+            "plan_strength": plan_strength,
+            "plan_stretch": plan_stretch,
+            "plan_cardio": plan_cardio,
+            "limitations": limitations,
+        }
+        try:
+            data = ProfileIn.model_validate(fields)
+        except ValidationError as exc:
+            raise _bad_fields(exc) from None
+        async with scope("gym_set_profile") as (session, now):
+            saved = await service.put_profile(session, data, now)
+            return _json(saved.model_dump(mode="json"))
 
     @server.tool(structured_output=False)
     async def gym_log_body_weight(weight_kg: str | float, day: str | None = None) -> str:

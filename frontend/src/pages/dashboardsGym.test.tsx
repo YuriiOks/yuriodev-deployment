@@ -797,6 +797,107 @@ describe('the Gym page: editing and deleting', () => {
   });
 });
 
+describe('the Gym page: kinds of session, the plan and the profile', () => {
+  const profile = { height_mm: 1800, goal: 'stay strong', plan_strength: 3, plan_stretch: 2, plan_cardio: 0, limitations: 'invented: go easy on the left knee' };
+
+  it('logs a cardio session with no exercise: its kind and minutes, an empty list', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const log = await panel('Log a workout');
+    fireEvent.change(await log.findByLabelText('Date'), { target: { value: '2026-11-23' } });
+    await user.click(log.getByLabelText('Cardio'));
+    await user.type(log.getByLabelText('Minutes (optional)'), '35');
+    await user.type(log.getByLabelText('Note (optional)'), 'easy bike');
+    await user.click(log.getByRole('button', { name: 'Save the workout' }));
+    await waitFor(() => expect(api.callsTo('POST', '/gym/workouts')).toHaveLength(1));
+    expect(api.callsTo('POST', '/gym/workouts')[0].body).toEqual({ day: '2026-11-23', note: 'easy bike', kind: 'cardio', duration_min: 35, entries: [] });
+    expect(await log.findByText('Workout saved.')).toBeInTheDocument();
+    // The newest workout is the session now: its kind and minutes, its note instead of exercises.
+    const last = await panel('Last workout');
+    expect(await last.findByText('Cardio')).toBeInTheDocument();
+    expect(last.getByText('35 min')).toBeInTheDocument();
+    expect(last.getByText('easy bike')).toBeInTheDocument();
+  });
+
+  it('still wants an exercise for a strength workout, and a sensible number of minutes otherwise', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const log = await panel('Log a workout');
+    await user.click(await log.findByRole('button', { name: 'Save the workout' }));
+    expect(await log.findByRole('alert')).toHaveTextContent('Add at least one exercise.');
+    await user.click(log.getByLabelText('Stretching'));
+    await user.type(log.getByLabelText('Minutes (optional)'), '5000');
+    await user.click(log.getByRole('button', { name: 'Save the workout' }));
+    expect(await log.findByRole('alert')).toHaveTextContent('Minutes are a whole number from 1 to 1440.');
+    expect(api.callsTo('POST', '/gym/workouts')).toHaveLength(0);
+  });
+
+  it('shows the week against the plan per kind', async () => {
+    setup({ gym: { summary: { ...gym().summary, done: { strength: 1, stretch: 2, cardio: 1 }, plan: { strength: 3, stretch: 2, cardio: 0 } } } as Partial<GymData> });
+    renderAt(PATH);
+    const week = await panel('This week');
+    expect(await week.findByText('Strength: 1 of 3')).toBeInTheDocument();
+    expect(week.getByText('Stretching: 2 of 2')).toBeInTheDocument();
+    // No plan for a kind: just what was done.
+    expect(week.getByText('Cardio: 1')).toBeInTheDocument();
+  });
+
+  it('shows the limitations as a quiet line by the logger, and nothing when there are none', async () => {
+    setup({ gym: { profile } as Partial<GymData> });
+    renderAt(PATH);
+    const log = await panel('Log a workout');
+    expect(await log.findByText('Keep in mind: invented: go easy on the left knee')).toBeInTheDocument();
+  });
+
+  it('has no such line without limitations', async () => {
+    setup();
+    renderAt(PATH);
+    const log = await panel('Log a workout');
+    await log.findByRole('button', { name: 'Save the workout' });
+    expect(log.queryByText(/Keep in mind/)).toBeNull();
+  });
+
+  it('fills the profile form from the server and saves the whole profile, height as exact millimetres', async () => {
+    const user = userEvent.setup();
+    const api = setup({ gym: { profile } as Partial<GymData> });
+    renderAt(PATH);
+    const about = await panel('About you');
+    expect(await about.findByLabelText('Height, cm')).toHaveValue('180');
+    expect(about.getByLabelText('Goal (short)')).toHaveValue('stay strong');
+    expect(about.getByLabelText('Strength')).toHaveValue('3');
+    await user.clear(about.getByLabelText('Height, cm'));
+    await user.type(about.getByLabelText('Height, cm'), '175,5');
+    await user.clear(about.getByLabelText('Cardio'));
+    await user.type(about.getByLabelText('Cardio'), '1');
+    await user.clear(about.getByLabelText('Limitations'));
+    await user.click(about.getByRole('button', { name: 'Save the profile' }));
+    await waitFor(() => expect(api.callsTo('PUT', '/gym/profile')).toHaveLength(1));
+    expect(api.callsTo('PUT', '/gym/profile')[0].body).toEqual({ height_mm: 1755, goal: 'stay strong', plan_strength: 3, plan_stretch: 2, plan_cardio: 1, limitations: null });
+    expect(await about.findByText('Profile saved.')).toBeInTheDocument();
+    // The summary is asked for again (the plan is in it), and the reminder by the logger is gone.
+    await waitFor(() => expect(api.callsTo('GET', '/gym/summary').length).toBeGreaterThan(1));
+    await waitFor(() => expect(screen.queryByText(/Keep in mind/)).toBeNull());
+  });
+
+  it('refuses a height or a plan that makes no sense before asking the server', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const about = await panel('About you');
+    await user.type(await about.findByLabelText('Height, cm'), '12');
+    await user.click(about.getByRole('button', { name: 'Save the profile' }));
+    expect(await about.findByRole('alert')).toHaveTextContent('Height in centimetres, 50 to 250.');
+    await user.clear(about.getByLabelText('Height, cm'));
+    await user.clear(about.getByLabelText('Strength'));
+    await user.type(about.getByLabelText('Strength'), '15');
+    await user.click(about.getByRole('button', { name: 'Save the profile' }));
+    expect(await about.findByRole('alert')).toHaveTextContent('Sessions a week: a whole number from 0 to 14.');
+    expect(api.callsTo('PUT', '/gym/profile')).toHaveLength(0);
+  });
+});
+
 describe('the Gym page: without live data and for assistive technology', () => {
   it('says it needs the live data and asks the gym API for nothing', async () => {
     const api = setup({ enabled: false });
@@ -810,7 +911,7 @@ describe('the Gym page: without live data and for assistive technology', () => {
     renderAt(PATH);
     await panel('History');
     const headings = within(main()).getAllByRole('heading', { level: 2 });
-    const names = ['Body map', 'Muscle', 'This week', 'Last workout', 'Log a workout', 'Progress', 'History'];
+    const names = ['Body map', 'Muscle', 'This week', 'Last workout', 'Log a workout', 'Progress', 'History', 'About you'];
     expect(headings.map((heading) => heading.textContent)).toEqual(names);
     for (const name of names) {
       expect(within(main()).getByRole('region', { name })).toBeInTheDocument();

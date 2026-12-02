@@ -60,6 +60,17 @@ async def test_notes_titles_setups_and_names_stay_out_of_the_log(
             {"day": OTHER, "note": NOTE, "entries": [{"exercise_id": OTHER, "sets": []}]},
         )
         await mcp.call_tool("gym_workouts", {"cursor": OTHER})
+        profile = {"goal": NOTE, "limitations": TITLE, "plan_strength": 2}
+        await client.put(f"{BASE}/profile", json=profile)
+        await client.put(f"{BASE}/profile", json={**profile, "plan_cardio": 99})  # a 422
+        await client.get(f"{BASE}/profile")
+        await mcp.call_tool("gym_set_profile", {"goal": OTHER, "limitations": SETUP})
+        await mcp.call_tool("gym_set_profile", {"limitations": OTHER, "plan_cardio": 99})
+        await mcp.call_tool("gym_profile", {})
+        await client.post(
+            f"{BASE}/workouts",
+            json={"day": "2026-11-20", "kind": "stretch", "note": SETUP, "entries": []},
+        )
         await client.delete(f"{BASE}/workouts/{logged['id']}")
 
     assert made.status_code == 201

@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,7 @@ from src.dashboards.gym.models import (
     Entry,
     Exercise,
     ExerciseMuscle,
+    Profile,
     SetRow,
     Workout,
 )
@@ -24,9 +25,12 @@ from src.dashboards.gym.schemas import (
     BodyWeightIn,
     ExerciseIn,
     ExercisePatch,
+    KindCounts,
     MuscleDetailOut,
     MuscleInfo,
     MuscleRef,
+    ProfileIn,
+    ProfileOut,
     SummaryOut,
     WorkoutIn,
 )
@@ -250,6 +254,8 @@ async def create_workout(session: AsyncSession, body: WorkoutIn, now: datetime) 
         title=body.title,
         note=body.note,
         feel=body.feel,
+        kind=body.kind,
+        duration_min=body.duration_min,
         created_at=now,
         updated_at=now,
         entries=_entries(body),
@@ -272,6 +278,8 @@ async def replace_workout(
     workout.title = body.title
     workout.note = body.note
     workout.feel = body.feel
+    workout.kind = body.kind
+    workout.duration_min = body.duration_min
     workout.updated_at = now
     workout.entries = _entries(body)
     await session.commit()
@@ -361,7 +369,63 @@ async def summary(session: AsyncSession, today: date, weeks: int = DEFAULT_WEEKS
         WorkSet(day, str(workout_id), exercise_id, weight_g, level, reps)
         for day, workout_id, exercise_id, weight_g, level, reps in rows
     ]
-    return summarize(work_sets, exercises, today, weeks, body_weights)
+    report = summarize(work_sets, exercises, today, weeks, body_weights)
+    # The week's workouts by kind (a stretch or cardio session has no sets, so it is counted here)
+    # against the plan of the profile.
+    kinds = await session.execute(
+        select(Workout.kind, func.count())
+        .where(Workout.day >= report.week_starts[-1])
+        .group_by(Workout.kind)
+    )
+    done = KindCounts(**{kind: count for kind, count in kinds})
+    profile = await session.get(Profile, 1)
+    plan = (
+        KindCounts()
+        if profile is None
+        else KindCounts(
+            strength=profile.plan_strength,
+            stretch=profile.plan_stretch,
+            cardio=profile.plan_cardio,
+        )
+    )
+    return report.model_copy(update={"done": done, "plan": plan})
+
+
+# Profile ---------------------------------------------------------------------------------------
+
+
+@guarded
+async def get_profile(session: AsyncSession) -> ProfileOut:
+    """The profile, or an empty one (no height, goal or limitations, a plan of zeros)."""
+    row = await session.get(Profile, 1)
+    if row is None:
+        return ProfileOut(
+            height_mm=None,
+            goal=None,
+            plan_strength=0,
+            plan_stretch=0,
+            plan_cardio=0,
+            limitations=None,
+        )
+    return ProfileOut.model_validate(row)
+
+
+@guarded
+async def put_profile(session: AsyncSession, body: ProfileIn, now: datetime) -> ProfileOut:
+    """Replace the whole profile."""
+    row = await session.get(Profile, 1)
+    if row is None:
+        row = Profile(id=1)
+        session.add(row)
+    row.height_mm = body.height_mm
+    row.goal = body.goal
+    row.plan_strength = body.plan_strength
+    row.plan_stretch = body.plan_stretch
+    row.plan_cardio = body.plan_cardio
+    row.limitations = body.limitations
+    row.updated_at = now
+    await session.commit()
+    return ProfileOut.model_validate(row)
 
 
 # Body weight -----------------------------------------------------------------------------------

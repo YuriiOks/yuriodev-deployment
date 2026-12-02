@@ -27,6 +27,8 @@ export interface GymData {
   muscles?: Record<string, Record<string, unknown>>;
   /** The body-weight log, newest day first; POST sets a day, DELETE removes one. */
   bodyWeights?: Record<string, unknown>[];
+  /** GET|PUT /gym/profile: the whole profile (an empty one until a PUT). */
+  profile?: Record<string, unknown>;
 }
 
 export interface FakeApi {
@@ -208,6 +210,8 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
         title: sent?.title ?? null,
         note: sent?.note ?? null,
         feel: sent?.feel ?? null,
+        kind: sent?.kind ?? 'strength',
+        duration_min: sent?.duration_min ?? null,
         entries: ((sent?.entries as Record<string, unknown>[] | undefined) ?? []).map((entry, i) => ({
           id: `${id}-e${i}`,
           exercise_id: entry.exercise_id,
@@ -257,6 +261,10 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       if (muscleMatch) {
         const found = data.muscles?.[muscleMatch[1]];
         return found ? json(found) : json({ error: 'not_found', message: 'x', request_id: 'test' }, 404);
+      }
+      if (path === '/gym/profile') {
+        if (method === 'PUT') data.profile = { ...body };
+        return json(data.profile ?? { height_mm: null, goal: null, plan_strength: 0, plan_stretch: 0, plan_cardio: 0, limitations: null });
       }
       if (path === '/gym/body-weight' && method === 'GET') return json({ weights: data.bodyWeights ?? [] });
       if (path === '/gym/body-weight' && method === 'POST') {

@@ -87,6 +87,8 @@ class Workout(GymBase):
     __tablename__ = "workout"
     __table_args__ = (
         CheckConstraint("feel BETWEEN 1 AND 5", name="ck_workout_feel"),
+        CheckConstraint("kind IN ('strength', 'stretch', 'cardio')", name="ck_workout_kind"),
+        CheckConstraint("duration_min BETWEEN 1 AND 1440", name="ck_workout_duration"),
         Index("ix_workout_day", "day"),
     )
 
@@ -95,6 +97,8 @@ class Workout(GymBase):
     title: Mapped[str | None] = mapped_column(String(80), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     feel: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False, server_default="strength")
+    duration_min: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -168,6 +172,33 @@ class BodyMetric(GymBase):
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     weight_g: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class Profile(GymBase):
+    """The owner's profile: one row at most (`id` is always 1). `goal` and `limitations` are free
+    text, treated like notes (never logged)."""
+
+    __tablename__ = "profile"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_profile_single"),
+        CheckConstraint("height_mm BETWEEN 500 AND 2500", name="ck_profile_height"),
+        CheckConstraint(
+            "plan_strength BETWEEN 0 AND 14 AND plan_stretch BETWEEN 0 AND 14 "
+            "AND plan_cardio BETWEEN 0 AND 14",
+            name="ck_profile_plan",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, default=1)
+    height_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    goal: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    plan_strength: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    plan_stretch: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    plan_cardio: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    limitations: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

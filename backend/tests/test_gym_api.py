@@ -220,10 +220,13 @@ async def test_a_workout_is_logged_nested_and_weights_stay_integer_grams(
         "title",
         "note",
         "feel",
+        "kind",
+        "duration_min",
         "entries",
         "created_at",
         "updated_at",
     }
+    assert (stored["kind"], stored["duration_min"]) == ("strength", None)
 
 
 @pytest.mark.parametrize(

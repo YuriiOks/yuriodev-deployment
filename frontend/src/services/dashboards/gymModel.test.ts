@@ -54,6 +54,8 @@ describe('draftFromWorkout', () => {
     const workout: Workout = {
       id: 'w',
       day: '2026-11-20',
+      kind: 'strength',
+      durationMin: null,
       title: 'Push day',
       note: null,
       feel: 4,
@@ -65,6 +67,28 @@ describe('draftFromWorkout', () => {
       ok: true,
       input: { day: '2026-11-20', title: 'Push day', feel: 4, entries: [{ exercise_id: 'crunches', setup: 'Seat 4', sets: [{ weight_g: 42500, reps: 8, warmup: true }] }] },
     });
+  });
+});
+
+describe('stretch and cardio sessions', () => {
+  const session = (kind: Draft['kind'], duration: string, note = ''): Draft => ({ ...emptyDraft('2026-11-23'), kind, duration, note });
+
+  it('needs no exercise outside strength, and sends the kind and the minutes', () => {
+    expect(buildInput(session('stretch', '20', 'hips'))).toEqual({ ok: true, input: { day: '2026-11-23', note: 'hips', kind: 'stretch', duration_min: 20, entries: [] } });
+    expect(buildInput(session('cardio', ''))).toEqual({ ok: true, input: { day: '2026-11-23', kind: 'cardio', entries: [] } });
+    expect(buildInput(session('strength', ''))).toEqual({ ok: false, problem: 'noEntries' });
+  });
+
+  it('refuses minutes that are not a whole number from 1 to 1440, and ignores them for strength', () => {
+    for (const bad of ['0', '1441', '2.5', 'abc', '-3']) expect(buildInput(session('cardio', bad))).toEqual({ ok: false, problem: 'badDuration' });
+    const strength = { ...draftWith([{ reps: '5' }]), duration: '999999' };
+    expect(buildInput(strength)).toMatchObject({ ok: true });
+    expect('duration_min' in (buildInput(strength) as { input: object }).input).toBe(false);
+  });
+
+  it('fills the form with the minutes of an edited session', () => {
+    const workout = { id: 'w', day: '2026-11-20', kind: 'cardio', durationMin: 35, title: null, note: null, feel: null, entries: [] } as unknown as Workout;
+    expect(draftFromWorkout(workout)).toMatchObject({ kind: 'cardio', duration: '35', entries: [] });
   });
 });
 

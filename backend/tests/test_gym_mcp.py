@@ -18,6 +18,8 @@ TOOLS = {
     "gym_workouts",
     "gym_summary",
     "gym_log_body_weight",
+    "gym_profile",
+    "gym_set_profile",
 }
 
 
@@ -263,3 +265,34 @@ async def test_the_body_weight_is_logged_through_the_tool_and_a_bar_through_add_
         assert message in refused[1]
     assert made["bar_g"] == 15500
     assert [w["day"] for w in rest["weights"]] == ["2026-11-22", "2026-11-20"]
+
+
+async def test_the_profile_and_a_cardio_session_go_through_the_tools(db_url, make_dashboards_app):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client, Client(app.state.mcp) as mcp:
+        empty = await ok(mcp, "gym_profile")
+        saved = await ok(
+            mcp,
+            "gym_set_profile",
+            height_mm=1750,
+            goal="invented goal",
+            plan_strength=3,
+            limitations="invented: easy on the knees",
+        )
+        read = await ok(mcp, "gym_profile")
+        too_many = await call(mcp, "gym_set_profile", plan_cardio=15)
+        session = await ok(
+            mcp, "gym_log_workout", day="2026-11-20", kind="cardio", duration_min=40, entries=[]
+        )
+        strength = await call(mcp, "gym_log_workout", day="2026-11-20", entries=[])
+        rest = (await client.get(f"{BASE}/profile")).json()
+
+    assert empty["plan_strength"] == 0
+    assert empty["limitations"] is None
+    assert saved == read == rest
+    assert (saved["height_mm"], saved["plan_strength"]) == (1750, 3)
+    assert too_many[0] is True
+    assert "Invalid fields: plan_cardio" in too_many[1]
+    assert (session["kind"], session["duration_min"], session["entries"]) == ("cardio", 40, [])
+    assert strength[0] is True
+    assert "Invalid fields: entries" in strength[1]

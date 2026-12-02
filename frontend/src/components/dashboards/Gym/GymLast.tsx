@@ -39,11 +39,14 @@ const GymLast: React.FC<GymLastProps> = ({ workouts, exercises, onEdit }) => {
                 {formatDate(new Date(`${latest.day}T12:00:00`), lang, { weekday: 'short', day: 'numeric', month: 'short' })}
                 {latest.title ? ` · ${latest.title}` : ''}
               </p>
+              {latest.kind !== 'strength' && <span className={styles.meta}>{g.kinds[latest.kind]}</span>}
+              {latest.durationMin !== null && <span className={styles.meta}>{fill(g.minutes, { n: latest.durationMin })}</span>}
               {latest.feel !== null && <span className={styles.meta}>{fill(g.last.feel, { n: latest.feel })}</span>}
               <button type="button" className={styles.secondary} onClick={() => onEdit(latest)}>
                 {g.last.edit}
               </button>
             </div>
+            {latest.entries.length === 0 && latest.note && <p className={styles.meta}>{latest.note}</p>}
             <ul className={styles.exercises}>
               {latest.entries.map((entry) => {
                 const known = exercises.find((exercise) => exercise.id === entry.exerciseId);

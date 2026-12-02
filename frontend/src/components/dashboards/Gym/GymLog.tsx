@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
-import { createWorkout, replaceWorkout, type Exercise, type Workout } from '../../../services/dashboards/gymApi';
+import { createWorkout, KINDS, replaceWorkout, type Exercise, type Workout } from '../../../services/dashboards/gymApi';
 import { buildInput, draftFromWorkout, emptyDraft, emptySet, lastSetsOf, newEntry, recentExerciseIds, sideKind, type Draft, type DraftEntry, type DraftProblem, type DraftSet } from '../../../services/dashboards/gymModel';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
@@ -13,6 +13,8 @@ export interface GymLogProps {
   readonly exercises: Kept<Exercise[]>;
   /** The recent workouts (newest first): where "repeat last time" and the picker's recent exercises come from. */
   readonly workouts: readonly Workout[];
+  /** The owner's limitations from the profile: shown as a quiet line, nothing more. */
+  readonly limitations: string | null;
   /** The workout being edited (its Save is a PUT), or null for a new one. */
   readonly editing: Workout | null;
   /** Today as "YYYY-MM-DD", the default date of a new workout. */
@@ -86,6 +88,22 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, workouts, editing, today,
           <input type="text" className={styles.input} value={draft.title} maxLength={80} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
         </label>
       </div>
+
+      <fieldset className={styles.feel}>
+        <legend className={styles.legend}>{f.kind}</legend>
+        {KINDS.map((kind) => (
+          <label key={kind} className={styles.feelOption}>
+            <input type="radio" name="gym-kind" checked={draft.kind === kind} onChange={() => setDraft({ ...draft, kind })} />
+            <span>{t.gym.kinds[kind]}</span>
+          </label>
+        ))}
+        {draft.kind !== 'strength' && (
+          <label className={styles.inlineField}>
+            <span className={styles.label}>{f.duration}</span>
+            <input type="text" inputMode="numeric" className={styles.cell} value={draft.duration} onChange={(event) => setDraft({ ...draft, duration: event.target.value })} />
+          </label>
+        )}
+      </fieldset>
 
       <ExercisePicker
         exercises={exercises}
@@ -234,7 +252,7 @@ const WorkoutForm: React.FC<FormProps> = ({ exercises, workouts, editing, today,
 };
 
 /** The "Log a workout" panel: the form for a new workout, or for the one being edited. The form is remounted (a new key) after every save and every change of what is edited, so it never keeps what was typed for another workout. */
-const GymLog: React.FC<GymLogProps> = ({ exercises, workouts, editing, today, onCancelEdit, onSaved, onExerciseAdded }) => {
+const GymLog: React.FC<GymLogProps> = ({ exercises, workouts, limitations, editing, today, onCancelEdit, onSaved, onExerciseAdded }) => {
   const { t } = useDashboardLang();
   const f = t.gym.form;
   const [version, setVersion] = useState(0);
@@ -257,6 +275,7 @@ const GymLog: React.FC<GymLogProps> = ({ exercises, workouts, editing, today, on
         </h2>
       </div>
       <div className={styles.body}>
+        {limitations && <p className={styles.meta}>{fill(f.limitationsLine, { text: limitations })}</p>}
         {exercises.status === 'loading' && <LoadingBlock rows={3} />}
         {exercises.status === 'error' && <InlineError message={f.exercisesFailed} onRetry={() => void exercises.reload()} />}
         {exercises.value && <WorkoutForm key={`${editing?.id ?? 'new'}-${version}`} exercises={exercises.value} workouts={workouts} editing={editing} today={today} onCancelEdit={onCancelEdit} onDone={done} onExerciseAdded={onExerciseAdded} />}
