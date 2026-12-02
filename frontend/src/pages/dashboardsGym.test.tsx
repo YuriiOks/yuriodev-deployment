@@ -193,6 +193,13 @@ afterEach(() => {
 
 const panel = async (name: string) => within(await within(main()).findByRole('region', { name }));
 
+/** Types the name into the exercise combobox of the log panel, chooses its row and gives back the entry that appeared. */
+const pick = async (log: Awaited<ReturnType<typeof panel>>, user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.type(await log.findByRole('combobox', { name: 'Add an exercise' }), name);
+  await user.click(await log.findByRole('option', { name: new RegExp(`^${name}`) }));
+  return within(log.getByRole('group', { name }));
+};
+
 describe('the Gym page: what it shows', () => {
   it('shows the last workout with its sets as weight x reps chips', async () => {
     setup();
@@ -544,11 +551,6 @@ describe('the Gym page: the exercise combobox', () => {
 
 describe('the Gym page: logging a workout', () => {
   const logPanel = () => panel('Log a workout');
-  const pick = async (log: Awaited<ReturnType<typeof logPanel>>, user: ReturnType<typeof userEvent.setup>, name: string) => {
-    await user.type(await log.findByRole('combobox', { name: 'Add an exercise' }), name);
-    await user.click(await log.findByRole('option', { name: new RegExp(`^${name}`) }));
-    return within(log.getByRole('group', { name }));
-  };
 
   it('posts the whole workout nested, with exact grams: 17.5 kg is 17500 and 0 kg is sent as 0', async () => {
     const user = userEvent.setup();
@@ -832,6 +834,84 @@ describe('the Gym page: kinds of session, the plan and the profile', () => {
     await user.click(log.getByRole('button', { name: 'Save the workout' }));
     expect(await log.findByRole('alert')).toHaveTextContent('Minutes are a whole number from 1 to 1440.');
     expect(api.callsTo('POST', '/gym/workouts')).toHaveLength(0);
+  });
+
+  it('offers no exercise rows for a stretch or cardio session, and sends none', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const log = await panel('Log a workout');
+    await pick(log, user, 'Chest press machine');
+    expect(log.getByRole('group', { name: 'Chest press machine' })).toBeInTheDocument();
+    await user.click(log.getByLabelText('Stretching'));
+    expect(log.queryByRole('combobox', { name: 'Add an exercise' })).toBeNull();
+    expect(log.queryByRole('group', { name: 'Chest press machine' })).toBeNull();
+    fireEvent.change(log.getByLabelText('Date'), { target: { value: '2026-11-23' } });
+    await user.click(log.getByRole('button', { name: 'Save the workout' }));
+    await waitFor(() => expect(api.callsTo('POST', '/gym/workouts')).toHaveLength(1));
+    expect(api.callsTo('POST', '/gym/workouts')[0].body).toEqual({ day: '2026-11-23', kind: 'stretch', entries: [] });
+    // Back on strength the exercises are offered again.
+    await user.click(log.getByLabelText('Strength'));
+    expect(log.getByRole('combobox', { name: 'Add an exercise' })).toBeInTheDocument();
+  });
+
+  it('shows the kind of a session as a pill in the last workout and the history', async () => {
+    setup({ gym: { workouts: [workout('w-9', '2026-11-22', null, null, []), structuredClone(W0)].map((one, i) => (i === 0 ? { ...one, kind: 'stretch', duration_min: 20 } : one)) } as Partial<GymData> });
+    renderAt(PATH);
+    const last = await panel('Last workout');
+    expect(await last.findByText('Stretching')).toBeInTheDocument();
+    expect(last.getByText('20 min')).toBeInTheDocument();
+    const history = await panel('History');
+    expect(await history.findAllByText('Stretching')).toHaveLength(1);
+    expect(history.getByText(/· 20 min/)).toBeInTheDocument();
+  });
+
+  it('edits an existing exercise: per hand or side, the bar and the muscles, with a PATCH of only what the form holds', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const log = await panel('Log a workout');
+    const incline = await pick(log, user, 'Incline dumbbell press');
+    expect(log.getByText('Weight is per hand')).toBeInTheDocument();
+    await user.click(incline.getByRole('button', { name: 'Edit exercise: Incline dumbbell press' }));
+    const box = within(log.getByRole('group', { name: 'Edit the exercise' }));
+    expect(box.getByLabelText('Name')).toHaveValue('Incline dumbbell press');
+    expect(box.getByRole('checkbox', { name: 'Weight is per hand or side' })).toBeChecked();
+    expect(box.getByLabelText('Bar or lever weight, kg (optional)')).toHaveValue('');
+    expect(within(box.getByRole('group', { name: 'Primary muscles' })).getByRole('checkbox', { name: 'Chest' })).toBeChecked();
+    await user.click(box.getByRole('checkbox', { name: 'Weight is per hand or side' }));
+    await user.type(box.getByLabelText('Bar or lever weight, kg (optional)'), '20');
+    await user.click(within(box.getByRole('group', { name: 'Secondary muscles' })).getByRole('checkbox', { name: 'Triceps' }));
+    await user.click(box.getByRole('button', { name: 'Save the exercise' }));
+    await waitFor(() => expect(api.callsTo('PATCH', '/gym/exercises/incline-dumbbell-press')).toHaveLength(1));
+    expect(api.callsTo('PATCH', '/gym/exercises/incline-dumbbell-press')[0].body).toEqual({
+      name: 'Incline dumbbell press',
+      equipment: 'dumbbell',
+      per_side: false,
+      bar_g: 20000,
+      muscles: [
+        { muscle: 'chest', role: 'primary' },
+        { muscle: 'triceps', role: 'secondary' },
+      ],
+    });
+    // The catalogue is read again: the hint follows the change and the form closes.
+    await waitFor(() => expect(log.queryByText('Weight is per hand')).toBeNull());
+    expect(log.queryByRole('group', { name: 'Edit the exercise' })).toBeNull();
+  });
+
+  it('clears a bar weight with a null', async () => {
+    const user = userEvent.setup();
+    const api = setup({ gym: { exercises: [{ ...exercise('smith', 'Smith press', 'machine', false, [{ muscle: 'chest', role: 'primary' }]), bar_g: 15000 }, ...gym().exercises] } as Partial<GymData> });
+    renderAt(PATH);
+    const log = await panel('Log a workout');
+    const smith = await pick(log, user, 'Smith press');
+    await user.click(smith.getByRole('button', { name: 'Edit exercise: Smith press' }));
+    const box = within(log.getByRole('group', { name: 'Edit the exercise' }));
+    expect(box.getByLabelText('Bar or lever weight, kg (optional)')).toHaveValue('15');
+    await user.clear(box.getByLabelText('Bar or lever weight, kg (optional)'));
+    await user.click(box.getByRole('button', { name: 'Save the exercise' }));
+    await waitFor(() => expect(api.callsTo('PATCH', '/gym/exercises/smith')).toHaveLength(1));
+    expect(api.callsTo('PATCH', '/gym/exercises/smith')[0].body).toMatchObject({ bar_g: null });
   });
 
   it('shows the week against the plan per kind', async () => {

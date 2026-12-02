@@ -272,6 +272,18 @@
   padding: 0 var(--space-2);
 }
 
+/* The kind of a session that is not strength. */
+.pill {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--radius-pill);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: 1.125rem;
+}
+
 .inlineField {
   display: inline-flex;
   align-items: center;

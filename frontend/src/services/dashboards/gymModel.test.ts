@@ -86,6 +86,11 @@ describe('stretch and cardio sessions', () => {
     expect('duration_min' in (buildInput(strength) as { input: object }).input).toBe(false);
   });
 
+  it('sends no exercise for a session whose rows the form hides', () => {
+    const switched = { ...draftWith([{ reps: '5' }]), kind: 'stretch' as const, duration: '10' };
+    expect(buildInput(switched)).toEqual({ ok: true, input: { day: '2026-11-23', kind: 'stretch', duration_min: 10, entries: [] } });
+  });
+
   it('fills the form with the minutes of an edited session', () => {
     const workout = { id: 'w', day: '2026-11-20', kind: 'cardio', durationMin: 35, title: null, note: null, feel: null, entries: [] } as unknown as Workout;
     expect(draftFromWorkout(workout)).toMatchObject({ kind: 'cardio', duration: '35', entries: [] });
