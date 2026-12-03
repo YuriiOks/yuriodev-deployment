@@ -18,6 +18,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     SmallInteger,
     String,
@@ -161,6 +162,39 @@ class SetRow(GymBase):
     reps: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     warmup: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class ProfilePhoto(GymBase):
+    """The owner's photo for the figure's head, one row per slot (`front` is drawn on the 2D
+    figure, `side` is kept for a later 3D projection). The bytes are what the browser re-encoded
+    (JPEG, PNG or WebP, at most 1,000,000 bytes); the placement is integers: `offset_x` and
+    `offset_y` in thousandths of the head's width and height, `scale` in thousandths (1000 is the
+    photo just covering the head). Never logged, never in an MCP answer."""
+
+    __tablename__ = "profile_photo"
+    __table_args__ = (
+        CheckConstraint("slot IN ('front', 'side')", name="ck_profile_photo_slot"),
+        CheckConstraint(
+            "content_type IN ('image/jpeg', 'image/png', 'image/webp')",
+            name="ck_profile_photo_type",
+        ),
+        CheckConstraint("octet_length(data) BETWEEN 1 AND 1000000", name="ck_profile_photo_size"),
+        CheckConstraint(
+            "offset_x BETWEEN -1000 AND 1000 AND offset_y BETWEEN -1000 AND 1000",
+            name="ck_profile_photo_offset",
+        ),
+        CheckConstraint("scale BETWEEN 1000 AND 5000", name="ck_profile_photo_scale"),
+    )
+
+    slot: Mapped[str] = mapped_column(String(5), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(10), nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    offset_x: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    offset_y: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    scale: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1000")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class BodyMetric(GymBase):

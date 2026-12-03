@@ -1,0 +1,36 @@
+/* The head-photo panel: a head-shaped stage to drag and zoom a picture in. Colours come from the body map's tokens (the head's own fill and rim). */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 20rem;
+}
+
+.stage {
+  width: 100%;
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-r-control);
+  background: var(--dash-chip);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.stage:active {
+  cursor: grabbing;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The real file input stays for the keyboard and for tests; the button beside it opens it. */
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}

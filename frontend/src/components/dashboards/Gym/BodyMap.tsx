@@ -2,10 +2,18 @@ import React, { useMemo, useRef, useState } from 'react';
 import { GROUP_OF, type MuscleGroup, type MuscleId } from '../../../services/dashboards/gymApi';
 import type { HeatLevel, HeatMode } from '../../../services/dashboards/gymModel';
 import { layoutLabels, LABEL_MARGIN } from './bodyLabels';
+import type { Placement } from '../../../services/dashboards/gymPhoto';
+import HeadPhotoLayer from './HeadPhotoLayer';
 import { BACK_VIEW, BODY_H, BODY_W, FRONT_VIEW, type BodyView } from './bodyPaths';
 import styles from './Body.module.css';
 
 export type MapView = 'both' | 'front' | 'back';
+
+/** The owner's photo for the front figure's head. */
+export interface HeadPhotoView {
+  readonly url: string;
+  readonly placement: Placement;
+}
 
 export interface BodyMapProps {
   readonly levels: Readonly<Record<MuscleId, HeatLevel>>;
@@ -29,6 +37,8 @@ export interface BodyMapProps {
   readonly labels: boolean;
   /** Muscles outside this group are dimmed. */
   readonly group: MuscleGroup | null;
+  /** The photo drawn in the front figure's head, over the head and under its outline; none keeps the drawn head. */
+  readonly headPhoto?: HeadPhotoView | null;
 }
 
 export const MIN_ZOOM = 1;
@@ -45,7 +55,7 @@ interface ViewProps extends BodyMapProps {
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
 /** One figure: the silhouette, the muscles on it (each part twice, the second mirrored, all of one muscle sharing its id), the fibre lines over them. Hidden from assistive technology: the list beside the map says the same in words. */
-const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hovered, onHover, onSelect, tip, name, zoom, onZoom, labels, group }) => {
+const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hovered, onHover, onSelect, tip, name, zoom, onZoom, labels, group, headPhoto }) => {
   const [centre, setCentre] = useState({ x: BODY_W / 2, y: BODY_H / 2 });
   const drag = useRef({ down: false, moved: 0 });
   const showLabels = labels && zoom === 1;
@@ -150,6 +160,7 @@ const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hove
               ))}
             </g>
           ))}
+          {id === 'front' && headPhoto && <HeadPhotoLayer url={headPhoto.url} placement={headPhoto.placement} />}
           {sides.map((mirrored) => (
             <g key={`marks-${mirrored}`} transform={mirrored ? MIRROR : undefined}>
               {data.marks.map((d, index) => (

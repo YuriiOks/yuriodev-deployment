@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { fetchBodyWeights, fetchExercises, fetchMuscleDetail, fetchProfile, fetchSummary, fetchWorkouts, type BodyWeight, type Exercise, type GymProfile, type GymSummary, type MuscleDetail, type MuscleId, type Workout, type WorkoutPage } from '../services/dashboards/gymApi';
+import { fetchPhotos, type HeadPhoto } from '../services/dashboards/gymPhoto';
 import { useKeepLast, useOnce, type LoadStatus } from './useFinance';
 
 const loadExercises = (signal: AbortSignal) => fetchExercises(signal);
@@ -16,6 +17,11 @@ const loadProfile = (signal: AbortSignal) => fetchProfile(signal);
 
 /** The owner's profile (GET /gym/profile). */
 export const useProfile = (enabled: boolean) => useKeepLast(useOnce<GymProfile>(loadProfile, enabled));
+
+const loadPhotos = (signal: AbortSignal) => fetchPhotos(signal);
+
+/** The saved photos for the figure's head (GET /gym/profile/photo): placements only, never bytes. */
+export const usePhotos = (enabled: boolean) => useKeepLast(useOnce<HeadPhoto[]>(loadPhotos, enabled));
 
 const loadBodyWeights = (signal: AbortSignal) => fetchBodyWeights(signal);
 

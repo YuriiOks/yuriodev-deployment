@@ -7,9 +7,11 @@ credentials, no-store). Bodies reject unknown fields; a weight is integer grams.
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Request, Response
 
-from src.dashboards.gym import service
+from src.core.errors import AppError
+from src.dashboards.finance.rawbody import require_file_type
+from src.dashboards.gym import photo, service
 from src.dashboards.gym.schemas import (
     BodyWeightIn,
     BodyWeightOut,
@@ -136,6 +138,53 @@ async def get_profile(session: SessionDep) -> ProfileOut:
 async def put_profile(body: ProfileIn, session: SessionDep, clock: ClockDep) -> ProfileOut:
     """Replace the whole profile."""
     return await service.put_profile(session, body, clock())
+
+
+@router.get("/profile/photo")
+async def list_photos(session: SessionDep) -> photo.PhotosOut:
+    """The saved photos of the profile (no bytes): slot, type, placement and `updated_at`."""
+    return await photo.list_photos(session)
+
+
+@router.get("/profile/photo/{slot}")
+async def get_photo(slot: str, session: SessionDep) -> Response:
+    """The picture itself (`front` or `side`); 404 when none is saved. Never cached."""
+    data, content_type = await photo.get_photo(session, slot)
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.put("/profile/photo/{slot}")
+async def put_photo(
+    slot: str,
+    request: Request,
+    session: SessionDep,
+    clock: ClockDep,
+    offset_x: Annotated[int, Query(ge=-1000, le=1000)] = 0,
+    offset_y: Annotated[int, Query(ge=-1000, le=1000)] = 0,
+    scale: Annotated[int, Query(ge=1000, le=5000)] = 1000,
+) -> photo.PhotoOut:
+    """Save the photo of a slot: the request body is the image (JPEG, PNG or WebP by its first
+    bytes, at most 1,000,000 bytes, re-encoded by the browser), the placement is `offset_x`,
+    `offset_y` (thousandths of the head's width and height) and `scale` (thousandths, 1000 covers
+    the head). An empty body keeps the saved picture and changes only the placement."""
+    photo.valid_slot(slot)
+    require_file_type(request)
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > photo.MAX_BYTES:
+            raise AppError(413, "file_too_large", "The image is larger than 1,000,000 bytes")
+    return await photo.put_photo(session, slot, bytes(data), offset_x, offset_y, scale, clock())
+
+
+@router.delete("/profile/photo/{slot}", status_code=204)
+async def delete_photo(slot: str, session: SessionDep) -> Response:
+    await photo.delete_photo(session, slot)
+    return Response(status_code=204)
 
 
 @router.get("/body-weight")

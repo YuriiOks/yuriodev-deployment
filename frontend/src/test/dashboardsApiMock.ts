@@ -29,6 +29,8 @@ export interface GymData {
   bodyWeights?: Record<string, unknown>[];
   /** GET|PUT /gym/profile: the whole profile (an empty one until a PUT). */
   profile?: Record<string, unknown>;
+  /** GET /gym/profile/photo: the saved head photos (placements, no bytes); PUT and DELETE on a slot change the list. */
+  photos?: Record<string, unknown>[];
 }
 
 export interface FakeApi {
@@ -272,6 +274,20 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       if (path === '/gym/profile') {
         if (method === 'PUT') data.profile = { ...body };
         return json(data.profile ?? { height_mm: null, goal: null, plan_strength: 0, plan_stretch: 0, plan_cardio: 0, limitations: null });
+      }
+      if (path === '/gym/profile/photo' && method === 'GET') return json({ photos: data.photos ?? [] });
+      const photoMatch = /^\/gym\/profile\/photo\/(front|side)$/.exec(path);
+      if (photoMatch && method === 'PUT') {
+        const list = (data.photos ??= []);
+        const stored = { slot: photoMatch[1], content_type: 'image/jpeg', offset_x: Number(url.searchParams.get('offset_x')), offset_y: Number(url.searchParams.get('offset_y')), scale: Number(url.searchParams.get('scale')), updated_at: '2026-11-23T10:00:00Z' };
+        const at = list.findIndex((known) => known.slot === stored.slot);
+        if (at >= 0) list[at] = stored;
+        else list.push(stored);
+        return json(stored);
+      }
+      if (photoMatch && method === 'DELETE') {
+        data.photos = (data.photos ?? []).filter((known) => known.slot !== photoMatch[1]);
+        return new Response(null, { status: 204 });
       }
       if (path === '/gym/body-weight' && method === 'GET') return json({ weights: data.bodyWeights ?? [] });
       if (path === '/gym/body-weight' && method === 'POST') {
