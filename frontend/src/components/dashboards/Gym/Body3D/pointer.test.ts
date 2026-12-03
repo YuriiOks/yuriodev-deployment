@@ -40,11 +40,11 @@ describe('isClick', () => {
 
 describe('fitDistance', () => {
   it('fits the height on a tall view and the width on a wide one', () => {
-    const tall = fitDistance(30, 0.5, 1.8, 0.8, 1);
+    const tall = fitDistance(30, 0.4, 1.8, 0.8, 1);
     const wide = fitDistance(30, 2, 1.8, 0.8, 1);
     const half = Math.tan((30 * Math.PI) / 360);
     expect(wide).toBeCloseTo(0.9 / half, 6);
-    expect(tall).toBeCloseTo(0.4 / (half * 0.5), 6);
+    expect(tall).toBeCloseTo(0.4 / (half * 0.4), 6);
     expect(tall).toBeGreaterThan(wide);
   });
 
