@@ -52,7 +52,7 @@ tibialis-raise|Tibialis raise|bodyweight|0|shins|calves
 neck-curl-plate|Neck curl with a plate|other|0|neck|traps
 """
 
-# slug: (what 0028 wrote, what it becomes), each as "muscle:role" items. Only an exact match is changed.
+# slug: (what 0028 wrote, what it becomes), as "muscle:role" items. Only an exact match changes.
 REMAP: dict[str, tuple[set[str], set[str]]] = {
     "incline-dumbbell-press": (
         {"chest:primary", "front_delts:primary", "triceps:secondary"},

@@ -326,7 +326,6 @@ g[data-dim="true"] {
   white-space: nowrap;
   pointer-events: none;
   transform: translate(-50%, -130%);
-  z-index: 1;
 }
 
 /* The legend: the steps in words beside their colours. */
