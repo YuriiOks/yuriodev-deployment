@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useDashboardLang } from '../context/useDashboardLang';
 import { pagePath } from '../data/site';
 import GymBody from '../components/dashboards/Gym/GymBody';
+import type { HeadPhotoView } from '../components/dashboards/Gym/BodyMap';
 import GymHeadPhoto from '../components/dashboards/Gym/GymHeadPhoto';
 import GymHistory from '../components/dashboards/Gym/GymHistory';
 import GymLast from '../components/dashboards/Gym/GymLast';
@@ -49,8 +50,10 @@ const DashboardsGym = () => {
   const bodyWeights = useBodyWeights(live);
   const profile = useProfile(live);
   const photos = usePhotos(live);
-  const front = photos.value?.find((photo) => photo.slot === 'front') ?? null;
-  const headPhoto = front ? { url: photoUrl('front', front.version), placement: front } : null;
+  const headPhotos: { front?: HeadPhotoView; back?: HeadPhotoView } = {};
+  for (const photo of photos.value ?? []) {
+    if (photo.slot !== 'side') headPhotos[photo.slot] = { url: photoUrl(photo.slot, photo.version), placement: photo, cutout: photo.cutout, width: photo.width, height: photo.height };
+  }
   // Until one is picked the panel shows the muscle trained last.
   const selected = picked ?? mostRecentMuscle(summary.value?.muscles ?? [])?.id ?? null;
   const detail = useMuscleDetail(selected, version, live);
@@ -90,7 +93,7 @@ const DashboardsGym = () => {
         <>
           <div className={styles.overview}>
             <div className={styles.areaMap}>
-              <GymBody summary={summary} selected={selected} onSelect={setPicked} headPhoto={headPhoto} />
+              <GymBody summary={summary} selected={selected} onSelect={setPicked} headPhotos={headPhotos} />
             </div>
             <div className={styles.areaDetail}>
               <GymMuscleDetail selected={selected} detail={detail} />

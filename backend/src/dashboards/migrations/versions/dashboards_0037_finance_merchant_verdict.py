@@ -5,8 +5,8 @@ category (null when the model was unsure or answered outside the fixed set), its
 percent, the source (`ai`), the model and the time, so each payee is asked about once and every
 later line of it reuses the answer. Only payees the rules left in `other` are ever asked about.
 
-Revision ID: dashboards_0036
-Revises: dashboards_0035
+Revision ID: dashboards_0037
+Revises: dashboards_0036
 """
 
 from collections.abc import Sequence
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "dashboards_0036"
-down_revision: str | Sequence[str] | None = "dashboards_0035"
+revision: str = "dashboards_0037"
+down_revision: str | Sequence[str] | None = "dashboards_0036"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
