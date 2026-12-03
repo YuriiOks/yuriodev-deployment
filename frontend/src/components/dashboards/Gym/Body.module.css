@@ -223,6 +223,14 @@ g[data-dim="true"] {
   stroke-linejoin: round;
 }
 
+/* The head and ears, painted above the muscles: the body tone of a part with the outline's own rim. */
+.cover {
+  fill: color-mix(in srgb, var(--dash-heat-none) 78%, var(--dash-heat-gap));
+  stroke: var(--dash-heat-outline);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
 /* An untrained muscle is a calm neutral fill with a dashed outline (the non-colour cue); a trained one takes its step of the scale. */
 .muscle {
   fill: var(--dash-heat-none);
