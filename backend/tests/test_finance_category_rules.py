@@ -151,7 +151,8 @@ async def test_a_rule_needs_a_category_and_a_payee(db_url, make_dashboards_app):
         await execute(
             db_url,
             "INSERT INTO finance.transaction (id, account_id, external_id, booked_at, amount, "
-            f"currency, description) VALUES ('{uuid.UUID(int=77)}', '{ACC_A}', 'nameless', "
+            "currency, description) VALUES ('00000000-0000-0000-0000-00000000004d', "
+            "'00000000-0000-0000-0000-00000000000a', 'nameless', "
             "'2026-11-18 10:00+00', -1, 'UAH', '12345')",
         )
         none = await client.patch(
