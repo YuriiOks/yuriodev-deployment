@@ -87,9 +87,7 @@ WINDOWED = klarna_body(
     "Pay over 6 months",
     "£210.00",
 )
-RECEIVED = klarna_body(
-    "Sample Shoes", "ABCD1234", "", "Pay in 3", "£60.00", "We received £20.00."
-)
+RECEIVED = klarna_body("Sample Shoes", "ABCD1234", "", "Pay in 3", "£60.00", "We received £20.00.")
 ORDERED = "Ordered: 'Sample Desk Lamp...' and 2 more items"
 AMAZON_HTML = (
     "<html><head><style>p{color:red}</style></head><body><script>x()</script>"

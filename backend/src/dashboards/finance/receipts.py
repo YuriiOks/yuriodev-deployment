@@ -215,7 +215,7 @@ def _klarna(message: Message, day: date) -> Parsed:
             due = _on_or_after(label[0], label[1], day - timedelta(days=3))
             if due is not None:
                 upcoming.append((index, due))
-    paid =[index for index, label in enumerate(labels) if label == "paid"]
+    paid = [index for index, label in enumerate(labels) if label == "paid"]
     if kind == "plan":
         amount = amounts[paid[0]] if paid else money(field(lines, "Down payment"))
     elif kind == "upcoming" and upcoming:
