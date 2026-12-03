@@ -301,7 +301,8 @@ class TransactionOut(BaseModel):
         values = {name: getattr(row, name) for name in cls.model_fields if name not in derived}
         values["internal_transfer_by_owner"] = row.transfer_locked
         by_rule = getattr(row, "rule_category", None)
-        values["category"] = row.category_override or by_rule or row.category or "other"
+        receipt = getattr(row, "receipt_category", None)
+        values["category"] = row.category_override or by_rule or receipt or row.category or "other"
         values["category_overridden"] = row.category_override is not None
         values["category_by_rule"] = row.category_override is None and by_rule is not None
         converted = display.convert(row.amount, row.currency) if display else None

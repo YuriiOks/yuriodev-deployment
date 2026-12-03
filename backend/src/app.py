@@ -46,6 +46,7 @@ from src.routes import (
     dashboards,
     finance,
     finance_manual,
+    finance_receipts,
     finance_recurring,
     gym,
     health,
@@ -258,6 +259,7 @@ def create_app(settings: Settings | None = None, *, clock: Clock | None = None) 
     app.include_router(finance.router)
     app.include_router(finance_recurring.router)
     app.include_router(finance_manual.router)
+    app.include_router(finance_receipts.router)
     app.include_router(gym.router)
     app.include_router(assistant.router)
     if settings.dashboards_enabled:
