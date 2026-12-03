@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDashboardLang } from '../../../../context/useDashboardLang';
-import type { MuscleId } from '../../../../services/dashboards/gymApi';
+import { GROUP_OF, type MuscleGroup, type MuscleId } from '../../../../services/dashboards/gymApi';
 import type { HeatLevel, HeatMode } from '../../../../services/dashboards/gymModel';
 import { readBodyPalette } from './bodyColors';
 import { createBodyScene, type BodyScene, type ViewPreset } from './scene';
@@ -14,6 +14,8 @@ export interface Body3DProps {
   readonly selected: MuscleId | null;
   /** The muscle under the pointer or on the keyboard's focus in the list. */
   readonly hovered: MuscleId | null;
+  /** The chosen muscle group: the muscles outside it fade, like the list's. Null: none fade. */
+  readonly group: MuscleGroup | null;
   readonly onHover: (muscle: MuscleId | null) => void;
   readonly onSelect: (muscle: MuscleId) => void;
   /** The words of a muscle's tip, the same as on the 2D map. */
@@ -39,7 +41,7 @@ function webglAvailable(): boolean {
 const PRESETS: readonly ViewPreset[] = ['front', 'back', 'left', 'right'];
 
 /** The rotatable muscle model. Loaded lazily (this file is the only one that pulls in three), drawn on demand, coloured by the same levels and tokens as the 2D map. */
-const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, onHover, onSelect, tip }) => {
+const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, group, onHover, onSelect, tip }) => {
   const { lang } = useDashboardLang();
   const s = STRINGS_3D[lang];
   const hostRef = useRef<HTMLDivElement>(null);
@@ -113,6 +115,11 @@ const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, onHove
   useEffect(() => {
     if (phase === 'ready') sceneRef.current?.setHovered(hovered);
   }, [phase, hovered]);
+  // The muscles of the chosen group keep their colour; the rest fade.
+  const inGroup = useMemo(() => (group === null ? null : new Set((Object.keys(levels) as MuscleId[]).filter((id) => GROUP_OF[id] === group))), [group, levels]);
+  useEffect(() => {
+    if (phase === 'ready') sceneRef.current?.setFocus(inGroup);
+  }, [phase, inGroup]);
 
   // A theme or space switch changes the tokens: read them again (once now, once after the page's colour transition).
   useEffect(() => {
