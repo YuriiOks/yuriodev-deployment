@@ -65,8 +65,10 @@ async def read(db_url, make_dashboards_app, clock, fake, then):
 
 
 async def test_card_only_issuers_by_provider_id_and_the_balance_rule():
-    assert is_card_only("aqua") and is_card_only("capital-one") and is_card_only("vanquis-bank")
-    assert not is_card_only("barclays") and not is_card_only("lloyds")
+    for provider in ("aqua", "capital-one", "vanquis-bank"):
+        assert is_card_only(provider)
+    for provider in ("barclays", "lloyds"):
+        assert not is_card_only(provider)
     assert not is_card_only("aquarius")
     assert card_balance(None, -23456, False, None) == (-23456, "ledger")
     assert card_balance(None, -23456, False, 200000) == (176544, "ledger")
