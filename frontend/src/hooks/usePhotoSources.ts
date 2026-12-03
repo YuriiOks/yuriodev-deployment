@@ -33,11 +33,11 @@ export function usePhotoSources<T extends HasUrl, K extends string>(photos: Read
   if (!photos || !persistentPhotoCache()) return photos;
   const out: Partial<Record<K, T>> = {};
   for (const slot of Object.keys(photos) as K[]) {
-    const photo = photos[slot];
+    const photo = photos[slot] as T | undefined;
     if (!photo) continue;
     const answer = known[photo.url];
     if (answer === undefined) continue;
-    out[slot] = answer === null ? photo : { ...photo, url: answer };
+    out[slot] = answer === null ? photo : ({ ...photo, url: answer } as T);
   }
   return out;
 }
