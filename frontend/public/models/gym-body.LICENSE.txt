@@ -1,0 +1,35 @@
+gym-body.glb: the 3D muscle model of the Gym page
+==================================================
+
+Licence of this model: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+This file is a derived work of the Z-Anatomy model, and it is distributed under the same licence (share-alike).
+Everyone who redistributes gym-body.glb or a work derived from it must keep this notice, credit the sources below
+and release their derived work under CC BY-SA 4.0 (or a licence it allows).
+
+Sources and attribution
+-----------------------
+"Z-Anatomy - The libre 3D atlas of anatomy - CC-BY-SA 4.0"
+  Authors: Gauthier KERVYN (design, 3D, anatomy), Marcin ZIELINSKI (Blender add-on), Lluis VINENT (Unity development)
+  and the Z-Anatomy contributors. https://github.com/Z-Anatomy/Models-of-human-anatomy (Z-Anatomy.zip, Startup.blend)
+  Its licence text ("License.txt" of that repository) says the content is under CC BY-SA 4.0 and may be redistributed
+  and adapted as long as the attribution is kept and derived works use the same licence.
+
+"BodyParts3D - The Database Center for Life Science - CC-BY-SA 2.1 Japan"
+  BodyParts3D, Copyright (c) 2008 Life Science Integrated Database Center, licensed by CC Attribution-ShareAlike 2.1 Japan
+  (original model by Kousaku OKUBO et al.). https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
+  Mitsuhashi N, Fujieda K, Tamura T, Kawamoto S, Takagi T, Okubo K. BodyParts3D: 3D structure database for anatomical
+  concepts. Nucleic Acids Res. 2009 Jan;37(Database issue):D782-5. https://doi.org/10.1093/nar/gkn613
+
+Changes made to the source
+--------------------------
+- Only the skeleton and the skeletal muscles were kept; every other system (organs, vessels, nerves, joints, fasciae,
+  bursae, labels, text and guide objects) was dropped, as were the small muscles of the hands and feet, the deep
+  muscles that no one sees from outside and the parts Z-Anatomy took from sources with other licences.
+- Each kept muscle is one node, named <muscle id of the Gym page>__<part>_<l|r>; the face muscles, the deep hip muscles
+  and the like are nodes named body__<part>; the skeleton was merged into a few body__* nodes.
+- Every mesh was reduced with Blender's collapse decimation, given smooth shading and moved to world coordinates
+  (metres, Y up, the front on +Z); all materials and textures were removed.
+- The geometry was quantised (KHR_mesh_quantization) with glTF-Transform.
+The scripts that did this are in frontend/scripts/gym-body-model of the repository.

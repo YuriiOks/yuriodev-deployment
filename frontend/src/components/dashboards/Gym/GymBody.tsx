@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
@@ -8,6 +8,7 @@ import { heatLevel, setsLabel, thisWeekHalfSets, type HeatLevel, type HeatMode }
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
 import BodyMap, { MAX_ZOOM, MIN_ZOOM, type MapView } from './BodyMap';
+import { STRINGS_3D } from './Body3D/strings3d';
 import styles from './Body.module.css';
 
 export interface GymBodyProps {
@@ -23,10 +24,15 @@ const ZOOM_STEP = 0.5;
 /** A phone starts on one figure (it then fills the panel); a wide screen on both. */
 const initialView = (): MapView => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 40rem)').matches ? 'front' : 'both');
 
+// The 3D view (and three.js with it) is a separate chunk, fetched only when 3D is chosen.
+const Body3D = lazy(() => import('./Body3D/Body3D'));
+
 /** The body map panel: front and back figures coloured by this week's load or by the days since, a switch between the two, the legend, and the same figures as a list (the keyboard's and the screen reader's way in). */
 const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
   const { t, lang } = useDashboardLang();
   const m = t.gym.map;
+  const s3 = STRINGS_3D[lang];
+  const [dim, setDim] = useState<'2d' | '3d'>('2d');
   const [mode, setMode] = useState<HeatMode>('load');
   const [hovered, setHovered] = useState<MuscleId | null>(null);
   const [view, setView] = useState<MapView>(initialView);
@@ -76,9 +82,18 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
             {m.recovery}
           </button>
         </div>
+        <div role="group" aria-label={s3.viewLabel} className={styles.segment}>
+          <button type="button" className={`${styles.option} ${dim === '2d' ? styles.optionOn : ''}`} aria-pressed={dim === '2d'} onClick={() => setDim('2d')}>
+            {s3.view2d}
+          </button>
+          <button type="button" className={`${styles.option} ${dim === '3d' ? styles.optionOn : ''}`} aria-pressed={dim === '3d'} onClick={() => setDim('3d')}>
+            {s3.view3d}
+          </button>
+        </div>
         <span className={styles.note}>{mode === 'load' ? m.hintLoad : m.hintRecovery}</span>
       </div>
       <div className={styles.body}>
+        {dim === '2d' && (
         <div className={styles.tools}>
           <div role="group" aria-label={m.viewLabel} className={styles.segment}>
             {VIEWS.map((id) => (
@@ -104,6 +119,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
             </button>
           </span>
         </div>
+        )}
         <div role="group" aria-label={m.groupsLabel} className={styles.groupChips}>
           <button type="button" className={`${styles.chipButton} ${group === null ? styles.chipOn : ''}`} aria-pressed={group === null} onClick={() => setGroup(null)}>
             {m.allGroups}
@@ -118,7 +134,13 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
         {summary.status === 'error' && <InlineError message={m.failed} onRetry={() => void summary.reload()} />}
         {summary.value && (
           <>
-            <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} />
+            {dim === '3d' ? (
+              <Suspense fallback={<p className={styles.note}>{s3.loading}</p>}>
+                <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} />
+              </Suspense>
+            ) : (
+              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} />
+            )}
             <ul className={styles.legend} aria-label={m.scale}>
               <li>
                 <span className={styles.swatch} data-level="0" aria-hidden="true" />
