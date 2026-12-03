@@ -7,6 +7,7 @@ import type { FinanceAccount, FinanceAccounts, ProviderLogo } from '../../../ser
 import { APPROX, formatMinor } from '../../../services/dashboards/money';
 import { shownTotals, sortBanks } from '../../../services/dashboards/display';
 import type { MoneyDisplay } from '../../../services/dashboards/preferences';
+import { setConnectorKind } from '../../../services/dashboards/recurringApi';
 import { pluralOf } from '../../../services/dashboards/basisStrings';
 import { availableByCurrency, creditUse, groupBanks, isEmpty, isUnknown, potParts, sharedNames, splitBank, unknownOf, type Bank } from '../../../services/dashboards/wallet';
 import { cx } from '../../../utils/cx';
@@ -17,6 +18,7 @@ import { brandStyle } from './brandStyle';
 import BankName from './BankName';
 import { DerivedMark } from './BasisMarks';
 import HeroAmount from './HeroAmount';
+import CreditLimitForm from './CreditLimitForm';
 import LimitForm from './LimitForm';
 import { dayLabel, freshLabel } from './labels';
 import { AddAccountForm, AddBankForm } from './ManualCreate';
@@ -137,7 +139,7 @@ const BankCard: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; selected:
   );
 };
 
-const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mode: MoneyDisplay; manual?: boolean; onChanged?: () => void }> = ({ account, distinguish, mode, manual = false, onChanged }) => {
+const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mode: MoneyDisplay; manual?: boolean; connector?: boolean; onChanged?: () => void }> = ({ account, distinguish, mode, manual = false, connector = false, onChanged }) => {
   const { t, lang } = useDashboardLang();
   const m = t.money;
   const b = m.basis;
@@ -145,7 +147,13 @@ const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mod
   const unknown = isUnknown(account);
   // The overdraft limit of an account read through a connector: set once the balance is unknown, changed once it is worked out from it.
   const [limitOpen, setLimitOpen] = useState(false);
-  const limitAction = unknown || account.derived;
+  // A connector card has a credit limit, never an overdraft: it gets its own form and no overdraft question.
+  const card = account.kind === 'credit_card';
+  const connectorCard = connector && card;
+  const [creditOpen, setCreditOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const limitAction = (unknown || account.derived) && !card;
+  const switchable = connector && (card || account.kind === 'current');
   const notes = [
     account.label ?? '',
     account.maskLast4 ? <Last4 key="last4" mask={account.maskLast4} /> : '',
@@ -184,8 +192,9 @@ const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mod
           {account.derived && <DerivedMark />}
         </strong>
       </div>
-      {unknown && <span className={styles.accountNote}>{b.includesOverdraft}</span>}
-      {!unknown && use.kind === 'debt' && use.limit === 0 && <span className={styles.accountNote}>{m.limitUnknown}</span>}
+      {unknown && !card && <span className={styles.accountNote}>{b.includesOverdraft}</span>}
+      {!unknown && use.kind === 'debt' && use.limit === 0 && <span className={styles.accountNote}>{connectorCard ? b.card.limitNotSet : m.limitUnknown}</span>}
+      {!unknown && connectorCard && use.kind !== 'debt' && account.creditLimit === 0 && <span className={styles.accountNote}>{b.card.limitNotSet}</span>}
       {!unknown && ((use.kind === 'debt' && use.limit > 0) || (use.kind === 'overdrawn' && use.limit > 0)) && (
         <>
           <div aria-hidden="true" className={styles.bar}>
@@ -223,6 +232,42 @@ const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mod
             />
           )}
         </>
+      )}
+      {connectorCard && onChanged && (
+        <>
+          <button type="button" className={styles.addButton} aria-expanded={creditOpen} onClick={() => setCreditOpen((open) => !open)}>
+            {account.creditLimit > 0 ? b.card.changeLimit : b.card.setLimit}
+          </button>
+          {creditOpen && (
+            <CreditLimitForm
+              account={account}
+              onDone={(saved) => {
+                setCreditOpen(false);
+                if (saved) onChanged();
+              }}
+            />
+          )}
+        </>
+      )}
+      {switchable && onChanged && (
+        <button
+          type="button"
+          className={styles.addButton}
+          disabled={switching}
+          onClick={async () => {
+            setSwitching(true);
+            try {
+              await setConnectorKind(account.id, card ? 'current' : 'credit_card');
+              onChanged();
+            } catch {
+              // the card keeps what it showed; the owner can press again
+            } finally {
+              setSwitching(false);
+            }
+          }}
+        >
+          {card ? b.card.isCurrent : b.card.isCard}
+        </button>
       )}
       {manual && onChanged && <ManualTools account={account} onChanged={onChanged} />}
     </li>
@@ -279,6 +324,7 @@ const BankDetail: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; mode: M
   const potsSum = pots.length > 0 ? totals.filter((total) => total.pots !== 0) : [];
   const reconnect = bank.connection?.status === 'needs_reconsent' ? reconnectPath(logo) : null;
   const manual = bank.connection?.manual === true;
+  const connector = !manual && !!bank.connection?.source;
   const connectionId = bank.connection?.id ?? null;
   const [addingAccount, setAddingAccount] = useState(false);
   const [editingBank, setEditingBank] = useState(false);
@@ -365,7 +411,7 @@ const BankDetail: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; mode: M
           <section aria-label={m.accountsTitle}>
             <ul className={styles.accountList}>
               {accounts.map((account) => (
-                <AccountCard key={account.id} account={account} distinguish={shared.has(account.name.trim().toLowerCase())} mode={mode} manual={manual} onChanged={onChanged} />
+                <AccountCard key={account.id} account={account} distinguish={shared.has(account.name.trim().toLowerCase())} mode={mode} manual={manual} connector={connector} onChanged={onChanged} />
               ))}
             </ul>
           </section>
@@ -398,7 +444,7 @@ const BankDetail: React.FC<{ bank: Bank; logo: ProviderLogo | undefined; mode: M
             {showBusiness && (
               <ul className={styles.accountList}>
                 {split.business.map((account) => (
-                  <AccountCard key={account.id} account={account} distinguish={shared.has(account.name.trim().toLowerCase())} mode={mode} manual={manual} onChanged={onChanged} />
+                  <AccountCard key={account.id} account={account} distinguish={shared.has(account.name.trim().toLowerCase())} mode={mode} manual={manual} connector={connector} onChanged={onChanged} />
                 ))}
               </ul>
             )}

@@ -19,6 +19,16 @@ export interface BasisStrings {
   readonly includesOverdraft: string;
   readonly setLimit: string;
   readonly changeLimit: string;
+  /** A card read through a connector: the connector sends no credit limit, so the owner types it (empty clears, 0 is no answer). */
+  readonly card: {
+    readonly limitNotSet: string;
+    readonly setLimit: string;
+    readonly changeLimit: string;
+    readonly limitField: string;
+    readonly limitInvalid: string;
+    readonly isCard: string;
+    readonly isCurrent: string;
+  };
   /** The name and tooltip of the "≈" on a balance worked out from the available funds and the limit. */
   readonly derived: string;
   readonly notCounted: Plural;
@@ -37,6 +47,15 @@ export const BASIS_RU: BasisStrings = {
   includesOverdraft: 'включает овердрафт · задайте лимит, чтобы увидеть реальный баланс',
   setLimit: 'Задать лимит овердрафта',
   changeLimit: 'Изменить лимит овердрафта',
+  card: {
+    limitNotSet: 'лимит не задан',
+    setLimit: 'Задать кредитный лимит',
+    changeLimit: 'Изменить кредитный лимит',
+    limitField: 'Кредитный лимит ({currency}), пусто — убрать',
+    limitInvalid: 'Введите сумму больше нуля, например 2000, или оставьте пустым',
+    isCard: 'Это кредитная карта',
+    isCurrent: 'Это текущий счёт',
+  },
   derived: 'по доступным средствам и вашему лимиту овердрафта',
   notCounted: { one: '+ {n} счёт не учтён', few: '+ {n} счёта не учтены', many: '+ {n} счетов не учтено', other: '+ {n} счёта не учтено' },
   incomplete: 'неполная',
@@ -56,6 +75,15 @@ export const BASIS_EN: BasisStrings = {
   includesOverdraft: 'includes your overdraft · set the limit to see the real balance',
   setLimit: 'Set overdraft limit',
   changeLimit: 'Change overdraft limit',
+  card: {
+    limitNotSet: 'limit not set',
+    setLimit: 'Set credit limit',
+    changeLimit: 'Change credit limit',
+    limitField: 'Credit limit ({currency}), empty clears it',
+    limitInvalid: 'Enter an amount above 0, like 2000, or leave it empty',
+    isCard: 'This is a credit card',
+    isCurrent: 'This is a current account',
+  },
   derived: 'from available funds and your overdraft limit',
   notCounted: { one: '+ {n} account not counted', few: '+ {n} accounts not counted', many: '+ {n} accounts not counted', other: '+ {n} accounts not counted' },
   incomplete: 'incomplete',
