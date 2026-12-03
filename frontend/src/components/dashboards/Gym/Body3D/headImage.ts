@@ -1,4 +1,5 @@
 import type { PictureShape, Placement } from '../../../../services/dashboards/gymPhoto';
+import { getPhotoBlob } from '../../../../services/dashboards/photoCache';
 import type { Rgb } from './bodyColors';
 import { type Bounds, HEAD_MAPPING, hairColour, opaqueBounds, rowEdgeColours } from './headMapping';
 
@@ -23,11 +24,15 @@ export interface HeadImageDeps {
   readonly rasterise: (blob: Blob, maxSide: number) => Promise<{ readonly canvas: HTMLCanvasElement; readonly data: ArrayLike<number>; readonly width: number; readonly height: number }>;
 }
 
-/** The picture's bytes through the page's own credentials (same origin, so the dev site's basic auth goes along), as a blob. */
+/**
+ * The picture's bytes: one request per address for the session (the shared photo cache), through the API's gate with the page's own
+ * credentials, a 429 waited out. A caller that is no longer interested (`signal` aborted) just stops waiting; the request goes on for
+ * the next one.
+ */
 export async function fetchImage(url: string, signal?: AbortSignal): Promise<Blob> {
-  const answer = await fetch(url, { credentials: 'same-origin', signal });
-  if (!answer.ok) throw new Error(`head picture: HTTP ${answer.status}`);
-  return answer.blob();
+  const blob = await getPhotoBlob(url);
+  if (signal?.aborted) throw new Error('aborted');
+  return blob;
 }
 
 /** Decodes with createImageBitmap (no object URL, so nothing to revoke and no `blob:` image for the CSP) and draws it, scaled down, on a canvas. */

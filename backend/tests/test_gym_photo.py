@@ -149,17 +149,38 @@ async def test_a_cutout_has_its_size_and_flag_and_the_back_of_the_head_is_a_slot
     assert too_big.status_code == 422
 
 
+async def test_a_picture_asked_for_by_version_is_kept_by_the_browser_and_otherwise_never(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        await put(client, "front", png())
+        plain = await client.get(f"{URL}/front")
+        versioned = await client.get(f"{URL}/front", params={"v": "2026-11-21T09:00:00Z"})
+        missing = await client.get(f"{URL}/back", params={"v": "1"})
+        listing = await client.get(URL)
+
+    assert plain.headers["cache-control"] == "private, no-store"
+    assert versioned.headers["cache-control"] == "private, max-age=31536000, immutable"
+    assert versioned.content == png()
+    # An error and the listing stay no-store, whatever the address says.
+    assert missing.status_code == 404
+    assert missing.headers["cache-control"] == "no-store"
+    assert listing.headers["cache-control"] == "no-store"
+
+
 async def test_the_photo_routes_are_behind_the_gate(db_url, make_dashboards_app):
     app = make_dashboards_app(db_url)
     async with running(app) as client:
         routes = [
             await client.get(URL),
             await client.get(f"{URL}/front"),
+            await client.get(f"{URL}/front", params={"v": "1"}),
             await put(client, "front", png()),
             await client.delete(f"{URL}/front"),
         ]
 
-    assert [r.status_code for r in routes] == [401] * 4
+    assert [r.status_code for r in routes] == [401] * 5
     assert all(r.headers["cache-control"] == "no-store" for r in routes)
 
 

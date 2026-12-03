@@ -39,7 +39,9 @@ MCP_PATH = "/api/mcp"
 _GATED = ("/api/dashboards", MCP_PATH)
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # A logo image keeps its own `Cache-Control` (private, max-age) so the browser need not fetch it
-# again on every visit; everything else under the gate is no-store.
+# again on every visit, and so does a head picture (private, immutable when its address carries the
+# version); everything else under the gate is no-store.
+PHOTO_PATH = re.compile(r"/api/dashboards/v1/gym/profile/photo/(?:front|back|side)")
 LOGO_PATH = re.compile(
     r"/api/dashboards/v1/finance/"
     r"(?:providers/[^/]+/logo/[^/]+|recurring/[^/]+/icon|providers/logos|recurring/icons)"
@@ -97,12 +99,15 @@ class DashboardsGate:
             return
 
         path = str(scope["path"])
-        keeps_own_cache = LOGO_PATH.fullmatch(path) is not None and scope["method"] == "GET"
+        is_get = scope["method"] == "GET"
+        keeps_own_cache = is_get and (
+            LOGO_PATH.fullmatch(path) is not None or PHOTO_PATH.fullmatch(path) is not None
+        )
 
         async def send_no_store(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                if keeps_own_cache:  # a logo says how long it may be kept (private, max-age)
+                if keeps_own_cache:  # a logo or a head picture says how long it may be kept
                     headers.setdefault("Cache-Control", "no-store")
                 else:
                     headers["Cache-Control"] = "no-store"

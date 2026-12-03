@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetPhotoCache } from '../../../../services/dashboards/photoCache';
 import { fetchImage, loadHeadImage, loadHeadImageWithRetry, RETRY_PAUSE_MS, type HeadImageDeps } from './headImage';
 
 // Invented: a 2 x 2 grid stands in for the picture, and the fetch and the decoding are fakes.
@@ -39,18 +40,35 @@ describe('loadHeadImage', () => {
 });
 
 describe('fetchImage', () => {
-  it('sends the page\'s own credentials and gives back the bytes as a blob', async () => {
-    const bytes = new Blob(['abc']);
-    const fetchFake = vi.fn(async () => ({ ok: true, status: 200, blob: async () => bytes }));
+  const ok = { ok: true, status: 200, headers: { get: () => null }, blob: async () => new Blob(['abc']) };
+
+  it('gives the bytes as a blob through the shared photo cache: one request per address, with the page\'s credentials', async () => {
+    resetPhotoCache();
+    const fetchFake = vi.fn(async () => ok);
     vi.stubGlobal('fetch', fetchFake);
-    const blob = await fetchImage('/api/dashboards/v1/gym/profile/photo/front?v=1');
+    const first = await fetchImage('/api/dashboards/v1/gym/profile/photo/front?v=1');
+    const second = await fetchImage('/api/dashboards/v1/gym/profile/photo/front?v=1');
+    expect(first).toBe(second);
+    expect(fetchFake).toHaveBeenCalledTimes(1);
     expect(fetchFake).toHaveBeenCalledWith('/api/dashboards/v1/gym/profile/photo/front?v=1', expect.objectContaining({ credentials: 'same-origin' }));
-    expect(blob).toBe(bytes);
   });
 
   it('rejects on an HTTP error', async () => {
-    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 }));
-    await expect(fetchImage('/p')).rejects.toThrow('HTTP 404');
+    resetPhotoCache();
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, headers: { get: () => null } }));
+    await expect(fetchImage('/p')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('stops waiting when the caller is gone, without cancelling the shared request', async () => {
+    resetPhotoCache();
+    const fetchFake = vi.fn(async () => ok);
+    vi.stubGlobal('fetch', fetchFake);
+    const controller = new AbortController();
+    const waiting = fetchImage('/p?v=9', controller.signal);
+    controller.abort();
+    await expect(waiting).rejects.toThrow('aborted');
+    await fetchImage('/p?v=9');
+    expect(fetchFake).toHaveBeenCalledTimes(1);
   });
 });
 
