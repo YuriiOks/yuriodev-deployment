@@ -2,7 +2,7 @@ import type { SeriesPoint } from './gymApi';
 import { request } from './liveApi';
 
 /*
- * Body-composition measurements from a bioimpedance scale (/api/dashboards/v1/gym/body-composition): one per day, every figure optional.
+ * Body-composition measurements from a bioimpedance scale (/api/dashboards/v1/gym/body-composition): every measurement is kept, keyed by the day and minute it was taken, every figure optional.
  * Every figure is a whole number on the wire, never a float: grams for a mass, per-mille for a share (224 is 22.4 percent), hundredths for
  * the skeletal muscle index and the waist-to-hip ratio, plain counts for the rest. What is typed is converted by integer maths, and what is
  * shown is formatted from the integer, so no figure ever passes through a float.
@@ -70,12 +70,19 @@ export const SEGMENT_KEYS: Readonly<Record<Segment, { readonly fat: FigureKey; r
 
 export type Values = Record<FigureKey, number | null>;
 
+/** Where a measurement came from: typed by hand, read from a report, or brought by an automatic import. */
+export type Source = 'manual' | 'upload' | 'import';
+
 export interface Composition {
   readonly day: string;
-  /** "HH:MM" or null. */
-  readonly time: string | null;
+  /** "HH:MM", the minute it was taken (the owner's zone). A day and a minute are one measurement. */
+  readonly time: string;
+  readonly source: Source;
   readonly values: Values;
 }
+
+/** The latest measurement of each day, newest day first, from the measurements newest first (several a day are kept by the server). */
+export const latestPerDay = (items: readonly Composition[]): Composition[] => items.filter((item, index) => index === 0 || items[index - 1].day !== item.day);
 
 const BY_KEY: Readonly<Record<FigureKey, Figure>> = Object.fromEntries(FIGURES.map((figure) => [figure.key, figure])) as Record<FigureKey, Figure>;
 
@@ -124,9 +131,10 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const int = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null);
 
 function parseOne(raw: unknown): Composition | null {
-  if (!isObject(raw) || typeof raw.day !== 'string') return null;
+  if (!isObject(raw) || typeof raw.day !== 'string' || typeof raw.time !== 'string') return null;
   const values = Object.fromEntries(FIGURES.map((figure) => [figure.key, int(raw[figure.wire])])) as Values;
-  return { day: raw.day, time: typeof raw.time === 'string' ? raw.time : null, values };
+  const source: Source = raw.source === 'upload' || raw.source === 'import' ? raw.source : 'manual';
+  return { day: raw.day, time: raw.time, source, values };
 }
 
 export function parseCompositions(body: unknown): Composition[] | null {
@@ -144,10 +152,9 @@ export async function fetchCompositions(signal?: AbortSignal): Promise<Compositi
   return parsed;
 }
 
-/** What PUT /gym/body-composition/{day} takes: the figures that are known (a missing one is left out), and the minute when there is one. */
-export function compositionBody(values: Values, time: string | null): Record<string, number | string> {
-  const body: Record<string, number | string> = {};
-  if (time) body.time = time;
+/** What PUT /gym/body-composition/{day}/{time} takes: the figures that are known (a missing one is left out) and where they came from. */
+export function compositionBody(values: Values, source: Source = 'manual'): Record<string, number | string> {
+  const body: Record<string, number | string> = { source };
   for (const figure of FIGURES) {
     const value = values[figure.key];
     if (value !== null) body[figure.wire] = value;
@@ -155,13 +162,15 @@ export function compositionBody(values: Values, time: string | null): Record<str
   return body;
 }
 
-/** Sets the measurement of a day (it replaces that day's whole measurement; a weight also sets the day's body weight). */
-export async function saveComposition(day: string, values: Values, time: string | null): Promise<void> {
-  await request(`/gym/body-composition/${encodeURIComponent(day)}`, { method: 'PUT', body: compositionBody(values, time) });
+const addressOf = (day: string, time: string) => `/gym/body-composition/${encodeURIComponent(day)}/${encodeURIComponent(time)}`;
+
+/** Sets the measurement taken on a day at a minute (it replaces that one whole; a weight also sets the day's body weight when it is the day's latest). */
+export async function saveComposition(day: string, time: string, values: Values, source: Source = 'manual'): Promise<void> {
+  await request(addressOf(day, time), { method: 'PUT', body: compositionBody(values, source) });
 }
 
-export async function deleteComposition(day: string): Promise<void> {
-  await request(`/gym/body-composition/${encodeURIComponent(day)}`, { method: 'DELETE' });
+export async function deleteComposition(day: string, time: string): Promise<void> {
+  await request(addressOf(day, time), { method: 'DELETE' });
 }
 
 /** One figure of the measurements (newest first) as the oldest-first series the line chart draws; the figure is in `topWeightG`. */

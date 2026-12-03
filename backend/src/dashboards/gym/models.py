@@ -7,7 +7,7 @@ the finance tables': keep this file and the migration in step by hand.
 """
 
 import uuid
-from datetime import date, datetime, time
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -23,14 +23,13 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
-    Time,
     Uuid,
     false,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from src.dashboards.gym.composition_fields import RANGES
+from src.dashboards.gym.composition_fields import RANGES, SOURCES, TAPE_FIELDS, TAPE_RANGE
 
 SCHEMA = "gym"
 
@@ -226,17 +225,27 @@ class BodyMetric(GymBase):
 
 
 class BodyComposition(GymBase):
-    """One bioimpedance-scale measurement a day. Every figure is an integer (see
-    `composition_fields`) and optional; migration `dashboards_0040`."""
+    """One bioimpedance-scale measurement, keyed by the instant it was taken (several a day are
+    kept). `day` is that instant's date in the owner's zone, `source` says where it came from.
+    Every figure is an integer (see `composition_fields`) and optional; migration
+    `dashboards_0040`."""
 
     __tablename__ = "body_composition"
-    __table_args__ = tuple(
-        CheckConstraint(f"{name} BETWEEN {low} AND {high}", name=f"ck_body_composition_{name}")
-        for name, (low, high) in RANGES.items()
+    __table_args__ = (
+        CheckConstraint(
+            "source IN (" + ", ".join(f"'{name}'" for name in SOURCES) + ")",
+            name="ck_body_composition_source",
+        ),
+        Index("ix_body_composition_day", "day", "measured_at"),
+        *(
+            CheckConstraint(f"{name} BETWEEN {low} AND {high}", name=f"ck_body_composition_{name}")
+            for name, (low, high) in RANGES.items()
+        ),
     )
 
-    day: Mapped[date] = mapped_column(Date, primary_key=True)
-    measured_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    source: Mapped[str] = mapped_column(String(10), nullable=False, server_default="manual")
     weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     fat_mass_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     fat_pm: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -263,6 +272,38 @@ class BodyComposition(GymBase):
     left_leg_muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     right_leg_fat_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     right_leg_muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class BodyMeasurement(GymBase):
+    """Tape sizes of one day, whole millimetres, every one optional (see `TAPE_FIELDS`); one row
+    a day, a second put of the day replaces it. Migration `dashboards_0041`."""
+
+    __tablename__ = "body_measurement"
+    __table_args__ = tuple(
+        CheckConstraint(
+            f"{name} BETWEEN {TAPE_RANGE[0]} AND {TAPE_RANGE[1]}",
+            name=f"ck_body_measurement_{name}",
+        )
+        for name in TAPE_FIELDS
+    )
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    neck_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    shoulders_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    chest_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    waist_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hips_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    left_arm_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    right_arm_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    left_forearm_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    right_forearm_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    left_thigh_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    right_thigh_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    left_calf_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    right_calf_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -3,7 +3,7 @@ import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import { formatDate } from '../../../services/dashboards/dateFormat';
-import { compositionSeries, deleteComposition, formatChange, formatFigure, GROUPS, HEADLINE, SEGMENT_KEYS, SEGMENTS, TRENDS, type Composition, type FigureKey } from '../../../services/dashboards/gymComposition';
+import { compositionSeries, deleteComposition, latestPerDay, formatChange, formatFigure, GROUPS, HEADLINE, SEGMENT_KEYS, SEGMENTS, TRENDS, type Composition, type FigureKey } from '../../../services/dashboards/gymComposition';
 import type { SeriesPoint } from '../../../services/dashboards/gymApi';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
@@ -32,8 +32,10 @@ const GymComposition: React.FC<GymCompositionProps> = ({ compositions, today, on
   const { t, lang } = useDashboardLang();
   const c = t.gym.composition;
   const items = compositions.value ?? [];
-  const latest = items[0] ?? null;
-  const before = items[1] ?? null;
+  // The page shows the latest measurement of a day and compares it with the latest of the day before; the others stay in the list below.
+  const perDay = latestPerDay(items);
+  const latest = perDay[0] ?? null;
+  const before = perDay[1] ?? null;
   const [form, setForm] = useState<{ initial: Composition | null } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -44,14 +46,15 @@ const GymComposition: React.FC<GymCompositionProps> = ({ compositions, today, on
     await onChanged();
   };
 
-  const remove = async (target: string) => {
+  const remove = async (item: Composition) => {
+    const target = `${item.day} ${item.time}`;
     if (confirming !== target) {
       setConfirming(target);
       return;
     }
     setFailed(false);
     try {
-      await deleteComposition(target);
+      await deleteComposition(item.day, item.time);
     } catch {
       setFailed(true);
       return;
@@ -67,7 +70,7 @@ const GymComposition: React.FC<GymCompositionProps> = ({ compositions, today, on
   };
 
   const trend = (key: FigureKey) => {
-    const series = compositionSeries(items, key);
+    const series = compositionSeries(perDay, key);
     const known = series.flatMap((point) => (point.topWeightG === null ? [] : [{ day: point.day, value: point.topWeightG }]));
     if (known.length < 2) return null;
     const unit = unitText(key, c.units);
@@ -84,6 +87,7 @@ const GymComposition: React.FC<GymCompositionProps> = ({ compositions, today, on
   };
 
   const latestBlock = (current: Composition) => {
+    const sameDay = items.filter((item) => item.day === current.day).length - 1;
     const others = OTHERS.filter((key) => current.values[key] !== null);
     const hasSegments = SEGMENTS.some((segment) => current.values[SEGMENT_KEYS[segment].fat] !== null || current.values[SEGMENT_KEYS[segment].muscle] !== null);
     const cell = (value: number | null, key: FigureKey) => (value === null ? '-' : showFigure(value, key, c.units));
@@ -91,7 +95,8 @@ const GymComposition: React.FC<GymCompositionProps> = ({ compositions, today, on
     const trends = TRENDS.map(trend).filter((chart) => chart !== null);
     return (
       <>
-        <p className={styles.meta}>{current.time ? fill(c.measuredAt, { day: day(current.day), time: current.time }) : fill(c.measuredOn, { day: day(current.day) })}</p>
+        <p className={styles.meta}>{fill(c.measuredAt, { day: day(current.day), time: current.time })}</p>
+        {sameDay > 0 && <p className={styles.meta}>{fill(c.sameDay, { n: sameDay })}</p>}
         <div className={styles.headline}>
           {HEADLINE.map((key) => (
             <div key={key} className={styles.tile}>
@@ -159,6 +164,8 @@ const GymComposition: React.FC<GymCompositionProps> = ({ compositions, today, on
           <thead>
             <tr>
               <th scope="col">{t.gym.form.day}</th>
+              <th scope="col">{c.timeHeader}</th>
+              <th scope="col">{c.sourceHeader}</th>
               <th scope="col" className={styles.right}>
                 {c.figures.weightG}
               </th>
@@ -170,16 +177,23 @@ const GymComposition: React.FC<GymCompositionProps> = ({ compositions, today, on
           </thead>
           <tbody>
             {items.map((item) => (
-              <tr key={item.day}>
+              <tr key={`${item.day} ${item.time}`}>
                 <th scope="row">{item.day}</th>
+                <td className={styles.num}>{item.time}</td>
+                <td>{c.sources[item.source]}</td>
                 <td className={`${styles.right} ${styles.num}`}>{item.values.weightG === null ? '-' : showFigure(item.values.weightG, 'weightG', c.units)}</td>
                 <td className={`${styles.right} ${styles.num}`}>{item.values.fatPm === null ? '-' : showFigure(item.values.fatPm, 'fatPm', c.units)}</td>
                 <td className={styles.right}>
-                  <button type="button" className={styles.rowButton} aria-label={`${c.edit} ${item.day}`} onClick={() => setForm({ initial: item })}>
+                  <button type="button" className={styles.rowButton} aria-label={`${c.edit} ${item.day} ${item.time}`} onClick={() => setForm({ initial: item })}>
                     {c.edit}
                   </button>
-                  <button type="button" className={confirming === item.day ? styles.confirm : styles.rowButton} aria-label={`${confirming === item.day ? c.confirmDelete : c.delete} ${item.day}`} onClick={() => void remove(item.day)}>
-                    {confirming === item.day ? c.confirmDelete : c.delete}
+                  <button
+                    type="button"
+                    className={confirming === `${item.day} ${item.time}` ? styles.confirm : styles.rowButton}
+                    aria-label={`${confirming === `${item.day} ${item.time}` ? c.confirmDelete : c.delete} ${item.day} ${item.time}`}
+                    onClick={() => void remove(item)}
+                  >
+                    {confirming === `${item.day} ${item.time}` ? c.confirmDelete : c.delete}
                   </button>
                 </td>
               </tr>
@@ -220,7 +234,7 @@ const GymComposition: React.FC<GymCompositionProps> = ({ compositions, today, on
             </div>
           </>
         )}
-        {form && <CompositionForm key={form.initial?.day ?? 'new'} initial={form.initial} today={today} days={items.map((item) => item.day)} onSaved={saved} onCancel={() => setForm(null)} />}
+        {form && <CompositionForm key={form.initial ? `${form.initial.day} ${form.initial.time}` : 'new'} initial={form.initial} today={today} taken={items.map((item) => `${item.day} ${item.time}`)} onSaved={saved} onCancel={() => setForm(null)} />}
         {latest && latestBlock(latest)}
         {items.length > 0 && history()}
       </div>

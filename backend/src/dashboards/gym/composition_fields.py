@@ -34,3 +34,26 @@ for _segment in SEGMENTS:
     RANGES[f"{_segment}_muscle_g"] = (0, 200_000)
 
 FIELDS = tuple(RANGES)
+
+# Where a measurement came from: typed or logged by hand, read from a scale's report, or brought
+# by an automatic import. The migration repeats the list in a check constraint.
+SOURCES = ("manual", "upload", "import")
+
+# The tape sizes of `gym.body_measurement`, all whole millimetres in one common range (10 cm to
+# 3 m). The migration `dashboards_0041` repeats the names and the range by hand.
+TAPE_RANGE = (100, 3000)
+TAPE_FIELDS = (
+    "neck_mm",
+    "shoulders_mm",
+    "chest_mm",
+    "waist_mm",
+    "hips_mm",
+    "left_arm_mm",
+    "right_arm_mm",
+    "left_forearm_mm",
+    "right_forearm_mm",
+    "left_thigh_mm",
+    "right_thigh_mm",
+    "left_calf_mm",
+    "right_calf_mm",
+)

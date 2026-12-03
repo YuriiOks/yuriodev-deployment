@@ -53,6 +53,8 @@ TOOLS = {
     "gym_log_body_weight",
     "gym_log_body_composition",
     "gym_body_composition",
+    "gym_log_body_measurements",
+    "gym_body_measurements",
     "gym_profile",
     "gym_set_profile",
 }

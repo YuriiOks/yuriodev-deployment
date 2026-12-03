@@ -1,16 +1,22 @@
 """Body-composition measurements from a bioimpedance scale (`gym.body_composition`, migration
-`dashboards_0040`): one a day, every figure an optional integer (see `composition_fields` for the
-units and ranges). Putting a day again replaces the whole measurement (a figure left out becomes
-empty). A measurement with a weight also sets that day's body-weight entry in the same
-transaction, and `service.put_body_weight` keeps a measurement's weight in step with the log, so
-the two never disagree. Deleting a measurement leaves the body-weight entry alone.
+`dashboards_0040`): every measurement is kept, keyed by the instant it was taken (day and
+minute in the owner's zone), so a scale used up to three times a day, or an automatic import
+later, adds rows instead of replacing the day. Every figure is an optional integer (see
+`composition_fields` for the units and ranges); `source` is manual, upload or import. Putting
+the same minute again replaces that measurement whole (a figure left out becomes empty). The page
+shows the latest measurement of a day. A measurement with a weight sets that day's body-weight
+entry in the same transaction when it is the day's latest one with a weight, and
+`service.put_body_weight` keeps that latest measurement's weight in step with the log, so the two
+never disagree. Deleting a measurement leaves the body-weight entry alone.
 """
 
 import datetime as dt
+import re
 from collections.abc import Sequence
-from typing import Any, Self
+from typing import Any, Literal, Self
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,7 +40,6 @@ class Figures(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    time: dt.time | None = None
     weight_g: int | None = _figure("weight_g")
     fat_mass_g: int | None = _figure("fat_mass_g")
     fat_pm: int | None = _figure("fat_pm")
@@ -63,30 +68,39 @@ class Figures(BaseModel):
     right_leg_muscle_g: int | None = _figure("right_leg_muscle_g")
 
 
-class CompositionIn(Figures):
-    """The body of `PUT /body-composition/{day}`: the day is the address, the minute is kept and
-    the seconds dropped."""
+Source = Literal["manual", "upload", "import"]
 
-    @field_validator("time")
-    @classmethod
-    def _minute(cls, value: dt.time | None) -> dt.time | None:
-        return None if value is None else value.replace(second=0, microsecond=0, tzinfo=None)
+
+class CompositionIn(Figures):
+    """The body of `PUT /body-composition/{day}/{time}`: the day and the minute are the address."""
+
+    source: Source = "manual"
 
 
 class CompositionOut(Figures):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     day: dt.date
+    time: dt.time
+    measured_at: dt.datetime
+    source: Source
     updated_at: dt.datetime
 
     @field_serializer("time")
-    def _clock(self, value: dt.time | None) -> str | None:
-        return None if value is None else value.strftime("%H:%M")
+    def _clock(self, value: dt.time) -> str:
+        return value.strftime("%H:%M")
 
     @classmethod
-    def from_row(cls, row: BodyComposition) -> Self:
+    def from_row(cls, row: BodyComposition, zone: ZoneInfo) -> Self:
         figures = {name: getattr(row, name) for name in FIELDS}
-        return cls(day=row.day, time=row.measured_time, updated_at=row.updated_at, **figures)
+        return cls(
+            day=row.day,
+            time=row.measured_at.astimezone(zone).time().replace(tzinfo=None),
+            measured_at=row.measured_at,
+            source=row.source,  # type: ignore[arg-type]
+            updated_at=row.updated_at,
+            **figures,
+        )
 
 
 class CompositionsOut(BaseModel):
@@ -112,6 +126,22 @@ def parse_day(raw: str) -> dt.date:
     return day
 
 
+CLOCK = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+
+
+def parse_time(raw: str) -> dt.time:
+    """A minute of the day from an address (`HH:MM`); anything else is 404."""
+    found = CLOCK.fullmatch(raw)
+    if found is None:
+        raise _not_found()
+    return dt.time(int(found[1]), int(found[2]))
+
+
+def instant(day: dt.date, clock: dt.time, zone: ZoneInfo) -> dt.datetime:
+    """The moment a day and minute in the owner's zone name, as UTC."""
+    return dt.datetime.combine(day, clock, tzinfo=zone).astimezone(dt.UTC)
+
+
 @guarded
 async def list_compositions(
     session: AsyncSession,
@@ -129,12 +159,13 @@ async def list_compositions(
         query = query.where(BodyComposition.day >= start)
     if end is not None:
         query = query.where(BodyComposition.day <= end)
-    return (await session.scalars(query.order_by(BodyComposition.day.desc()).limit(limit))).all()
+    newest_first = query.order_by(BodyComposition.measured_at.desc()).limit(limit)
+    return (await session.scalars(newest_first)).all()
 
 
 @guarded
 async def latest_composition(session: AsyncSession) -> BodyComposition:
-    newest = select(BodyComposition).order_by(BodyComposition.day.desc()).limit(1)
+    newest = select(BodyComposition).order_by(BodyComposition.measured_at.desc()).limit(1)
     row = await session.scalar(newest)
     if row is None:
         raise _not_found()
@@ -143,33 +174,55 @@ async def latest_composition(session: AsyncSession) -> BodyComposition:
 
 @guarded
 async def put_composition(
-    session: AsyncSession, day: dt.date, body: CompositionIn, now: dt.datetime
+    session: AsyncSession,
+    day: dt.date,
+    clock: dt.time,
+    body: CompositionIn,
+    now: dt.datetime,
+    zone: ZoneInfo,
 ) -> tuple[BodyComposition, bool]:
-    """Set the measurement of a day; the second value is true when the day was new. A weight
-    also sets the day's body-weight entry."""
-    row = await session.get(BodyComposition, day)
+    """Set the measurement taken at a day and minute; the second value is true when it was new.
+    A weight also sets the day's body-weight entry when this is the day's latest measurement
+    with a weight."""
+    at = instant(day, clock, zone)
+    row = await session.get(BodyComposition, at)
     created = row is None
     if row is None:
-        row = BodyComposition(day=day)
+        row = BodyComposition(measured_at=at)
         session.add(row)
     for name in FIELDS:
         setattr(row, name, getattr(body, name))
-    row.measured_time = body.time
+    row.day = day
+    row.source = body.source
     row.updated_at = now
     if body.weight_g is not None:
-        metric = await session.get(BodyMetric, day)
-        if metric is None:
-            session.add(BodyMetric(day=day, weight_g=body.weight_g, updated_at=now))
-        else:
-            metric.weight_g = body.weight_g
-            metric.updated_at = now
+        await session.flush()
+        if await latest_weighed_at(session, day) == at:
+            metric = await session.get(BodyMetric, day)
+            if metric is None:
+                session.add(BodyMetric(day=day, weight_g=body.weight_g, updated_at=now))
+            else:
+                metric.weight_g = body.weight_g
+                metric.updated_at = now
     await session.commit()
     return row, created
 
 
+async def latest_weighed_at(session: AsyncSession, day: dt.date) -> dt.datetime | None:
+    """When the day's latest measurement with a weight was taken."""
+    return await session.scalar(
+        select(BodyComposition.measured_at)
+        .where(BodyComposition.day == day, BodyComposition.weight_g.is_not(None))
+        .order_by(BodyComposition.measured_at.desc())
+        .limit(1)
+    )
+
+
 @guarded
-async def delete_composition(session: AsyncSession, day: dt.date) -> None:
-    row = await session.get(BodyComposition, day)
+async def delete_composition(
+    session: AsyncSession, day: dt.date, clock: dt.time, zone: ZoneInfo
+) -> None:
+    row = await session.get(BodyComposition, instant(day, clock, zone))
     if row is None:
         raise _not_found()
     await session.delete(row)

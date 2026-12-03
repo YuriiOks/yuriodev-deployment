@@ -1121,7 +1121,7 @@ describe('the Gym page: without live data and for assistive technology', () => {
     renderAt(PATH);
     await panel('History');
     const headings = within(main()).getAllByRole('heading', { level: 2 });
-    const names = ['Body map', 'Muscle', 'This week', 'Body composition', 'Last workout', 'Log a workout', 'Progress', 'History', 'Head picture', 'About you'];
+    const names = ['Body map', 'Muscle', 'This week', 'Body composition', 'Body measurements', 'Last workout', 'Log a workout', 'Progress', 'History', 'Head picture', 'About you'];
     expect(headings.map((heading) => heading.textContent)).toEqual(names);
     for (const name of names) {
       expect(within(main()).getByRole('region', { name })).toBeInTheDocument();
@@ -1320,7 +1320,7 @@ describe('the Gym page: the side of the head, for the 3D view only', () => {
   }, 20000);
 });
 
-const measurement = (day: string, extra: Record<string, unknown>) => ({ day, time: null, updated_at: `${day}T08:00:00Z`, ...extra });
+const measurement = (day: string, extra: Record<string, unknown>) => ({ day, time: '08:00', source: 'manual', updated_at: `${day}T08:00:00Z`, ...extra });
 
 const LATEST = measurement('2026-11-20', {
   time: '07:45',
@@ -1394,8 +1394,8 @@ describe('the Gym page: body composition', () => {
     await user.click(block.getByRole('button', { name: 'Save the measurement' }));
     await waitFor(() => expect(api.callsTo('PUT', '/gym/body-composition/')).toHaveLength(1));
     const put = api.callsTo('PUT', '/gym/body-composition/')[0];
-    expect(put.path).toMatch(/\/gym\/body-composition\/\d{4}-\d{2}-\d{2}$/);
-    expect(put.body).toEqual({ weight_g: 81200, fat_pm: 224, visceral_fat: 8, left_arm_fat_g: 1500 });
+    expect(put.path).toMatch(/\/gym\/body-composition\/\d{4}-\d{2}-\d{2}\/\d{2}%3A\d{2}$/);
+    expect(put.body).toEqual({ source: 'manual', weight_g: 81200, fat_pm: 224, visceral_fat: 8, left_arm_fat_g: 1500 });
     // The measurement is shown, and the body-weight log and the summary were asked for again.
     expect((await block.findAllByText('81.2 kg')).length).toBeGreaterThan(0);
     await waitFor(() => expect(api.callsTo('GET', '/gym/body-weight').length).toBeGreaterThan(1));
@@ -1420,15 +1420,46 @@ describe('the Gym page: body composition', () => {
     const api = setup({ gym: { compositions: [LATEST, EARLIER] } as Partial<GymData> });
     renderAt(PATH);
     const block = await panel('Body composition');
-    await user.click(await block.findByRole('button', { name: 'Edit 2026-11-10' }));
+    await user.click(await block.findByRole('button', { name: 'Edit 2026-11-10 08:00' }));
     const weight = block.getByLabelText('Weight, kg');
     expect(weight).toHaveValue('80.4');
-    expect(block.getByLabelText('Time')).toHaveValue('');
+    expect(block.getByLabelText('Time')).toHaveValue('08:00');
     await user.clear(weight);
     await user.type(weight, '80.6');
     await user.click(block.getByRole('button', { name: 'Save the measurement' }));
-    await waitFor(() => expect(api.callsTo('PUT', '/gym/body-composition/2026-11-10')).toHaveLength(1));
-    expect(api.callsTo('PUT', '/gym/body-composition/2026-11-10')[0].body).toEqual({ weight_g: 80600, fat_pm: 230, skeletal_muscle_g: 36500, visceral_fat: 8 });
+    await waitFor(() => expect(api.callsTo('PUT', '/gym/body-composition/2026-11-10/08%3A00')).toHaveLength(1));
+    expect(api.callsTo('PUT', '/gym/body-composition/2026-11-10/08%3A00')[0].body).toEqual({ source: 'manual', weight_g: 80600, fat_pm: 230, skeletal_muscle_g: 36500, visceral_fat: 8 });
+    expect(api.callsTo('DELETE', '/gym/body-composition/')).toHaveLength(0);
+  });
+
+  it('moving a measurement to another minute saves the new one and removes the old one', async () => {
+    const user = userEvent.setup();
+    const api = setup({ gym: { compositions: [LATEST, EARLIER] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    await user.click(await block.findByRole('button', { name: 'Edit 2026-11-10 08:00' }));
+    fireEvent.change(block.getByLabelText('Time'), { target: { value: '09:15' } });
+    await user.click(block.getByRole('button', { name: 'Save the measurement' }));
+    await waitFor(() => expect(api.callsTo('PUT', '/gym/body-composition/2026-11-10/09%3A15')).toHaveLength(1));
+    await waitFor(() => expect(api.callsTo('DELETE', '/gym/body-composition/2026-11-10/08%3A00')).toHaveLength(1));
+  });
+
+  it('shows the latest measurement of the day, keeps the others in the list and compares with the day before', async () => {
+    const user = userEvent.setup();
+    const evening = measurement('2026-11-20', { time: '21:30', source: 'import', weight_g: 81000, fat_pm: 221 });
+    setup({ gym: { compositions: [evening, LATEST, EARLIER] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    expect(await block.findByText('Measured on 20 Nov at 21:30')).toBeInTheDocument();
+    expect(block.getByText('1 more the same day, in the list below')).toBeInTheDocument();
+    expect(block.getByText('+0.6 kg since 10 Nov')).toBeInTheDocument();
+    expect(block.getByText('-0.9% since 10 Nov')).toBeInTheDocument();
+    // One point per day in the lines, and every measurement in the list with its time and source.
+    expect(block.getAllByRole('img').map((chart) => chart.getAttribute('aria-label'))[0]).toContain('2 measurements');
+    await user.click(block.getByText('All measurements'));
+    expect(block.getByRole('button', { name: 'Edit 2026-11-20 21:30' })).toBeInTheDocument();
+    expect(block.getByRole('button', { name: 'Edit 2026-11-20 07:45' })).toBeInTheDocument();
+    expect(block.getByText('Import')).toBeInTheDocument();
   });
 
   it('says a day that has a measurement is replaced whole', async () => {
@@ -1437,9 +1468,12 @@ describe('the Gym page: body composition', () => {
     renderAt(PATH);
     const block = await panel('Body composition');
     await user.click(await block.findByRole('button', { name: 'Add a measurement' }));
-    expect(block.queryByText('A measurement of this day exists: saving replaces it whole.')).toBeNull();
+    expect(block.queryByText('A measurement at this day and time exists: saving replaces it whole.')).toBeNull();
     fireEvent.change(block.getByLabelText('Day'), { target: { value: '2026-11-20' } });
-    expect(block.getByText('A measurement of this day exists: saving replaces it whole.')).toBeInTheDocument();
+    fireEvent.change(block.getByLabelText('Time'), { target: { value: '07:45' } });
+    expect(block.getByText('A measurement at this day and time exists: saving replaces it whole.')).toBeInTheDocument();
+    fireEvent.change(block.getByLabelText('Time'), { target: { value: '07:46' } });
+    expect(block.queryByText('A measurement at this day and time exists: saving replaces it whole.')).toBeNull();
   });
 
   it('deletes only after a second click on the same button', async () => {
@@ -1447,11 +1481,11 @@ describe('the Gym page: body composition', () => {
     const api = setup({ gym: { compositions: [LATEST, EARLIER] } as Partial<GymData> });
     renderAt(PATH);
     const block = await panel('Body composition');
-    await user.click(await block.findByRole('button', { name: 'Delete 2026-11-10' }));
+    await user.click(await block.findByRole('button', { name: 'Delete 2026-11-10 08:00' }));
     expect(api.callsTo('DELETE', '/gym/body-composition/')).toHaveLength(0);
-    await user.click(block.getByRole('button', { name: 'Delete for sure 2026-11-10' }));
-    await waitFor(() => expect(api.callsTo('DELETE', '/gym/body-composition/2026-11-10')).toHaveLength(1));
-    await waitFor(() => expect(block.queryByRole('button', { name: 'Edit 2026-11-10' })).toBeNull());
+    await user.click(block.getByRole('button', { name: 'Delete for sure 2026-11-10 08:00' }));
+    await waitFor(() => expect(api.callsTo('DELETE', '/gym/body-composition/2026-11-10/08%3A00')).toHaveLength(1));
+    await waitFor(() => expect(block.queryByRole('button', { name: 'Edit 2026-11-10 08:00' })).toBeNull());
   });
 
   it('speaks Russian when the language is Russian', async () => {
@@ -1460,5 +1494,110 @@ describe('the Gym page: body composition', () => {
     const block = await panel('Состав тела');
     expect(await block.findByText(/^Замер .+ в 07:45$/)).toBeInTheDocument();
     expect(block.getByText('1790 ккал')).toBeInTheDocument();
+  });
+});
+
+const tape = (day: string, extra: Record<string, unknown>) => ({ day, updated_at: `${day}T08:00:00Z`, ...extra });
+const TAPE_NOW = tape('2026-11-18', { neck_mm: 385, chest_mm: 1010, waist_mm: 840 });
+const TAPE_BEFORE = tape('2026-11-08', { neck_mm: 385, chest_mm: 1005, waist_mm: 852 });
+
+describe('the Gym page: body measurements', () => {
+  it('says so when there is none, and offers the first', async () => {
+    setup();
+    renderAt(PATH);
+    const block = await panel('Body measurements');
+    expect(await block.findByText('No tape measurements yet. Add the first one.')).toBeInTheDocument();
+    expect(block.getByRole('button', { name: 'Add the first sizes' })).toBeInTheDocument();
+  });
+
+  it('shows the latest sizes in centimetres with the change since the one before, and a line for the picked size', async () => {
+    const user = userEvent.setup();
+    setup({ gym: { measurements: [TAPE_NOW, TAPE_BEFORE] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body measurements');
+    expect(await block.findByText('Measured on 18 Nov')).toBeInTheDocument();
+    expect(block.getByText('84 cm')).toBeInTheDocument();
+    expect(block.getByText('(-1.2 cm since 8 Nov)')).toBeInTheDocument();
+    expect(block.getByText('(+0.5 cm since 8 Nov)')).toBeInTheDocument();
+    // An unchanged size shows no change, a size the day did not have is not listed.
+    expect(block.getAllByText(/since/)).toHaveLength(2);
+    expect(block.queryByText('Hips')).toBeNull();
+    expect(block.getByRole('img')).toHaveAttribute('aria-label', 'Waist, cm: 2 measurements, from 8 Nov to 18 Nov, first 85.2, last 84');
+    await user.selectOptions(block.getByLabelText('Measure'), 'Chest');
+    expect(block.getByRole('img')).toHaveAttribute('aria-label', 'Chest, cm: 2 measurements, from 8 Nov to 18 Nov, first 100.5, last 101');
+    // Numbers only: no verdict.
+    expect(block.queryByText(/healthy|normal|optimal|good|bad|should/i)).toBeNull();
+  });
+
+  it('draws no line from a single measurement', async () => {
+    setup({ gym: { measurements: [TAPE_NOW] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body measurements');
+    expect(await block.findByText('Measured on 18 Nov')).toBeInTheDocument();
+    expect(block.queryByRole('img')).toBeNull();
+    expect(block.getByText('One measurement of this size so far. The line starts with the second.')).toBeInTheDocument();
+  });
+
+  it('saves the typed centimetres as exact millimetres', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const block = await panel('Body measurements');
+    await user.click(await block.findByRole('button', { name: 'Add the first sizes' }));
+    await user.type(block.getByLabelText('Neck, cm'), '38.5');
+    await user.type(block.getByLabelText('Waist, cm'), '84,5');
+    await user.click(block.getByRole('button', { name: 'Save the sizes' }));
+    await waitFor(() => expect(api.callsTo('PUT', '/gym/body-measurements/')).toHaveLength(1));
+    const put = api.callsTo('PUT', '/gym/body-measurements/')[0];
+    expect(put.path).toMatch(/\/gym\/body-measurements\/\d{4}-\d{2}-\d{2}$/);
+    expect(put.body).toEqual({ neck_mm: 385, waist_mm: 845 });
+    expect(await block.findByText('84.5 cm')).toBeInTheDocument();
+    expect(block.queryByRole('form')).toBeNull();
+  });
+
+  it('names the sizes that are not numbers and sends nothing', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const block = await panel('Body measurements');
+    await user.click(await block.findByRole('button', { name: 'Add the first sizes' }));
+    await user.type(block.getByLabelText('Waist, cm'), 'wide');
+    await user.type(block.getByLabelText('Neck, cm'), '5');
+    await user.click(block.getByRole('button', { name: 'Save the sizes' }));
+    expect(await block.findByRole('alert')).toHaveTextContent('Check these sizes: Neck, Waist.');
+    expect(api.callsTo('PUT', '/gym/body-measurements/')).toHaveLength(0);
+  });
+
+  it('edits a row whole, says a day with sizes is replaced, and deletes only after a second click', async () => {
+    const user = userEvent.setup();
+    const api = setup({ gym: { measurements: [TAPE_NOW, TAPE_BEFORE] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body measurements');
+    await user.click(await block.findByRole('button', { name: 'Edit 2026-11-08' }));
+    const waist = block.getByLabelText('Waist, cm');
+    expect(waist).toHaveValue('85.2');
+    expect(block.queryByText('Sizes of this day exist: saving replaces them whole.')).toBeNull();
+    fireEvent.change(block.getByLabelText('Day'), { target: { value: '2026-11-18' } });
+    expect(block.getByText('Sizes of this day exist: saving replaces them whole.')).toBeInTheDocument();
+    fireEvent.change(block.getByLabelText('Day'), { target: { value: '2026-11-08' } });
+    await user.clear(waist);
+    await user.type(waist, '85');
+    await user.click(block.getByRole('button', { name: 'Save the sizes' }));
+    await waitFor(() => expect(api.callsTo('PUT', '/gym/body-measurements/2026-11-08')).toHaveLength(1));
+    expect(api.callsTo('PUT', '/gym/body-measurements/2026-11-08')[0].body).toEqual({ neck_mm: 385, chest_mm: 1005, waist_mm: 850 });
+
+    await user.click(await block.findByRole('button', { name: 'Delete 2026-11-08' }));
+    expect(api.callsTo('DELETE', '/gym/body-measurements/')).toHaveLength(0);
+    await user.click(block.getByRole('button', { name: 'Delete for sure 2026-11-08' }));
+    await waitFor(() => expect(api.callsTo('DELETE', '/gym/body-measurements/2026-11-08')).toHaveLength(1));
+    await waitFor(() => expect(block.queryByRole('button', { name: 'Edit 2026-11-08' })).toBeNull());
+  });
+
+  it('speaks Russian when the language is Russian', async () => {
+    setup({ gym: { measurements: [TAPE_NOW] } as Partial<GymData> }, 'ru');
+    renderAt(PATH);
+    const block = await panel('Размеры тела');
+    expect(await block.findByText('Талия')).toBeInTheDocument();
+    expect(block.getByText('84 см')).toBeInTheDocument();
   });
 });

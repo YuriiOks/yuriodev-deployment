@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import { fill } from '../../../services/dashboards/calendarLabels';
-import { emptyValues, formatFigure, GROUPS, parseFigure, saveComposition, SEGMENT_KEYS, SEGMENTS, type Composition, type FigureKey, type Values } from '../../../services/dashboards/gymComposition';
+import { deleteComposition, emptyValues, formatFigure, GROUPS, parseFigure, saveComposition, SEGMENT_KEYS, SEGMENTS, type Composition, type FigureKey, type Values } from '../../../services/dashboards/gymComposition';
 import { unitText } from './compositionText';
 import styles from './Composition.module.css';
 
@@ -10,8 +10,8 @@ export interface CompositionFormProps {
   readonly initial: Composition | null;
   /** The day a new measurement starts on. */
   readonly today: string;
-  /** The days that already have a measurement: choosing one of them replaces it. */
-  readonly days: readonly string[];
+  /** The "day time" keys that already have a measurement: choosing one of them replaces it. */
+  readonly taken: readonly string[];
   readonly onSaved: () => Promise<void>;
   readonly onCancel: () => void;
 }
@@ -31,15 +31,16 @@ const typedFrom = (values: Values): Typed => {
 };
 
 /** The add and edit form: the day and time, then every figure in collapsible groups. Every figure is optional; what is typed is read by integer maths. */
-const CompositionForm: React.FC<CompositionFormProps> = ({ initial, today, days, onSaved, onCancel }) => {
+const CompositionForm: React.FC<CompositionFormProps> = ({ initial, today, taken, onSaved, onCancel }) => {
   const { t } = useDashboardLang();
   const c = t.gym.composition;
   const [day, setDay] = useState(initial?.day ?? today);
-  const [time, setTime] = useState(initial?.time ?? '');
+  const [time, setTime] = useState(() => initial?.time ?? new Date().toTimeString().slice(0, 5));
   const [typed, setTyped] = useState<Typed>(() => typedFrom(initial?.values ?? emptyValues()));
   const [problem, setProblem] = useState<{ kind: 'day' | 'time' | 'failed' } | { kind: 'figures'; names: string } | null>(null);
   const [saving, setSaving] = useState(false);
-  const replaces = days.includes(day) && initial?.day !== day;
+  const own = initial ? `${initial.day} ${initial.time}` : null;
+  const replaces = taken.includes(`${day} ${time}`) && `${day} ${time}` !== own;
 
   const input = (key: FigureKey) => {
     const unit = unitText(key, c.units);
@@ -57,7 +58,7 @@ const CompositionForm: React.FC<CompositionFormProps> = ({ initial, today, days,
       setProblem({ kind: 'day' });
       return;
     }
-    if (time !== '' && !TIME.test(time)) {
+    if (!TIME.test(time)) {
       setProblem({ kind: 'time' });
       return;
     }
@@ -75,7 +76,9 @@ const CompositionForm: React.FC<CompositionFormProps> = ({ initial, today, days,
     setProblem(null);
     setSaving(true);
     try {
-      await saveComposition(day, values, time === '' ? null : time);
+      await saveComposition(day, time, values, initial?.source ?? 'manual');
+      // Moving a measurement to another day or minute saves the new one and removes the old one.
+      if (initial && `${day} ${time}` !== own) await deleteComposition(initial.day, initial.time);
     } catch {
       setProblem({ kind: 'failed' });
       setSaving(false);

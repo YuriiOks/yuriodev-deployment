@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compositionBody, compositionSeries, emptyValues, FIGURES, formatChange, formatFigure, parseCompositions, parseFigure, type Composition } from './gymComposition';
+import { compositionBody, compositionSeries, emptyValues, FIGURES, formatChange, formatFigure, latestPerDay, parseCompositions, parseFigure, type Composition } from './gymComposition';
 
 // Every figure here is invented.
 
@@ -70,12 +70,19 @@ describe('the answer and the request', () => {
 
   it('sends only the known figures, under their wire names', () => {
     const values = { ...emptyValues(), weightG: 81200, fatPm: 224, trunkMuscleG: 28400 };
-    expect(compositionBody(values, '07:45')).toEqual({ time: '07:45', weight_g: 81200, fat_pm: 224, trunk_muscle_g: 28400 });
-    expect(compositionBody(emptyValues(), null)).toEqual({});
+    expect(compositionBody(values)).toEqual({ source: 'manual', weight_g: 81200, fat_pm: 224, trunk_muscle_g: 28400 });
+    expect(compositionBody(emptyValues(), 'import')).toEqual({ source: 'import' });
+  });
+
+  it('shows the latest measurement of each day and keeps the order', () => {
+    const at = (day: string, time: string): Composition => ({ day, time, source: 'manual', values: emptyValues() });
+    const items = [at('2026-11-20', '21:00'), at('2026-11-20', '07:45'), at('2026-11-18', '08:00')];
+    expect(latestPerDay(items).map((item) => `${item.day} ${item.time}`)).toEqual(['2026-11-20 21:00', '2026-11-18 08:00']);
+    expect(latestPerDay([])).toEqual([]);
   });
 
   it('turns newest-first measurements into an oldest-first series of one figure', () => {
-    const at = (day: string, fat: number | null): Composition => ({ day, time: null, values: { ...emptyValues(), fatPm: fat } });
+    const at = (day: string, fat: number | null): Composition => ({ day, time: '07:45', source: 'manual', values: { ...emptyValues(), fatPm: fat } });
     const series = compositionSeries([at('2026-11-20', 224), at('2026-11-10', null), at('2026-11-01', 230)], 'fatPm');
     expect(series.map((point) => [point.day, point.topWeightG])).toEqual([['2026-11-01', 230], ['2026-11-10', null], ['2026-11-20', 224]]);
   });

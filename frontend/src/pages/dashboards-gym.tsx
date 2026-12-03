@@ -5,6 +5,7 @@ import { pagePath } from '../data/site';
 import GymBody from '../components/dashboards/Gym/GymBody';
 import type { HeadPhotoView } from '../components/dashboards/Gym/BodyMap';
 import GymComposition from '../components/dashboards/Gym/GymComposition';
+import GymMeasurements from '../components/dashboards/Gym/GymMeasurements';
 import GymHeadPhoto from '../components/dashboards/Gym/GymHeadPhoto';
 import GymHistory from '../components/dashboards/Gym/GymHistory';
 import GymLast from '../components/dashboards/Gym/GymLast';
@@ -16,7 +17,7 @@ import GymWeek from '../components/dashboards/Gym/GymWeek';
 import SourceTabs from '../components/dashboards/SourceTabs/SourceTabs';
 import SpaceHero from '../components/dashboards/SpaceHero/SpaceHero';
 import { useDashboardMode } from '../hooks/useDashboardMode';
-import { useBodyWeights, useCompositions, useExercises, useGymSummary, useMuscleDetail, usePhotos, useProfile, useWorkouts } from '../hooks/useGym';
+import { useBodyWeights, useCompositions, useExercises, useGymSummary, useMeasurements, useMuscleDetail, usePhotos, useProfile, useWorkouts } from '../hooks/useGym';
 import { usePageTitle } from '../hooks/usePageTitle';
 import type { MuscleId, Workout } from '../services/dashboards/gymApi';
 import { mostRecentMuscle } from '../services/dashboards/gymModel';
@@ -50,6 +51,7 @@ const DashboardsGym = () => {
   const workouts = useWorkouts(live);
   const bodyWeights = useBodyWeights(live);
   const compositions = useCompositions(live);
+  const measurements = useMeasurements(live);
   const profile = useProfile(live);
   const photos = usePhotos(live);
   // The side of the head is for the 3D view only; the 2D figure ignores it.
@@ -111,6 +113,7 @@ const DashboardsGym = () => {
             </div>
           </div>
           <GymComposition compositions={compositions} today={today} onChanged={compositionChanged} />
+          <GymMeasurements measurements={measurements} today={today} onChanged={measurements.reload} />
           <GymLast workouts={workouts} exercises={exercises.value ?? []} onEdit={setEditing} />
           <GymLog exercises={exercises} workouts={workouts.workouts} limitations={profile.value?.limitations ?? null} editing={editing} today={today} onCancelEdit={() => setEditing(null)} onSaved={saved} onExerciseAdded={exercises.reload} />
           <GymProgress summary={summary} bodyWeights={bodyWeights} />

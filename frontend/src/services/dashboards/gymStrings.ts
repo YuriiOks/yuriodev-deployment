@@ -1,4 +1,5 @@
-import type { FigureKey, Segment } from './gymComposition';
+import type { FigureKey, Segment, Source } from './gymComposition';
+import type { TapeKey } from './gymMeasurements';
 import type { Equipment, MuscleGroup, MuscleId, WorkoutKind } from './gymApi';
 
 /** The words of the Gym page (both languages). Every text differs between the two (strings.test.ts holds it). */
@@ -274,6 +275,46 @@ export interface GymStrings {
     readonly badDay: string;
     /** '{names}' of the figures that are not numbers or out of range. */
     readonly badFigures: string;
+    readonly sourceHeader: string;
+    readonly sources: Readonly<Record<Source, string>>;
+    readonly timeHeader: string;
+    /** '{n}' other measurements the same day, kept below. */
+    readonly sameDay: string;
+  };
+  readonly measurements: {
+    readonly title: string;
+    readonly none: string;
+    readonly failed: string;
+    readonly add: string;
+    readonly addFirst: string;
+    /** '{day}' of the latest measurement. */
+    readonly measuredOn: string;
+    /** '{delta}' signed in cm, '{day}' of the measurement compared with. */
+    readonly since: string;
+    readonly unit: string;
+    readonly names: Readonly<Record<TapeKey, string>>;
+    readonly trendTitle: string;
+    readonly pick: string;
+    /** '{what}', '{n}' measurements, '{from}', '{to}', '{first}', '{last}'. */
+    readonly chartLabel: string;
+    readonly oneOnly: string;
+    readonly allTitle: string;
+    readonly edit: string;
+    readonly delete: string;
+    readonly confirmDelete: string;
+    readonly formTitle: string;
+    readonly formTitleEdit: string;
+    readonly day: string;
+    readonly replaces: string;
+    readonly hint: string;
+    readonly save: string;
+    readonly saving: string;
+    readonly cancel: string;
+    readonly saveFailed: string;
+    readonly deleteFailed: string;
+    readonly badDay: string;
+    /** '{names}' of the sizes that are not numbers or out of range. */
+    readonly badSizes: string;
   };
   readonly progress: {
     readonly title: string;
@@ -638,7 +679,7 @@ export const GYM_EN: GymStrings = {
     formTitleEdit: 'Edit the measurement',
     day: 'Day',
     time: 'Time',
-    replaces: 'A measurement of this day exists: saving replaces it whole.',
+    replaces: 'A measurement at this day and time exists: saving replaces it whole.',
     groups: { main: 'Main figures', makeup: 'Body make-up', other: 'Other figures', segments: 'Segments' },
     hint: 'Every figure is optional. A weight also sets that day\'s body weight.',
     save: 'Save the measurement',
@@ -649,6 +690,55 @@ export const GYM_EN: GymStrings = {
     deleteFailed: 'Could not delete the measurement. Try again.',
     badDay: 'Pick the day.',
     badFigures: 'Check these figures: {names}.',
+    sourceHeader: 'Source',
+    sources: { manual: 'By hand', upload: 'Report', import: 'Import' },
+    timeHeader: 'Time',
+    sameDay: '{n} more the same day, in the list below',
+  },
+  measurements: {
+    title: 'Body measurements',
+    none: 'No tape measurements yet. Add the first one.',
+    failed: 'Could not load the measurements.',
+    add: 'Add sizes',
+    addFirst: 'Add the first sizes',
+    measuredOn: 'Measured on {day}',
+    since: '{delta} since {day}',
+    unit: 'cm',
+    names: {
+      neckMm: 'Neck',
+      shouldersMm: 'Shoulders',
+      chestMm: 'Chest',
+      waistMm: 'Waist',
+      hipsMm: 'Hips',
+      leftArmMm: 'Left upper arm',
+      rightArmMm: 'Right upper arm',
+      leftForearmMm: 'Left forearm',
+      rightForearmMm: 'Right forearm',
+      leftThighMm: 'Left thigh',
+      rightThighMm: 'Right thigh',
+      leftCalfMm: 'Left calf',
+      rightCalfMm: 'Right calf',
+    },
+    trendTitle: 'Over time',
+    pick: 'Measure',
+    chartLabel: '{what}: {n} measurements, from {from} to {to}, first {first}, last {last}',
+    oneOnly: 'One measurement of this size so far. The line starts with the second.',
+    allTitle: 'All measurements',
+    edit: 'Edit',
+    delete: 'Delete',
+    confirmDelete: 'Delete for sure',
+    formTitle: 'New sizes',
+    formTitleEdit: 'Edit the sizes',
+    day: 'Day',
+    replaces: 'Sizes of this day exist: saving replaces them whole.',
+    hint: 'Every size is optional, in centimetres.',
+    save: 'Save the sizes',
+    saving: 'Saving ...',
+    cancel: 'Cancel',
+    saveFailed: 'Could not save the sizes. Try again.',
+    deleteFailed: 'Could not delete the sizes. Try again.',
+    badDay: 'Pick the day.',
+    badSizes: 'Check these sizes: {names}.',
   },
   progress: {
     title: 'Progress',
@@ -953,7 +1043,7 @@ export const GYM_RU: GymStrings = {
     formTitleEdit: 'Изменить замер',
     day: 'День',
     time: 'Время',
-    replaces: 'Замер этого дня уже есть: сохранение заменит его целиком.',
+    replaces: 'Замер на этот день и время уже есть: сохранение заменит его целиком.',
     groups: { main: 'Главные показатели', makeup: 'Состав тела', other: 'Другие показатели', segments: 'Сегменты' },
     hint: 'Любой показатель можно не заполнять. Вес также записывается как вес тела этого дня.',
     save: 'Сохранить замер',
@@ -964,6 +1054,55 @@ export const GYM_RU: GymStrings = {
     deleteFailed: 'Не удалось удалить замер. Повторите.',
     badDay: 'Выберите день.',
     badFigures: 'Проверьте показатели: {names}.',
+    sourceHeader: 'Источник',
+    sources: { manual: 'Вручную', upload: 'Отчёт', import: 'Импорт' },
+    timeHeader: 'Время',
+    sameDay: 'Ещё замеров в этот день: {n}, они в списке ниже',
+  },
+  measurements: {
+    title: 'Размеры тела',
+    none: 'Замеров рулеткой пока нет. Добавьте первый.',
+    failed: 'Не удалось загрузить замеры.',
+    add: 'Добавить размеры',
+    addFirst: 'Добавить первые размеры',
+    measuredOn: 'Замер {day}',
+    since: '{delta} с {day}',
+    unit: 'см',
+    names: {
+      neckMm: 'Шея',
+      shouldersMm: 'Плечи',
+      chestMm: 'Грудь',
+      waistMm: 'Талия',
+      hipsMm: 'Бёдра (обхват)',
+      leftArmMm: 'Левый бицепс',
+      rightArmMm: 'Правый бицепс',
+      leftForearmMm: 'Левое предплечье',
+      rightForearmMm: 'Правое предплечье',
+      leftThighMm: 'Левое бедро',
+      rightThighMm: 'Правое бедро',
+      leftCalfMm: 'Левая голень',
+      rightCalfMm: 'Правая голень',
+    },
+    trendTitle: 'Динамика',
+    pick: 'Размер',
+    chartLabel: '{what}: замеров {n}, с {from} по {to}, сначала {first}, в конце {last}',
+    oneOnly: 'Пока один замер этого размера. Линия появится после второго.',
+    allTitle: 'Все замеры',
+    edit: 'Изменить',
+    delete: 'Удалить',
+    confirmDelete: 'Точно удалить',
+    formTitle: 'Новые размеры',
+    formTitleEdit: 'Изменить размеры',
+    day: 'День',
+    replaces: 'Размеры этого дня уже есть: сохранение заменит их целиком.',
+    hint: 'Любой размер можно не заполнять. В сантиметрах.',
+    save: 'Сохранить размеры',
+    saving: 'Сохраняем ...',
+    cancel: 'Отмена',
+    saveFailed: 'Не удалось сохранить размеры. Повторите.',
+    deleteFailed: 'Не удалось удалить размеры. Повторите.',
+    badDay: 'Выберите день.',
+    badSizes: 'Проверьте размеры: {names}.',
   },
   progress: {
     title: 'Прогресс',

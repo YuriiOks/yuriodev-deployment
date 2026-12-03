@@ -1,7 +1,7 @@
 """The gym's body-composition measurements (a bioimpedance scale), over REST and MCP.
 
-Runs against a real Postgres like `test_gym_api.py`; "today" is 22 November 2026. Every figure
-here is invented.
+Runs against a real Postgres like `test_gym_api.py`; "today" is 22 November 2026 and the owner's
+zone is Europe/London (UTC in November). Every figure here is invented.
 """
 
 import importlib.util
@@ -10,7 +10,7 @@ import json
 import pytest
 from mcp import Client
 
-from src.dashboards.gym.composition_fields import FIELDS, RANGES, SEGMENTS
+from src.dashboards.gym.composition_fields import FIELDS, RANGES, SEGMENTS, SOURCES
 from tests.dashboards_support import AUTH, running
 from tests.gym_support import BASE, VERSIONS
 
@@ -40,7 +40,7 @@ SEGMENT_FIGURES = {
     for index, segment in enumerate(SEGMENTS)
     for kind, base in (("fat", 1500), ("muscle", 5200))
 }
-FULL = {"time": "07:45", **FIGURES, **SEGMENT_FIGURES}
+FULL = {**FIGURES, **SEGMENT_FIGURES}
 
 
 def test_every_figure_has_a_range_and_the_migration_repeats_it():
@@ -53,104 +53,144 @@ def test_every_figure_has_a_range_and_the_migration_repeats_it():
     spec.loader.exec_module(migration)
 
     assert {name: (low, high) for name, low, high in migration.FIGURES} == RANGES
-    assert set(FULL) - {"time"} == set(FIELDS)
+    assert set(FULL) == set(FIELDS)
+    assert SOURCES == ("manual", "upload", "import")
 
 
 async def test_a_measurement_is_stored_replaced_listed_and_deleted(db_url, make_dashboards_app):
     app = make_dashboards_app(db_url)
     async with running(app, AUTH) as client:
         empty = await client.get(f"{URL}/latest")
-        first = await client.put(f"{URL}/2026-11-10", json=FULL)
-        partial = {"time": "08:30:45", "fat_pm": 215, "score": 80}
-        again = await client.put(f"{URL}/2026-11-10", json=partial)
-        await client.put(f"{URL}/2026-11-18", json={"weight_g": 80500})
-        await client.put(f"{URL}/2026-10-01", json={"fat_pm": 240})
+        first = await client.put(f"{URL}/2026-11-10/07:45", json=FULL)
+        again = await client.put(f"{URL}/2026-11-10/07:45", json={"fat_pm": 215, "score": 80})
+        await client.put(f"{URL}/2026-11-18/00:00", json={"weight_g": 80500})
+        await client.put(f"{URL}/2026-10-01/09:00", json={"fat_pm": 240})
         listed = (await client.get(URL)).json()["measurements"]
         latest = (await client.get(f"{URL}/latest")).json()
         window = (await client.get(URL, params={"from": "2026-11-01", "limit": 1})).json()
         ranged = (await client.get(URL, params={"from": "2026-11-01", "to": "2026-11-10"})).json()
-        gone = await client.delete(f"{URL}/2026-11-10")
-        missing = await client.delete(f"{URL}/2026-11-10")
-        bad_day = await client.delete(f"{URL}/not-a-day")
+        gone = await client.delete(f"{URL}/2026-11-10/07:45")
+        missing = await client.delete(f"{URL}/2026-11-10/07:45")
+        bad_day = await client.delete(f"{URL}/not-a-day/07:45")
+        bad_time = await client.delete(f"{URL}/2026-11-10/7:45")
         left = (await client.get(URL)).json()["measurements"]
 
     assert empty.status_code == 404
     assert first.status_code == 201
     stored = first.json()
-    assert {name: stored[name] for name in FULL if name != "time"} == {
-        name: value for name, value in FULL.items() if name != "time"
-    }
-    assert stored["time"] == "07:45"
-    assert stored["day"] == "2026-11-10"
+    assert {name: stored[name] for name in FULL} == FULL
+    assert (stored["day"], stored["time"], stored["source"]) == ("2026-11-10", "07:45", "manual")
+    assert stored["measured_at"].startswith("2026-11-10T07:45:00")
     assert again.status_code == 200
     replaced = again.json()
-    assert (replaced["time"], replaced["fat_pm"], replaced["score"]) == ("08:30", 215, 80)
+    assert (replaced["fat_pm"], replaced["score"]) == (215, 80)
     assert replaced["weight_g"] is None  # a figure left out is empty after a replace
     assert replaced["left_arm_fat_g"] is None
     assert [m["day"] for m in listed] == ["2026-11-18", "2026-11-10", "2026-10-01"]
     assert latest["day"] == "2026-11-18"
     assert [m["day"] for m in window["measurements"]] == ["2026-11-18"]
     assert [m["day"] for m in ranged["measurements"]] == ["2026-11-10"]
-    assert (gone.status_code, missing.status_code, bad_day.status_code) == (204, 404, 404)
+    assert (gone.status_code, missing.status_code) == (204, 404)
+    assert (bad_day.status_code, bad_time.status_code) == (404, 404)
     assert [m["day"] for m in left] == ["2026-11-18", "2026-10-01"]
+
+
+async def test_several_measurements_a_day_are_kept_newest_first(db_url, make_dashboards_app):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        await client.put(f"{URL}/2026-11-10/21:30", json={"fat_pm": 230, "source": "import"})
+        await client.put(f"{URL}/2026-11-10/07:45", json={"fat_pm": 220})
+        await client.put(f"{URL}/2026-11-10/13:05", json={"fat_pm": 225, "source": "upload"})
+        await client.put(f"{URL}/2026-11-09/23:50", json={"fat_pm": 210})
+        everything = (await client.get(URL)).json()["measurements"]
+        latest = (await client.get(f"{URL}/latest")).json()
+        day = (await client.get(URL, params={"from": "2026-11-10", "to": "2026-11-10"})).json()
+        await client.delete(f"{URL}/2026-11-10/21:30")
+        after = (await client.get(URL)).json()["measurements"]
+
+    assert [(m["day"], m["time"], m["source"]) for m in everything] == [
+        ("2026-11-10", "21:30", "import"),
+        ("2026-11-10", "13:05", "upload"),
+        ("2026-11-10", "07:45", "manual"),
+        ("2026-11-09", "23:50", "manual"),
+    ]
+    assert (latest["time"], latest["fat_pm"]) == ("21:30", 230)
+    assert len(day["measurements"]) == 3
+    assert [m["time"] for m in after] == ["13:05", "07:45", "23:50"]
 
 
 async def test_the_weight_and_the_body_weight_log_never_disagree(db_url, make_dashboards_app):
     app = make_dashboards_app(db_url)
+
+    async def weights(client):
+        listed = (await client.get(f"{BASE}/body-weight")).json()["weights"]
+        return {w["day"]: w["weight_g"] for w in listed}
+
+    async def measured(client):
+        listed = (await client.get(URL)).json()["measurements"]
+        return {(m["day"], m["time"]): m["weight_g"] for m in listed}
+
     async with running(app, AUTH) as client:
         await client.post(f"{BASE}/body-weight", json={"day": "2026-11-10", "weight_g": 82000})
-        await client.put(f"{URL}/2026-11-10", json={"weight_g": 81200})
-        await client.put(f"{URL}/2026-11-12", json={"weight_g": 80900})
-        await client.put(f"{URL}/2026-11-14", json={"fat_pm": 210})
-        after_put = (await client.get(f"{BASE}/body-weight")).json()["weights"]
-        # the log is changed for a day that has a measurement with a weight: the measurement follows
+        await client.put(f"{URL}/2026-11-10/07:45", json={"weight_g": 81200})
+        first = await weights(client)
+        await client.put(f"{URL}/2026-11-10/13:05", json={"weight_g": 81500})
+        later = await weights(client)
+        await client.put(f"{URL}/2026-11-10/06:00", json={"weight_g": 82500})  # earlier
+        earlier = await weights(client)
+        await client.put(f"{URL}/2026-11-14/08:00", json={"fat_pm": 210})
+        # the log is changed: the day's latest measurement with a weight follows, the rest stay
         await client.post(f"{BASE}/body-weight", json={"day": "2026-11-10", "weight_g": 81000})
-        # a measurement without a weight is left without one
+        # a day whose measurements have no weight is left without one
         await client.post(f"{BASE}/body-weight", json={"day": "2026-11-14", "weight_g": 80000})
-        measurements = {
-            m["day"]: m["weight_g"] for m in (await client.get(URL)).json()["measurements"]
-        }
-        # a measurement of the same day without a weight leaves the log's entry alone
-        await client.put(f"{URL}/2026-11-12", json={"fat_pm": 200})
-        await client.delete(f"{URL}/2026-11-10")
-        kept = (await client.get(f"{BASE}/body-weight")).json()["weights"]
+        sizes = await measured(client)
+        # a replace without a weight leaves the log's entry alone; deleting does too
+        await client.put(f"{URL}/2026-11-10/13:05", json={"fat_pm": 200})
+        await client.delete(f"{URL}/2026-11-10/07:45")
+        kept = await weights(client)
 
-    assert {w["day"]: w["weight_g"] for w in after_put} == {
-        "2026-11-10": 81200,
-        "2026-11-12": 80900,
+    assert first == {"2026-11-10": 81200}
+    assert later == {"2026-11-10": 81500}
+    assert earlier == {"2026-11-10": 81500}
+    assert sizes == {
+        ("2026-11-10", "13:05"): 81000,
+        ("2026-11-10", "07:45"): 81200,
+        ("2026-11-10", "06:00"): 82500,
+        ("2026-11-14", "08:00"): None,
     }
-    assert measurements == {"2026-11-10": 81000, "2026-11-12": 80900, "2026-11-14": None}
-    assert {w["day"]: w["weight_g"] for w in kept} == {
-        "2026-11-10": 81000,
-        "2026-11-12": 80900,
-        "2026-11-14": 80000,
-    }
+    assert kept == {"2026-11-10": 81000, "2026-11-14": 80000}
 
 
 async def test_a_bad_measurement_or_query_is_refused(db_url, make_dashboards_app):
     app = make_dashboards_app(db_url)
+    at = f"{URL}/2026-11-10/07:45"
     async with running(app, AUTH) as client:
         refused = [
-            await client.put(f"{URL}/2026-11-10", json={"weight_g": 19999}),
-            await client.put(f"{URL}/2026-11-10", json={"fat_pm": 1001}),
-            await client.put(f"{URL}/2026-11-10", json={"metabolic_age": 0}),
-            await client.put(f"{URL}/2026-11-10", json={"score": 101}),
-            await client.put(f"{URL}/2026-11-10", json={"trunk_fat_g": -1}),
-            await client.put(f"{URL}/2026-11-10", json={"fat_pm": 22.5}),
-            await client.put(f"{URL}/2026-11-10", json={"time": "late"}),
-            await client.put(f"{URL}/2026-11-10", json={"extra": 1}),
-            await client.put(f"{URL}/2026-11-10", json={"day": "2026-11-10"}),
-            await client.put(f"{URL}/1999-01-01", json={"fat_pm": 200}),
+            await client.put(at, json={"weight_g": 19999}),
+            await client.put(at, json={"fat_pm": 1001}),
+            await client.put(at, json={"metabolic_age": 0}),
+            await client.put(at, json={"score": 101}),
+            await client.put(at, json={"trunk_fat_g": -1}),
+            await client.put(at, json={"fat_pm": 22.5}),
+            await client.put(at, json={"source": "guess"}),
+            await client.put(at, json={"time": "07:45"}),
+            await client.put(at, json={"extra": 1}),
+            await client.put(at, json={"day": "2026-11-10"}),
+            await client.put(f"{URL}/1999-01-01/07:45", json={"fat_pm": 200}),
             await client.get(URL, params={"limit": 0}),
             await client.get(URL, params={"limit": 401}),
             await client.get(URL, params={"from": "2026-11-10", "to": "2026-11-01"}),
         ]
-        not_found = await client.put(f"{URL}/not-a-day", json={"fat_pm": 200})
-        empty = await client.put(f"{URL}/2026-11-10", json={})
+        not_found = [
+            await client.put(f"{URL}/not-a-day/07:45", json={"fat_pm": 200}),
+            await client.put(f"{URL}/2026-11-10/25:00", json={"fat_pm": 200}),
+            await client.put(f"{URL}/2026-11-10/07:45:30", json={"fat_pm": 200}),
+        ]
+        empty = await client.put(at, json={})
 
     assert [r.status_code for r in refused] == [422] * len(refused)
-    assert not_found.status_code == 404
-    assert empty.status_code == 201  # only the day is needed
+    assert [r.status_code for r in not_found] == [404, 404, 404]
+    assert empty.status_code == 201  # only the day and minute are needed
 
 
 async def tool(mcp, name, **arguments):
@@ -163,6 +203,7 @@ async def test_the_tools_take_report_units_and_store_integers(db_url, make_dashb
     report = {
         "day": "2026-11-20",
         "time": "07:45",
+        "source": "upload",
         "weight_kg": "81.2",
         "fat_mass_kg": "17.9",
         "fat_pct": "22.04",
@@ -184,6 +225,10 @@ async def test_the_tools_take_report_units_and_store_integers(db_url, make_dashb
     async with running(app, AUTH) as client, Client(app.state.mcp) as mcp:
         logged = json.loads((await tool(mcp, "gym_log_body_composition", **report))[1])
         today = json.loads((await tool(mcp, "gym_log_body_composition", fat_pct=21))[1])
+        later = await tool(
+            mcp, "gym_log_body_composition", day="2026-11-20", time="21:10", fat_pct=23
+        )
+        evening = json.loads(later[1])
         since = json.loads((await tool(mcp, "gym_body_composition", from_date="2026-11-21"))[1])
         everything = json.loads((await tool(mcp, "gym_body_composition"))[1])
         log = (await client.get(f"{BASE}/body-weight")).json()["weights"]
@@ -195,17 +240,22 @@ async def test_the_tools_take_report_units_and_store_integers(db_url, make_dashb
             "nan": await tool(mcp, "gym_log_body_composition", fat_pct="NaN"),
             "huge": await tool(mcp, "gym_log_body_composition", fat_pct="1e999999999"),
             "clock": await tool(mcp, "gym_log_body_composition", time="late"),
+            "source": await tool(mcp, "gym_log_body_composition", source="guess"),
             "from": await tool(mcp, "gym_body_composition", from_date="soon"),
             "limit": await tool(mcp, "gym_body_composition", limit=0),
         }
 
-    stored = {name: value for name, value in FULL.items() if name != "time"}
-    assert {name: logged[name] for name in stored} == stored
-    assert logged["time"] == "07:45"
-    assert today["day"] == "2026-11-22"
+    assert {name: logged[name] for name in FULL} == FULL
+    assert (logged["time"], logged["source"]) == ("07:45", "upload")
+    assert (today["day"], today["time"], today["source"]) == ("2026-11-22", "00:00", "manual")
     assert today["fat_pm"] == 210
+    assert evening["time"] == "21:10"
     assert [m["day"] for m in since["measurements"]] == ["2026-11-22"]
-    assert [m["day"] for m in everything["measurements"]] == ["2026-11-22", "2026-11-20"]
+    assert [(m["day"], m["time"]) for m in everything["measurements"]] == [
+        ("2026-11-22", "00:00"),
+        ("2026-11-20", "21:10"),
+        ("2026-11-20", "07:45"),
+    ]
     assert {w["day"]: w["weight_g"] for w in log} == {"2026-11-20": 81200}
     assert all(failed for failed, _ in failures.values())
     assert "Invalid fields: fat_pm" in failures["range"][1]
@@ -213,4 +263,5 @@ async def test_the_tools_take_report_units_and_store_integers(db_url, make_dashb
     assert "not a number" in failures["text"][1]
     assert "not a number" in failures["nan"][1]
     assert "out of range" in failures["huge"][1]
-    assert "Invalid fields: time" in failures["clock"][1]
+    assert "time must be HH:MM" in failures["clock"][1]
+    assert "Invalid fields: source" in failures["source"][1]

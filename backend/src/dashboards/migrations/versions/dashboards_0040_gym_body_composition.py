@@ -1,7 +1,8 @@
 """Gym: body-composition measurements from a bioimpedance scale.
 
-`gym.body_composition` keeps one measurement a day (the day is the key; a measurement of the same
-day replaces it). Every figure is an optional integer: masses in grams, shares in per-mille, the
+`gym.body_composition` keeps every measurement, keyed by the instant it was taken (`measured_at`,
+so several a day are kept; a put of the same instant replaces it). `day` is that instant's date in
+the owner's zone and `source` is manual, upload or import. Every figure is an optional integer: masses in grams, shares in per-mille, the
 skeletal muscle index and the waist-to-hip ratio in hundredths, the rest as counts, each with a
 range check. The ranges repeat `gym/composition_fields.py` by hand.
 
@@ -46,13 +47,17 @@ for _segment in SEGMENTS:
 def upgrade() -> None:
     op.create_table(
         "body_composition",
+        sa.Column("measured_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("day", sa.Date(), nullable=False),
-        sa.Column("measured_time", sa.Time(), nullable=True),
+        sa.Column("source", sa.String(10), server_default="manual", nullable=False),
         *[sa.Column(name, sa.Integer(), nullable=True) for name, _, _ in FIGURES],
         sa.Column(
             "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
-        sa.PrimaryKeyConstraint("day"),
+        sa.PrimaryKeyConstraint("measured_at"),
+        sa.CheckConstraint(
+            "source IN ('manual', 'upload', 'import')", name="ck_body_composition_source"
+        ),
         *[
             sa.CheckConstraint(
                 f"{name} BETWEEN {low} AND {high}", name=f"ck_body_composition_{name}"
@@ -60,6 +65,9 @@ def upgrade() -> None:
             for name, low, high in FIGURES
         ],
         schema="gym",
+    )
+    op.create_index(
+        "ix_body_composition_day", "body_composition", ["day", "measured_at"], schema="gym"
     )
 
 

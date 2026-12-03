@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { fetchBodyWeights, fetchExercises, fetchMuscleDetail, fetchProfile, fetchSummary, fetchWorkouts, type BodyWeight, type Exercise, type GymProfile, type GymSummary, type MuscleDetail, type MuscleId, type Workout, type WorkoutPage } from '../services/dashboards/gymApi';
 import { fetchCompositions, type Composition } from '../services/dashboards/gymComposition';
+import { fetchMeasurements, type Measurement } from '../services/dashboards/gymMeasurements';
 import { fetchPhotos, type HeadPhoto } from '../services/dashboards/gymPhoto';
 import { useKeepLast, useOnce, type LoadStatus } from './useFinance';
 
@@ -33,6 +34,11 @@ const loadCompositions = (signal: AbortSignal) => fetchCompositions(signal);
 
 /** The body-composition measurements, newest day first (GET /gym/body-composition). */
 export const useCompositions = (enabled: boolean) => useKeepLast(useOnce<Composition[]>(loadCompositions, enabled));
+
+const loadMeasurements = (signal: AbortSignal) => fetchMeasurements(signal);
+
+/** The tape measurements, newest day first (GET /gym/body-measurements). */
+export const useMeasurements = (enabled: boolean) => useKeepLast(useOnce<Measurement[]>(loadMeasurements, enabled));
 
 /**
  * One muscle with its weeks and exercises (GET /gym/muscles/{id}), asked when a muscle is picked and again when `version` changes (a workout
