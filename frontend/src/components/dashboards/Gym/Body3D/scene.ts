@@ -20,10 +20,9 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HeatMode } from '../../../../services/dashboards/gymModel';
-import { isBoneNode, MODEL_URL, muscleOfNode } from './bodyNodes';
+import { isBoneNode, isHeadNode, MODEL_URL, muscleOfNode } from './bodyNodes';
 import { DIM_AMOUNT, fadeColor, muscleLook, type BodyPalette, type Rgb } from './bodyColors';
-import { createHeadDome, type HeadDome } from './headDome';
-import type { HeadImage } from './headImage';
+import { createHeadDome, type HeadDome, type HeadImages } from './headDome';
 import { DEFAULT_SKULL, type SkullBox } from './headMapping';
 import { fitDistance as fitFor, isClick, localOf, ndcOf, worldPerPixel } from './pointer';
 
@@ -38,8 +37,8 @@ export interface BodyScene {
   /** Level 0..5 per muscle id; an id missing here is untrained. Only these ids can be hovered or picked. */
   setData(levels: Readonly<Record<string, number>>, mode: HeatMode): void;
   /** The muscle ids that stay in colour; every other muscle fades (the chosen group). Null: none fade. */
-  /** Puts the owner's head picture(s) on the head, or takes them off (both null): the model is then as it was. The scene keeps the images only until the next call. */
-  setHeadPictures(front: HeadImage | null, back: HeadImage | null): void;
+  /** Puts the owner's head pictures on the head, or takes them off (all null): the model is then as it was. The scene keeps the images only until the next call. */
+  setHeadPictures(images: HeadImages): void;
   setFocus(ids: ReadonlySet<string> | null): void;
   setSelected(id: string | null): void;
   /** The muscle lit from outside the canvas (the list beside the map). The pointer's own hover is kept apart. */
@@ -70,6 +69,7 @@ interface SceneNode {
   isMesh?: boolean;
   material: Material | Material[];
   geometry: { dispose(): void };
+  visible: boolean;
   add(child: OutlineMesh): void;
 }
 
@@ -472,14 +472,17 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       mode = nextMode;
       applyLooks();
     },
-    setHeadPictures(front, back) {
+    setHeadPictures(images) {
       if (head) {
         scene.remove(head.mesh);
         head.dispose();
         head = null;
       }
-      if (front || back) {
-        head = createHeadDome(skullBox(), front, back, renderer.capabilities.getMaxAnisotropy());
+      // With a picture the dome is the head: the skull and the face muscles under it would only poke through.
+      const pictured = Boolean(images.front || images.back || images.side);
+      for (const mesh of meshes) if (isHeadNode(mesh.name)) mesh.visible = !pictured;
+      if (images.front || images.back || images.side) {
+        head = createHeadDome(skullBox(), images, renderer.capabilities.getMaxAnisotropy());
         scene.add(head.mesh);
       }
       requestRender();

@@ -17,7 +17,7 @@ export interface GymHeadPhotoProps {
   readonly onChanged: () => Promise<void>;
 }
 
-type Slot = 'front' | 'back';
+type Slot = 'front' | 'back' | 'side';
 
 /** What is being placed: a picture (a data: address from a new file, or the saved one), its shape and where it sits in the head. */
 interface Draft extends PictureShape {
@@ -30,7 +30,8 @@ interface Draft extends PictureShape {
 const MIRROR = `matrix(-1 0 0 1 ${BODY_W} 0)`;
 const KEY_STEP = 25;
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-const VIEWS = { front: FRONT_VIEW, back: BACK_VIEW } as const;
+// The side picture has no 2D figure of its own: it is placed against the front head's oval, as a guide.
+const VIEWS = { front: FRONT_VIEW, back: BACK_VIEW, side: FRONT_VIEW } as const;
 /** The stage shows the head and the shoulders under it, so the owner can judge the fit against the neck line. */
 const STAGE_X = 44;
 const STAGE_W = 112;
@@ -241,12 +242,13 @@ const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
           <>
             <p className={styles.meta}>{p.intro}</p>
             <div role="group" aria-label={p.slots} className={photoStyles.slots}>
-              {(['front', 'back'] as const).map((id) => (
+              {(['front', 'back', 'side'] as const).map((id) => (
                 <button key={id} type="button" className={`${photoStyles.slot} ${slot === id ? photoStyles.slotOn : ''}`} aria-pressed={slot === id} onClick={() => setSlot(id)}>
-                  {id === 'front' ? p.front : p.back}
+                  {id === 'front' ? p.front : id === 'back' ? p.back : p.side}
                 </button>
               ))}
             </div>
+            {slot === 'side' && <p className={styles.meta}>{p.sideNote}</p>}
             <SlotEditor key={slot} slot={slot} saved={saved} onChanged={onChanged} />
           </>
         )}

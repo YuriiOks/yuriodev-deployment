@@ -26,6 +26,15 @@ export function muscleOfNode(name: string): string | null {
   return group !== null && group !== NEUTRAL_GROUP ? group : null;
 }
 
+/** The parts that make up the head of the model (the skull and the face muscles): hidden while the owner's head pictures are on, the pictured dome being the head then. */
+const HEAD_PARTS: readonly RegExp[] = [/^skull$/, /^frontalis(_[lr])?$/, /^temporalis(_[lr])?$/, /^superficial_part_of_masseter(_[lr])?$/, /orbicularis/, /^zygomaticus_/];
+
+export function isHeadNode(name: string): boolean {
+  if (groupOfNode(name) !== NEUTRAL_GROUP) return false;
+  const part = name.slice(NEUTRAL_GROUP.length + SEPARATOR.length);
+  return HEAD_PARTS.some((pattern) => pattern.test(part));
+}
+
 /** True for a skeleton node (`body__spine`, `body__arm_bones_l`, ...). */
 export function isBoneNode(name: string): boolean {
   if (groupOfNode(name) !== NEUTRAL_GROUP) return false;

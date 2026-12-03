@@ -1,17 +1,25 @@
-import { CanvasTexture, Color, Mesh, SRGBColorSpace, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
+import { Color, DataTexture, CanvasTexture, LinearFilter, Mesh, SRGBColorSpace, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
 import type { Rgb } from './bodyColors';
 import type { HeadImage } from './headImage';
-import { domeFor, HEAD_MAPPING, pictureFrame, type SkullBox } from './headMapping';
+import { HEAD_MAPPING, layoutHead, type Frame, type SkullBox } from './headMapping';
 
-// The head picture on the model: a dome (an ellipsoid) round the skull that shows the front picture on its front half and the
-// back picture on its rear half, by planar projection along the view axis, so it is still a solid head from any angle. Where
-// the surface turns away from the front or back (the sides) it is the picture's hair colour, opaque, and where a picture is
-// transparent on a surface that faces its axis the dome is cut away (the picture's own outline). The mapping numbers are in
-// headMapping.ts. This file, with scene.ts, is the only code that touches three.
+// The head pictures on the model: a dome round the skull (a superellipsoid) that shows the front picture on its front, the back
+// picture on its rear and the side picture (a profile facing right) on both sides, each by planar projection along its axis and blended across the diagonals. The dome is sized from the silhouette of
+// the front picture (see headMapping.ts), so the head has one height and width from every angle. Without a side picture the
+// sides take the colour of the head's outer edge in the same row of the front or back picture (hair high, beard lower). The
+// picture's own outline cuts the dome away only while the camera looks along that picture's axis, so it is a solid head from
+// the side and exactly the picture from the front. There is no outline or edge geometry. This file, with scene.ts, is the only
+// code that touches three.
 
 export interface HeadDome {
   readonly mesh: unknown;
   dispose(): void;
+}
+
+export interface HeadImages {
+  readonly front: HeadImage | null;
+  readonly back: HeadImage | null;
+  readonly side: HeadImage | null;
 }
 
 interface Disposable {
@@ -36,37 +44,64 @@ void main() {
 const FRAGMENT = `
 uniform sampler2D tFront;
 uniform sampler2D tBack;
+uniform sampler2D tSide;
+uniform sampler2D rowFront;
+uniform sampler2D rowBack;
 uniform vec4 rFront;
 uniform vec4 rBack;
+uniform vec4 rSide;
 uniform vec3 hairFront;
 uniform vec3 hairBack;
 uniform float hasFront;
 uniform float hasBack;
-uniform vec2 seam;
+uniform float hasSide;
+uniform float blendSharp;
 uniform vec2 shade;
 uniform vec2 cutoutView;
 varying vec3 vWorld;
 varying vec3 vShape;
 varying vec3 vView;
+
+vec4 pick(sampler2D tex, float u, float v) {
+  if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) return vec4(0.0);
+  return texture2D(tex, vec2(u, v));
+}
+
 void main() {
-  bool front = vShape.z >= 0.0;
-  float has = front ? hasFront : hasBack;
-  vec4 frame = front ? rFront : rBack;
-  vec3 hair = front ? hairFront : hairBack;
-  float u = (vWorld.x - frame.x) / frame.z + 0.5;
-  if (!front) u = 1.0 - u;
-  float v = (vWorld.y - frame.y) / frame.w + 0.5;
-  vec4 t = vec4(0.0);
-  if (has > 0.5 && u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0) {
-    t = front ? texture2D(tFront, vec2(u, v)) : texture2D(tBack, vec2(u, v));
-  }
-  float side = 1.0 - smoothstep(seam.x, seam.y, abs(vShape.z));
-  // The picture's outline cuts the dome only while the camera looks along its axis.
-  float along = abs(normalize(cameraPosition - vWorld).z);
-  float cut = smoothstep(cutoutView.x, cutoutView.y, along);
-  float alpha = has > 0.5 ? mix(1.0, mix(t.a, 1.0, side), cut) : 1.0;
+  vec3 n = normalize(vShape);
+  float uF = (vWorld.x - rFront.x) / rFront.z + 0.5;
+  float vF = (vWorld.y - rFront.y) / rFront.w + 0.5;
+  float uB = 1.0 - ((vWorld.x - rBack.x) / rBack.z + 0.5);
+  float vB = (vWorld.y - rBack.y) / rBack.w + 0.5;
+  // Along Z the nose is at +Z on both sides of the head, so the same picture serves both: seen from the person's right it reads
+  // as it is (nose to the right), seen from the left the viewer sees it mirrored, as a real profile is.
+  float uS = (vWorld.z - rSide.x) / rSide.z + 0.5;
+  float vS = (vWorld.y - rSide.y) / rSide.w + 0.5;
+  vec4 tF = hasFront > 0.5 ? pick(tFront, uF, vF) : vec4(0.0);
+  vec4 tB = hasBack > 0.5 ? pick(tBack, uB, vB) : vec4(0.0);
+  vec4 tS = hasSide > 0.5 ? pick(tSide, uS, vS) : vec4(0.0);
+
+  // The edge colour of the head in this row, from the front and the back picture.
+  vec3 fillF = hasFront > 0.5 ? texture2D(rowFront, vec2(0.5, clamp(vF, 0.0, 1.0))).rgb : hairFront;
+  vec3 fillB = hasBack > 0.5 ? texture2D(rowBack, vec2(0.5, clamp(vB, 0.0, 1.0))).rgb : hairBack;
+  vec3 fillZ = n.z >= 0.0 ? fillF : fillB;
+  vec3 cF = hasFront > 0.5 ? mix(fillF, tF.rgb, tF.a) : fillB;
+  vec3 cB = hasBack > 0.5 ? mix(fillB, tB.rgb, tB.a) : fillF;
+  vec3 cS = hasSide > 0.5 ? mix(fillZ, tS.rgb, tS.a) : fillZ;
+  float wf = pow(max(n.z, 0.0), blendSharp);
+  float wb = pow(max(-n.z, 0.0), blendSharp);
+  float ws = pow(abs(n.x), blendSharp);
+  vec3 colour = (wf * cF + wb * cB + ws * cS) / max(wf + wb + ws, 0.0001);
+
+  // The picture's outline cuts the dome away only while the camera looks along its axis.
+  vec3 toCam = normalize(cameraPosition - vWorld);
+  float aZ = n.z >= 0.0 ? (hasFront > 0.5 ? tF.a : 1.0) : (hasBack > 0.5 ? tB.a : 1.0);
+  float aX = hasSide > 0.5 ? tS.a : 1.0;
+  float cutZ = smoothstep(cutoutView.x, cutoutView.y, abs(toCam.z)) * step(0.5, max(hasFront, hasBack));
+  float cutX = smoothstep(cutoutView.x, cutoutView.y, abs(toCam.x)) * hasSide;
+  float alpha = min(mix(1.0, aZ, cutZ), mix(1.0, aX, cutX));
   if (alpha < 0.5) discard;
-  vec3 colour = mix(hair, t.rgb, t.a * (1.0 - side));
+
   float light = mix(shade.x, shade.y, clamp(vView.z, 0.0, 1.0));
   gl_FragColor = vec4(colour * light, 1.0);
   #include <colorspace_fragment>
@@ -81,53 +116,71 @@ function linear(rgb: Rgb): { setRGB(r: number, g: number, b: number, space: stri
 }
 
 /** Builds the dome for the pictures present (at least one) on the skull `skull`. */
-export function createHeadDome(skull: SkullBox, front: HeadImage | null, back: HeadImage | null, maxAnisotropy: number): HeadDome {
-  const frames = [front, back].flatMap((image) => (image ? [pictureFrame(skull, image.placement, image)] : []));
-  const dome = domeFor(skull, frames);
-  const frontFrame = front ? pictureFrame(skull, front.placement, front) : null;
-  const backFrame = back ? pictureFrame(skull, back.placement, back) : null;
-  const textures: Disposable[] = [];
-  const textureOf = (image: HeadImage): unknown => {
-    const texture = new CanvasTexture(image.canvas);
+export function createHeadDome(skull: SkullBox, images: HeadImages, maxAnisotropy: number): HeadDome {
+  const layout = layoutHead(skull, { front: images.front, back: images.back, side: images.side });
+  const { dome } = layout;
+  const owned: Disposable[] = [];
+  const own = <T extends Disposable>(thing: T): T => {
+    owned.push(thing);
+    return thing;
+  };
+  const pictureTexture = (image: HeadImage): unknown => {
+    const texture = own(new CanvasTexture(image.canvas));
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = Math.min(4, maxAnisotropy);
     texture.needsUpdate = true;
-    textures.push(texture);
     return texture;
   };
-  const frontTexture = front ? textureOf(front) : null;
-  const backTexture = back ? textureOf(back) : null;
-  // A hemisphere with no picture is solid in the other one's hair colour.
-  const hairFront = front?.hair ?? back?.hair ?? NEUTRAL_HAIR;
-  const hairBack = back?.hair ?? front?.hair ?? NEUTRAL_HAIR;
-  const rect = (frame: typeof frontFrame): unknown => new Vector4(frame?.cx ?? 0, frame?.cy ?? 0, frame?.width ?? 1, frame?.height ?? 1);
-  const material = new ShaderMaterial({
-    uniforms: {
-      tFront: { value: frontTexture ?? backTexture },
-      tBack: { value: backTexture ?? frontTexture },
-      rFront: { value: rect(frontFrame) },
-      rBack: { value: rect(backFrame) },
-      hairFront: { value: linear(hairFront) },
-      hairBack: { value: linear(hairBack) },
-      hasFront: { value: front ? 1 : 0 },
-      hasBack: { value: back ? 1 : 0 },
-      seam: { value: [HEAD_MAPPING.seam.from, HEAD_MAPPING.seam.to] },
-      shade: { value: [HEAD_MAPPING.shade.min, HEAD_MAPPING.shade.max] },
-      cutoutView: { value: [HEAD_MAPPING.cutoutView.from, HEAD_MAPPING.cutoutView.to] },
-      uRadii: { value: new Vector3(dome.radii.x, dome.radii.y, dome.radii.z) },
-      uPower: { value: HEAD_MAPPING.squareness },
-    },
-    vertexShader: VERTEX,
-    fragmentShader: FRAGMENT,
-  });
-  const geometry = new SphereGeometry(1, 56, 40);
+  const rowTexture = (image: HeadImage): unknown => {
+    const texture = own(new DataTexture(image.rows, 1, image.height));
+    texture.colorSpace = SRGBColorSpace;
+    texture.magFilter = LinearFilter;
+    texture.minFilter = LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  };
+  const blank = own(new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1));
+  blank.needsUpdate = true;
+  const pic = (image: HeadImage | null): unknown => (image ? pictureTexture(image) : blank);
+  const rows = (image: HeadImage | null): unknown => (image ? rowTexture(image) : blank);
+  const rect = (frame: Frame | null): unknown => new Vector4(frame?.cx ?? 0, frame?.cy ?? 0, frame?.width ?? 1, frame?.height ?? 1);
+  const hairFront = images.front?.hair ?? images.back?.hair ?? images.side?.hair ?? NEUTRAL_HAIR;
+  const hairBack = images.back?.hair ?? images.front?.hair ?? images.side?.hair ?? NEUTRAL_HAIR;
+  const material = own(
+    new ShaderMaterial({
+      uniforms: {
+        tFront: { value: pic(images.front) },
+        tBack: { value: pic(images.back) },
+        tSide: { value: pic(images.side) },
+        rowFront: { value: rows(images.front) },
+        rowBack: { value: rows(images.back) },
+        rFront: { value: rect(layout.front) },
+        rBack: { value: rect(layout.back) },
+        rSide: { value: rect(layout.side) },
+        hairFront: { value: linear(hairFront) },
+        hairBack: { value: linear(hairBack) },
+        hasFront: { value: images.front ? 1 : 0 },
+        hasBack: { value: images.back ? 1 : 0 },
+        hasSide: { value: images.side ? 1 : 0 },
+        blendSharp: { value: HEAD_MAPPING.blendSharp },
+        shade: { value: [HEAD_MAPPING.shade.min, HEAD_MAPPING.shade.max] },
+        cutoutView: { value: [HEAD_MAPPING.cutoutView.from, HEAD_MAPPING.cutoutView.to] },
+        uRadii: { value: new Vector3(dome.radii.x, dome.radii.y, dome.radii.z) },
+        uPower: { value: HEAD_MAPPING.squareness },
+      },
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+    }),
+  );
+  const geometry = own(new SphereGeometry(1, 56, 40));
   // Pull the unit sphere's points out to the unit superellipsoid |x|^p + |y|^p + |z|^p = 1.
   const position = geometry.attributes.position;
+  const p = HEAD_MAPPING.squareness;
   for (let i = 0; i < position.count; i += 1) {
     const x = position.getX(i);
     const y = position.getY(i);
     const z = position.getZ(i);
-    const norm = Math.pow(Math.abs(x) ** HEAD_MAPPING.squareness + Math.abs(y) ** HEAD_MAPPING.squareness + Math.abs(z) ** HEAD_MAPPING.squareness, 1 / HEAD_MAPPING.squareness);
+    const norm = Math.pow(Math.abs(x) ** p + Math.abs(y) ** p + Math.abs(z) ** p, 1 / p);
     position.setXYZ(i, x / norm, y / norm, z / norm);
   }
   position.needsUpdate = true;
@@ -137,9 +190,7 @@ export function createHeadDome(skull: SkullBox, front: HeadImage | null, back: H
   return {
     mesh,
     dispose() {
-      geometry.dispose();
-      material.dispose();
-      for (const texture of textures) texture.dispose();
+      for (const thing of owned) thing.dispose();
     },
   };
 }

@@ -1,12 +1,14 @@
 import type { PictureShape, Placement } from '../../../../services/dashboards/gymPhoto';
 import type { Rgb } from './bodyColors';
 
-// Where the owner's head picture goes on the 3D figure, and every number that decides it. If the face sits too high, too
+// Where the owner's head pictures go on the 3D figure, and every number that decides it. If the face sits too high, too
 // low, too small or too big on the model, change the constants of HEAD_MAPPING below (nothing else needs to move).
 //
-// The picture is projected onto a head-shaped dome (an ellipsoid) built round the model's skull: the front picture from the
-// front onto the front half, the back picture from behind onto the rear half. The metres are the model's (Y up, the front on
-// +Z, the feet at y = 0).
+// The pictures are projected onto a head-shaped dome built round the model's skull: the front picture from the front, the back
+// picture from behind and the side picture (a profile facing right) from the side, blended across the diagonals. The dome is
+// sized from the opaque silhouette of the picture seen in the front view (its alpha bounding box, in the world after the saved
+// scale and offset), never from the picture's frame, so the head has the same height and width from every angle. The metres
+// are the model's (Y up, the front on +Z, the person's left on +X, the feet at y = 0).
 
 export const HEAD_MAPPING = {
   /**
@@ -18,28 +20,29 @@ export const HEAD_MAPPING = {
   ovalWidth: 0.155,
   /** Moves the picture's centre up (+) or down (-) from the skull's centre, as a fraction of the oval height. Raise it if the face sits too low. */
   centreShiftY: 0.04,
-  /** Moves the picture's centre forward (+) or back (-), in metres from the skull's centre (it only matters for the depth of the dome). */
+  /** Moves the dome forward (+) or back (-), in metres from the skull's centre. */
   centreShiftZ: 0,
   /** Scales every picture, on top of its saved scale. Lower it if the head looks too big, raise it if too small. */
   sizeFactor: 0.86,
-  /** The dome is this fraction of the picture's half-size, so the dome's rim lies inside the picture's outline. */
-  domeFill: 0.94,
   /** The dome never gets smaller than the skull times this (it must cover the skull and the face muscles). */
-  coverage: 1.06,
-  /** The dome's depth (front to back) is at least this fraction of its width; a head is deeper than wide. */
-  minDepthRatio: 1.12,
+  coverage: 1.02,
   /**
-   * The side seam: where the dome's surface turns away from the front or the back by more than this (the dot product of
-   * its normal with the view axis, from `from` to `to`), it is filled with the picture's hair colour, opaque, so the sides
-   * of the head are solid from every angle and the picture's own cut-out edge only shows where it faces the viewer.
+   * The dome's depth (front to back) is the skull's depth times this, so about 0.20 to 0.22 m, never more; a side picture may
+   * make it a little deeper, up to `maxDepthGrowth` times that.
    */
-  seam: { from: 0.05, to: 0.32 },
+  depthFactor: 1.06,
+  maxDepthGrowth: 1.1,
   /**
-   * The picture's own outline (its transparent parts cut the dome away) applies only while the camera looks along the picture's
-   * axis: the dot product of the direction to the camera with the front or back axis, from `from` (not at all) to `to` (fully).
-   * Turned away from that axis the head is the solid dome, so it never gets holes from the side.
+   * How sharply the three projections give way to each other, as the power of the surface normal's component along each axis.
+   * Higher is a narrower blend (at 45 degrees two neighbours weigh the same, whatever the power).
    */
-  cutoutView: { from: 0.8, to: 0.96 },
+  blendSharp: 3,
+  /**
+   * The picture's own outline (its transparent parts cut the dome away) applies only while the camera looks along that picture's
+   * axis: the dot product of the direction to the camera with the axis, from `from` (not at all) to `to` (fully). Turned away
+   * from it the head is the solid dome, so it never gets holes from the side.
+   */
+  cutoutView: { from: 0.94, to: 0.985 },
   /** Lighting of the flat illustration: the darkest and the brightest factor, by how much the surface faces the camera. */
   shade: { min: 0.78, max: 1 },
   /**
@@ -66,8 +69,24 @@ export interface SkullBox {
 /** The skull of the committed model, used when the node cannot be measured (its box, to the millimetre). */
 export const DEFAULT_SKULL: SkullBox = { min: { x: -0.073, y: 1.495, z: -0.104 }, max: { x: 0.075, y: 1.705, z: 0.1 } };
 
+/** A box in the world: `left`/`right` along the picture's horizontal axis (X for the front and back, Z for the side), `bottom`/`top` along Y. */
+export interface WorldBox {
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly top: number;
+}
+
+/** The opaque area of a picture as fractions of its width and height, from its top left corner. */
+export interface Bounds {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
 export interface Frame {
-  /** The centre of the picture's frame in world X and Y, and its size, in metres. */
+  /** The centre of the picture's frame along its horizontal axis and in Y, and its size, in metres. */
   readonly cx: number;
   readonly cy: number;
   readonly width: number;
@@ -80,19 +99,34 @@ export interface Dome {
   readonly radii: Vec3;
 }
 
+/** What the mapping needs to know of one decoded picture. */
+export interface PictureInfo extends PictureShape {
+  readonly placement: Placement;
+  /** The opaque area; null when nothing is opaque (the whole frame is taken). */
+  readonly bounds: Bounds | null;
+}
+
+export interface HeadPictures {
+  readonly front: PictureInfo | null;
+  readonly back: PictureInfo | null;
+  readonly side: PictureInfo | null;
+}
+
+const WHOLE: Bounds = { x0: 0, y0: 0, x1: 1, y1: 1 };
+
 /**
  * The frame a picture fills in the world, from the placement the owner saved (the same numbers as in 2D: a cut-out is as
  * tall as the head oval times `scale`/1000, its width follows its own aspect; a photo fills a frame of the oval's own shape;
- * the offsets move it by thousandths of the oval's width and height) and the skull the head sits on.
+ * the offsets move it by thousandths of the oval's width and height) and the skull the head sits on. `across` is the
+ * horizontal centre it is measured from (the skull's X for a front or back picture, its Z for a side one).
  */
-export function pictureFrame(skull: SkullBox, placement: Placement, shape: PictureShape): Frame {
+export function pictureFrame(skull: SkullBox, across: number, placement: Placement, shape: PictureShape): Frame {
   const m = HEAD_MAPPING;
-  const centreX = (skull.min.x + skull.max.x) / 2;
   const centreY = (skull.min.y + skull.max.y) / 2 + m.centreShiftY * m.ovalHeight;
   const height = (m.ovalHeight * placement.scale * m.sizeFactor) / 1000;
   const width = shape.cutout ? (height * shape.width) / Math.max(1, shape.height) : (m.ovalWidth * placement.scale * m.sizeFactor) / 1000;
   return {
-    cx: centreX + (m.ovalWidth * placement.offsetX) / 1000,
+    cx: across + (m.ovalWidth * placement.offsetX) / 1000,
     // The saved offset is down-positive on the page (SVG), up-positive in the world.
     cy: centreY - (m.ovalHeight * placement.offsetY) / 1000,
     width,
@@ -100,15 +134,148 @@ export function pictureFrame(skull: SkullBox, placement: Placement, shape: Pictu
   };
 }
 
-/** The dome for the frames of the pictures present (one or two): inside their outline, never smaller than the skull. */
-export function domeFor(skull: SkullBox, frames: readonly Frame[]): Dome {
+/** The world box of a picture's opaque area, from its frame. */
+export function silhouetteBox(frame: Frame, bounds: Bounds | null): WorldBox {
+  const b = bounds ?? WHOLE;
+  const left = frame.cx - frame.width / 2;
+  const top = frame.cy + frame.height / 2;
+  return { left: left + b.x0 * frame.width, right: left + b.x1 * frame.width, top: top - b.y0 * frame.height, bottom: top - b.y1 * frame.height };
+}
+
+/** A frame for a picture that is fitted to a given box: its silhouette gets the box's height and its centre. */
+function fittedFrame(shape: PictureShape, bounds: Bounds | null, target: WorldBox): Frame {
+  const b = bounds ?? WHOLE;
+  const silhouetteFraction = Math.max(1e-3, b.y1 - b.y0);
+  const height = (target.top - target.bottom) / silhouetteFraction;
+  const width = shape.cutout ? (height * shape.width) / Math.max(1, shape.height) : (height * HEAD_MAPPING.ovalWidth) / HEAD_MAPPING.ovalHeight;
+  const centreX = (target.left + target.right) / 2;
+  const centreY = (target.top + target.bottom) / 2;
+  return { cx: centreX - ((b.x0 + b.x1) / 2 - 0.5) * width, cy: centreY + ((b.y0 + b.y1) / 2 - 0.5) * height, width, height };
+}
+
+export interface HeadLayout {
+  readonly dome: Dome;
+  readonly front: Frame | null;
+  readonly back: Frame | null;
+  readonly side: Frame | null;
+}
+
+/**
+ * Lays the pictures out. The first of front, back, side that exists is placed as the owner saved it; its silhouette (the alpha
+ * bounding box, after the saved scale and offset) gives the dome its height, width and centre; the other pictures are scaled
+ * and moved so their own silhouettes fit that same height and centre, whatever scale the owner saved them at (each was placed
+ * against its own 2D figure), so the head has one height and width from every angle. The depth comes from the skull.
+ */
+export function layoutHead(skull: SkullBox, pictures: HeadPictures): HeadLayout {
   const m = HEAD_MAPPING;
-  const skullCentre = { x: (skull.min.x + skull.max.x) / 2, y: (skull.min.y + skull.max.y) / 2 + m.centreShiftY * m.ovalHeight, z: (skull.min.z + skull.max.z) / 2 + m.centreShiftZ };
-  // The dome stays centred on the skull; a picture placed off-centre makes it larger on that side instead of moving it.
-  const halfW = Math.max(((skull.max.x - skull.min.x) / 2) * m.coverage, ...frames.map((f) => (f.width / 2) * m.domeFill + Math.abs(f.cx - skullCentre.x)));
-  const halfH = Math.max(((skull.max.y - skull.min.y) / 2) * m.coverage, ...frames.map((f) => (f.height / 2) * m.domeFill + Math.abs(f.cy - skullCentre.y)));
-  const halfD = Math.max(((skull.max.z - skull.min.z) / 2) * m.coverage, halfW * m.minDepthRatio);
-  return { centre: skullCentre, radii: { x: halfW, y: halfH, z: halfD } };
+  const skullCentreX = (skull.min.x + skull.max.x) / 2;
+  const skullCentreY = (skull.min.y + skull.max.y) / 2 + m.centreShiftY * m.ovalHeight;
+  const skullCentreZ = (skull.min.z + skull.max.z) / 2 + m.centreShiftZ;
+  const skullHalf = { x: ((skull.max.x - skull.min.x) / 2) * m.coverage, y: ((skull.max.y - skull.min.y) / 2) * m.coverage, z: ((skull.max.z - skull.min.z) / 2) * m.depthFactor };
+
+  const lead = pictures.front ?? pictures.back ?? pictures.side;
+  let box: WorldBox | null = null;
+  let leadFrame: Frame | null = null;
+  if (lead) {
+    leadFrame = pictureFrame(skull, lead === pictures.side ? skullCentreZ : skullCentreX, lead.placement, lead);
+    box = silhouetteBox(leadFrame, lead.bounds);
+  }
+  // Height and centre come from the lead's silhouette; the width too when the lead is a front or back picture.
+  const centreY = box ? (box.top + box.bottom) / 2 : skullCentreY;
+  const halfH = Math.max(box ? (box.top - box.bottom) / 2 : 0, skullHalf.y);
+  const leadIsSide = lead !== null && lead === pictures.side;
+  const centreX = box && !leadIsSide ? (box.left + box.right) / 2 : skullCentreX;
+  const halfW = Math.max(box && !leadIsSide ? (box.right - box.left) / 2 : 0, skullHalf.x);
+  const fit: WorldBox = { left: centreX - halfW, right: centreX + halfW, top: centreY + halfH, bottom: centreY - halfH };
+
+  const frameOf = (picture: PictureInfo | null, own: Frame | null, centreAcross: number): Frame | null => {
+    if (!picture) return null;
+    if (own && picture === lead) return own;
+    return fittedFrame(picture, picture.bounds, { left: centreAcross, right: centreAcross, top: fit.top, bottom: fit.bottom });
+  };
+  const front = frameOf(pictures.front, leadFrame, centreX);
+  const back = frameOf(pictures.back, leadFrame, centreX);
+  const side = frameOf(pictures.side, leadFrame, skullCentreZ);
+
+  // The depth is the skull's; a side picture's own silhouette may make it a little deeper.
+  let halfD = skullHalf.z;
+  if (side) {
+    const sideBox = silhouetteBox(side, pictures.side?.bounds ?? null);
+    halfD = Math.min(skullHalf.z * m.maxDepthGrowth, Math.max(halfD, (sideBox.right - sideBox.left) / 2));
+  }
+  return { dome: { centre: { x: centreX, y: centreY, z: skullCentreZ }, radii: { x: halfW, y: halfH, z: halfD } }, front, back, side };
+}
+
+/** The opaque bounding box of an RGBA grid (alpha above 127) as fractions of its size; null when nothing is opaque. */
+export function opaqueBounds(data: ArrayLike<number>, width: number, height: number): Bounds | null {
+  let x0 = width;
+  let x1 = -1;
+  let y0 = height;
+  let y1 = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] > 127) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) return null;
+  return { x0: x0 / width, y0: y0 / height, x1: (x1 + 1) / width, y1: (y1 + 1) / height };
+}
+
+/**
+ * The colour at the outer edge of the head in each row of a picture, bottom row first (a 1 x height RGBA strip, the order a
+ * texture wants): the average of the opaque pixels in the outer quarter of the row's opaque span on each side (hair high,
+ * beard or skin lower). A row with nothing opaque takes the nearest row above that has something, or `fallback`.
+ */
+export function rowEdgeColours(data: ArrayLike<number>, width: number, height: number, fallback: Rgb): Uint8Array {
+  const rows: (Rgb | null)[] = [];
+  for (let y = 0; y < height; y += 1) {
+    let first = -1;
+    let last = -1;
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] > 127) {
+        if (first < 0) first = x;
+        last = x;
+      }
+    }
+    if (first < 0) {
+      rows.push(null);
+      continue;
+    }
+    const edge = Math.max(1, Math.round((last - first + 1) * 0.25));
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let n = 0;
+    for (let x = first; x <= last; x += 1) {
+      if (x >= first + edge && x <= last - edge) continue;
+      const at = (y * width + x) * 4;
+      if (data[at + 3] > 127) {
+        r += data[at];
+        g += data[at + 1];
+        b += data[at + 2];
+        n += 1;
+      }
+    }
+    rows.push(n > 0 ? [r / n, g / n, b / n] : null);
+  }
+  const out = new Uint8Array(height * 4);
+  let carry: Rgb = fallback;
+  for (let y = 0; y < height; y += 1) {
+    const colour = rows[y] ?? carry;
+    carry = colour;
+    // Bottom row first.
+    const at = (height - 1 - y) * 4;
+    out[at] = colour[0];
+    out[at + 1] = colour[1];
+    out[at + 2] = colour[2];
+    out[at + 3] = 255;
+  }
+  return out;
 }
 
 /**

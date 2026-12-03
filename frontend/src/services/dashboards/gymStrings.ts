@@ -133,6 +133,9 @@ export interface GymStrings {
     readonly slots: string;
     readonly front: string;
     readonly back: string;
+    readonly side: string;
+    /** Said when the side of the head is chosen: it is only for the 3D view. */
+    readonly sideNote: string;
     readonly cutoutHint: string;
     readonly badType: string;
     readonly unreadable: string;
@@ -456,6 +459,8 @@ export const GYM_EN: GymStrings = {
     slots: 'Which head',
     front: 'Front of the head',
     back: 'Back of the head',
+    side: 'Side of the head',
+    sideNote: 'The side picture is a profile of the head facing right, drawn like the front and the back. Only the 3D view uses it; the 2D figure ignores it.',
     cutoutHint: 'A picture with transparency replaces the drawn head instead of being cut to its oval. The oval and the neck line show how it fits.',
     badType: 'Choose a JPEG, PNG or WebP picture.',
     unreadable: 'That file could not be read as a picture.',
@@ -705,6 +710,8 @@ export const GYM_RU: GymStrings = {
     slots: 'Какая голова',
     front: 'Голова спереди',
     back: 'Голова сзади',
+    side: 'Голова сбоку',
+    sideNote: 'Боковая картинка: профиль головы, повёрнутой вправо, в том же стиле, что и спереди и сзади. Её использует только 3D-вид; плоская фигура её не показывает.',
     cutoutHint: 'Картинка с прозрачностью заменяет нарисованную голову, а не обрезается по овалу. Овал и линия шеи показывают, как она сидит.',
     badType: 'Выберите картинку JPEG, PNG или WebP.',
     unreadable: 'Этот файл не удалось прочитать как картинку.',

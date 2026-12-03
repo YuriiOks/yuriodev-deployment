@@ -1286,3 +1286,36 @@ describe('the Gym page: a cut-out head and the back of the head', () => {
     expect(api.gym.photos?.[0]).toMatchObject({ slot: 'back', cutout: true, width: 1086, height: 1448 });
   }, 20000);
 });
+
+describe('the Gym page: the side of the head, for the 3D view only', () => {
+  it('offers the side as a third head, says it is for 3D only, saves it under its own slot and draws nothing on the 2D figure', async () => {
+    const user = userEvent.setup();
+    vi.mocked(prepareImage).mockResolvedValueOnce({ blob: new Blob(['x'], { type: 'image/webp' }), dataUrl: 'data:image/webp;base64,eA==', hasAlpha: true, width: 543, height: 724 });
+    const api = setup();
+    const { container } = renderAt(PATH);
+    const photo = await panel('Head picture');
+    await user.click(await photo.findByRole('button', { name: 'Side of the head' }));
+    expect(photo.getByRole('button', { name: 'Side of the head' })).toHaveAttribute('aria-pressed', 'true');
+    expect(photo.getByText(/Only the 3D view uses it/)).toBeInTheDocument();
+    await user.upload(photo.getByLabelText('Choose a picture'), new File(['x'], 'invented.png', { type: 'image/png' }));
+    await photo.findByRole('group', { name: 'Place the picture in the head' });
+    await user.click(photo.getByRole('button', { name: 'Save the picture' }));
+    expect(await photo.findByText('Picture saved.')).toBeInTheDocument();
+    expect(api.callsTo('PUT', '/gym/profile/photo/front')).toHaveLength(0);
+    const puts = api.callsTo('PUT', '/gym/profile/photo/side');
+    expect(puts).toHaveLength(1);
+    expect(puts[0].url).toContain('width=543&height=724&cutout=true');
+    // The 2D figures ignore it: no picture layer in either.
+    expect(container.querySelector('div[data-view="front"] [data-layer="photo"]')).toBeNull();
+    expect(container.querySelector('div[data-view="back"] [data-layer="photo"]')).toBeNull();
+  }, 20000);
+
+  it('says it in Russian too', async () => {
+    const user = userEvent.setup();
+    setup({}, 'ru');
+    renderAt(PATH);
+    const photo = await panel('Картинка головы');
+    await user.click(await photo.findByRole('button', { name: 'Голова сбоку' }));
+    expect(photo.getByText(/Её использует только 3D-вид/)).toBeInTheDocument();
+  }, 20000);
+});
