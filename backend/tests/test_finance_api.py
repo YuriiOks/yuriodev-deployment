@@ -24,6 +24,7 @@ ACCOUNT_FIELDS = {
     "mask_last4",
     "balance",
     "credit_limit",
+    "figure_includes_overdraft",
     "own_balance_minor",
     "balance_at",
     "opened_at",
