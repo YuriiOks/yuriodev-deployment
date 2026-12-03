@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDashboardLang } from '../../../../context/useDashboardLang';
 import { GROUP_OF, type MuscleGroup, type MuscleId } from '../../../../services/dashboards/gymApi';
 import type { HeatLevel, HeatMode } from '../../../../services/dashboards/gymModel';
+import type { HeadPhotos } from '../BodyMap';
 import { readBodyPalette } from './bodyColors';
+import { loadHeadImage } from './headImage';
 import { createBodyScene, type BodyScene, type ViewPreset } from './scene';
 import { STRINGS_3D } from './strings3d';
 import styles from './Body3D.module.css';
@@ -14,6 +16,8 @@ export interface Body3DProps {
   readonly selected: MuscleId | null;
   /** The muscle under the pointer or on the keyboard's focus in the list. */
   readonly hovered: MuscleId | null;
+  /** The owner's head pictures (the same ones the 2D map shows): put on the model's head when present. Without them the model is as it is. */
+  readonly headPhotos?: HeadPhotos | null;
   /** The chosen muscle group: the muscles outside it fade, like the list's. Null: none fade. */
   readonly group: MuscleGroup | null;
   readonly onHover: (muscle: MuscleId | null) => void;
@@ -41,7 +45,7 @@ function webglAvailable(): boolean {
 const PRESETS: readonly ViewPreset[] = ['front', 'back', 'left', 'right'];
 
 /** The rotatable muscle model. Loaded lazily (this file is the only one that pulls in three), drawn on demand, coloured by the same levels and tokens as the 2D map. */
-const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, group, onHover, onSelect, tip }) => {
+const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, group, headPhotos = null, onHover, onSelect, tip }) => {
   const { lang } = useDashboardLang();
   const s = STRINGS_3D[lang];
   const hostRef = useRef<HTMLDivElement>(null);
@@ -115,6 +119,27 @@ const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, group,
   useEffect(() => {
     if (phase === 'ready') sceneRef.current?.setHovered(hovered);
   }, [phase, hovered]);
+  // The head pictures are fetched here, after the scene is up (so the picture never holds the model back), and dropped with it.
+  const photosRef = useRef(headPhotos);
+  useEffect(() => {
+    photosRef.current = headPhotos;
+  });
+  const photoKey = headPhotos ? JSON.stringify(headPhotos) : '';
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const photos = photosRef.current;
+    if (phase !== 'ready' || !scene) return;
+    if (!photos?.front && !photos?.back) {
+      scene.setHeadPictures(null, null);
+      return;
+    }
+    const controller = new AbortController();
+    const load = (photo: HeadPhotos['front']) => (photo ? loadHeadImage(photo.url, photo.placement, photo, controller.signal).catch(() => null) : Promise.resolve(null));
+    void Promise.all([load(photos.front), load(photos.back)]).then(([front, back]) => {
+      if (!controller.signal.aborted) scene.setHeadPictures(front, back);
+    });
+    return () => controller.abort();
+  }, [phase, photoKey]);
   // The muscles of the chosen group keep their colour; the rest fade.
   const inGroup = useMemo(() => (group === null ? null : new Set((Object.keys(levels) as MuscleId[]).filter((id) => GROUP_OF[id] === group))), [group, levels]);
   useEffect(() => {

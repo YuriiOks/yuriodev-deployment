@@ -138,7 +138,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
           <>
             {dim === '3d' ? (
               <Suspense fallback={<p className={styles.note}>{s3.loading}</p>}>
-                <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} group={group} onHover={setHovered} onSelect={onSelect} tip={tip} />
+                <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} group={group} headPhotos={headPhotos} onHover={setHovered} onSelect={onSelect} tip={tip} />
               </Suspense>
             ) : (
               <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} headPhotos={headPhotos} />
