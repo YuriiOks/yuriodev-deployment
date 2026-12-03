@@ -152,6 +152,8 @@ def db_url(migrated_db_url: str) -> str:
         "DELETE FROM gym.profile_photo",
         "DELETE FROM finance.attention_state",
         "DELETE FROM finance.recurring",
+        "DELETE FROM finance.receipt",
+        "DELETE FROM finance.gmail_token",
         "DELETE FROM finance.transaction",
         "DELETE FROM finance.category_rule",
         "DELETE FROM finance.merchant_verdict",

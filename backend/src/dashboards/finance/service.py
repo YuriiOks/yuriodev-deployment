@@ -92,7 +92,7 @@ def _like(text: str) -> str:
 
 def effective_category() -> Any:
     """The category a page shows: the line's own override, else the owner's rule for its payee,
-    else the one the collector worked out, else other."""
+    else what a matched e-mail receipt says, else the one the collector worked out, else other."""
     # A literal, not a bound value: the same expression is selected and grouped by, and two bound
     # values would be two different parameters to the database.
     unsorted = or_(
@@ -101,6 +101,7 @@ def effective_category() -> Any:
     return func.coalesce(
         Transaction.category_override,
         RULE_CATEGORY,
+        Transaction.receipt_category,
         # a line the rules left in `other` takes the language-model review's verdict, if any
         case(
             (unsorted, func.coalesce(AI_CATEGORY, Transaction.category)),

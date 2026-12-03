@@ -1517,6 +1517,44 @@ Not in the documentation, used when present: `local_amount`/`local_currency`, `a
 and the markers of a pot transfer (`metadata.pot_id`, a `uk_retail_pot` scheme, or a description
 that is the pot's id). Check them against your real data before relying on the flags.
 
+### Receipts (Gmail, read-only)
+
+The backend can read receipt e-mails from the owner's Gmail and use them on the Money page: an
+Uber trip becomes `transport` and an Uber Eats order `eating_out`, an Amazon order shows its item
+titles, a Klarna plan becomes an instalment payment with its next date. Ships off.
+
+What it may do, fixed in code (`backend/src/dashboards/finance/gmail.py`): one OAuth scope,
+`gmail.readonly`; only GET requests; every listing is restricted to three senders
+(`noreply@uber.com`, `auto-confirm@amazon.co.uk`, `noreply-uk@klarna.co.uk`) and a message from
+anyone else is dropped unread. Only parsed fields and the message id are stored
+(`finance.receipt`), never a body. The refresh token is in `finance.gmail_token`, stored as issued
+like Monzo's pair (not encrypted at rest), never returned by the API or MCP and never logged.
+
+| Setting | Where | Meaning |
+|---|---|---|
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | secrets file | The Google OAuth client. Unset: no receipt reading, no call. |
+| `DASHBOARDS_PUBLIC_BASE_URL` | `env/<env>.env` | As for Monzo. The redirect address is this plus `/api/dashboards/v1/finance/gmail/callback`. |
+
+Your steps (the secrets are typed by you into the secrets file, never into chat or a command):
+
+1. In https://console.cloud.google.com create (or pick) a project, enable the **Gmail API**, and
+   on the OAuth consent screen choose "External", add yourself as a test user and add the scope
+   `https://www.googleapis.com/auth/gmail.readonly` only. While the app is in "Testing" Google
+   ends a consent after 7 days; set the publishing status to "In production" (for this one scope
+   and your own account you can continue past the "unverified app" warning) to keep it.
+2. "Credentials", "Create credentials", "OAuth client ID", type **Web application**, authorised
+   redirect URI `https://dev.yuriodev.co.uk/api/dashboards/v1/finance/gmail/callback`.
+3. On the box add `GMAIL_CLIENT_ID=` and `GMAIL_CLIENT_SECRET=` to `env/dev.secrets.env`, then
+   recreate the backend (the same pause/recreate steps as for the Monobank token above).
+4. Open the Money page, Transactions: "Connect Gmail" (or open
+   `https://dev.yuriodev.co.uk/api/dashboards/v1/finance/gmail/connect`). Google asks for
+   read-only access; the browser lands on `/dashboards/personal/money?gmail=connected` (or
+   `denied`, `invalid_state`, `failed`).
+
+The first read goes back 90 days, 20 messages a minute; afterwards it looks every 30 minutes.
+`GET /finance/receipts/status` shows `connected`, `needs_reconsent` and `last_error`. To stop it,
+remove the app's access at https://myaccount.google.com/permissions or unset the two settings.
+
 ## Local development
 
 Mac only — **never run this on the VPS.** `compose.local.yml` (project

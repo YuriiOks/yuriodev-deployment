@@ -38,6 +38,7 @@ from src.dashboards.finance.fx import FxCollector
 from src.dashboards.finance.lunchflow import LunchFlowCollector, parse_provider_map
 from src.dashboards.finance.monobank import MonobankProvider
 from src.dashboards.finance.monzo import MonzoProvider
+from src.dashboards.finance.receipts import ReceiptsCollector
 from src.dashboards.finance.starling import StarlingProvider
 from src.dashboards.finance.wise import WiseProvider
 from src.dashboards.runtime import DashboardsRuntime
@@ -234,6 +235,9 @@ def build_finance_collectors(
         collectors.append(FinanceCollector(monzo, months, sleep))
     if collectors:  # the rates are only fetched when there is something to convert
         collectors.append(FxCollector())
+    gmail_id, gmail_secret = settings.gmail_client_id, settings.gmail_client_secret
+    if settings.gmail_enabled and gmail_id and gmail_secret:
+        collectors.append(ReceiptsCollector(gmail_id, gmail_secret))
     return collectors
 
 

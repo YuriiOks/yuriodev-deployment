@@ -39,6 +39,8 @@ TOOLS = {
     "finance_upcoming",
     "finance_attention",
     "finance_subscriptions",
+    "finance_receipts",
+    "finance_payment_plans",
     "finance_add_manual_connection",
     "finance_add_manual_account",
     "finance_set_manual_balance",

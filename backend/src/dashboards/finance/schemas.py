@@ -305,23 +305,25 @@ class TransactionOut(BaseModel):
         values = {name: getattr(row, name) for name in cls.model_fields if name not in derived}
         values["internal_transfer_by_owner"] = row.transfer_locked
         by_rule = getattr(row, "rule_category", None)
+        receipt = getattr(row, "receipt_category", None)
         by_ai = getattr(row, "ai_category", None)
         unsorted = row.category in (None, "other")
         ruled = row.category_override is None and by_rule is not None
-        reviewed = row.category_override is None and by_rule is None and unsorted and by_ai
+        open_to_review = row.category_override is None and by_rule is None and receipt is None
+        reviewed = open_to_review and unsorted and by_ai
         values["category"] = (
-            row.category_override or by_rule or (by_ai if reviewed else row.category) or "other"
+            row.category_override
+            or by_rule
+            or receipt
+            or (by_ai if reviewed else row.category)
+            or "other"
         )
         values["category_overridden"] = row.category_override is not None
         values["category_by_rule"] = ruled
         values["category_by_ai"] = bool(reviewed)
         # the review was unsure about this payee and nothing else sorted it: the owner is asked
         values["category_needs_review"] = bool(
-            row.category_override is None
-            and by_rule is None
-            and unsorted
-            and not by_ai
-            and getattr(row, "ai_unsure", False)
+            open_to_review and unsorted and not by_ai and getattr(row, "ai_unsure", False)
         )
         converted = display.convert(row.amount, row.currency) if display else None
         values["display_amount_minor"] = converted
