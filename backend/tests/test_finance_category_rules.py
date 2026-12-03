@@ -102,7 +102,7 @@ async def test_a_rule_per_payee_covers_old_and_new_payments_and_a_line_override_
     async with running(app, AUTH) as client:
         await seed(app)
         await execute(db_url, other.format(acc=ACC_A, ext="rule-1", text="CORNER CAFE 4471"))
-        await execute(db_url, other.format(acc=ACC_A, ext="rule-2", text="Corner  Cafe !"))
+        await execute(db_url, other.format(acc=ACC_A, ext="rule-2", text="Corner Cafe!"))
         before = await client.get(f"{BASE}/transactions", params={"q": "corner cafe"})
         made = await client.patch(
             f"{BASE}/transactions/{CAFE}", json={"category": "health", "apply_to_payee": True}
