@@ -5,8 +5,7 @@ when there is one, else the description; punctuation and whole-number words such
 dropped), kept by the database itself as a generated column of the immutable function
 `finance.payee_key`, so every writer gets it and the rules below always find the same key.
 `finance.category_rule` holds one owner's rule per payee key; what a page shows is the line's own
-override, else the rule of its payee, else the category worked out by the collector (and, for a
-payee left in `other`, the language-model review's verdict kept in `finance.merchant_verdict`).
+override, else the rule of its payee, else the category worked out by the collector.
 
 Revision ID: dashboards_0035
 Revises: dashboards_0034
@@ -81,24 +80,7 @@ def upgrade() -> None:
     )
 
 
-    op.create_table(
-        "merchant_verdict",
-        sa.Column("payee_key", sa.Text(), primary_key=True),
-        sa.Column("category", sa.String(24), nullable=True),
-        sa.Column("confidence", sa.SmallInteger(), nullable=False),
-        sa.Column("source", sa.String(8), server_default="ai", nullable=False),
-        sa.Column("model", sa.String(60), nullable=False),
-        sa.Column("decided_at", sa.DateTime(timezone=True), nullable=False),
-        sa.CheckConstraint(
-            f"category IS NULL OR category IN ({CATEGORIES})", name="ck_merchant_verdict_category"
-        ),
-        sa.CheckConstraint("source IN ('ai')", name="ck_merchant_verdict_source"),
-        schema="finance",
-    )
-
-
 def downgrade() -> None:
-    op.drop_table("merchant_verdict", schema="finance")
     op.drop_table("category_rule", schema="finance")
     op.drop_index("ix_transaction_payee_key", table_name="transaction", schema="finance")
     op.execute("ALTER TABLE finance.transaction DROP COLUMN payee_key")
