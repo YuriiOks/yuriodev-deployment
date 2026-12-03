@@ -172,6 +172,7 @@ describe('rowEdgeColours: a smooth fill from the hair only', () => {
         return [150, 150, 150, 255];
     }
   });
+  const L = HEAD_MAPPING.rowFill.lighten;
   const rows = rowEdgeColours(striped, 40, 100, HAIR);
   const texel = (y: number) => Array.from(rows.slice((99 - y) * 4, (99 - y) * 4 + 3));
 
@@ -180,12 +181,12 @@ describe('rowEdgeColours: a smooth fill from the hair only', () => {
     expect(rows[3]).toBe(255);
   });
 
-  it('ignores outline, near-white and grey pixels, so every row is the hair colour', () => {
+  it('ignores outline, near-white and grey pixels, so every row is the hair colour (a little lightened)', () => {
     for (let y = 8; y < 92; y += 1) {
       const [r, g, b] = texel(y);
-      expect(Math.abs(r - 74)).toBeLessThanOrEqual(3);
-      expect(Math.abs(g - 52)).toBeLessThanOrEqual(3);
-      expect(Math.abs(b - 38)).toBeLessThanOrEqual(3);
+      expect(Math.abs(r - Math.round(74 * L))).toBeLessThanOrEqual(3);
+      expect(Math.abs(g - Math.round(52 * L))).toBeLessThanOrEqual(3);
+      expect(Math.abs(b - Math.round(38 * L))).toBeLessThanOrEqual(3);
     }
   });
 
@@ -199,7 +200,7 @@ describe('rowEdgeColours: a smooth fill from the hair only', () => {
     const smooth = rowEdgeColours(noisy, 40, 100, HAIR);
     let worst = 0;
     for (let y = 1; y < 100; y += 1) worst = Math.max(worst, Math.abs(smooth[y * 4] - smooth[(y - 1) * 4]));
-    expect(worst).toBeLessThanOrEqual(3);
+    expect(worst).toBeLessThanOrEqual(4);
   });
 
   it('blends a hair top into a beard bottom over the head\'s height instead of stepping', () => {
@@ -212,13 +213,15 @@ describe('rowEdgeColours: a smooth fill from the hair only', () => {
     const red = (y: number) => smooth[(99 - y) * 4];
     expect(red(20)).toBeLessThan(red(80));
     // The step is spread over several rows, not one.
-    expect(Math.abs(red(51) - red(48))).toBeLessThan(36 * 0.6);
+    expect(Math.abs(red(51) - red(48))).toBeLessThan(36 * HEAD_MAPPING.rowFill.lighten * 0.6);
   });
 
   it('falls back to the hair colour for a row with nothing usable, and when nothing at all is opaque', () => {
-    expect(Array.from(rowEdgeColours(grid(2, 2, () => [9, 9, 9, 0]), 2, 2, [7, 8, 9]).slice(0, 4))).toEqual([7, 8, 9, 255]);
+    const L3 = HEAD_MAPPING.rowFill.lighten;
+    expect(Array.from(rowEdgeColours(grid(2, 2, () => [9, 9, 9, 0]), 2, 2, [7, 8, 9]).slice(0, 4))).toEqual([Math.round(7 * L3), Math.round(8 * L3), Math.round(9 * L3), 255]);
     const whiteOnly = grid(20, 10, () => [250, 250, 250, 255]);
-    expect(Array.from(rowEdgeColours(whiteOnly, 20, 10, HAIR).slice(0, 4))).toEqual([74, 52, 38, 255]);
+    const L2 = HEAD_MAPPING.rowFill.lighten;
+    expect(Array.from(rowEdgeColours(whiteOnly, 20, 10, HAIR).slice(0, 4))).toEqual([Math.round(74 * L2), Math.round(52 * L2), Math.round(38 * L2), 255]);
   });
 });
 

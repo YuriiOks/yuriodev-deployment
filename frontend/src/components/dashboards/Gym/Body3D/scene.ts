@@ -22,7 +22,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HeatMode } from '../../../../services/dashboards/gymModel';
 import { isBoneNode, isHeadNode, MODEL_URL, muscleOfNode } from './bodyNodes';
 import { DIM_AMOUNT, fadeColor, muscleLook, type BodyPalette, type Rgb } from './bodyColors';
-import { createHeadDome, type HeadDome, type HeadImages } from './headDome';
+import { createHeadDome, createHeadPlaceholder, type HeadDome, type HeadImages, type HeadPlaceholder } from './headDome';
 import { DEFAULT_SKULL, type SkullBox } from './headMapping';
 import { fitDistance as fitFor, isClick, localOf, ndcOf, worldPerPixel } from './pointer';
 
@@ -201,6 +201,13 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   const selectTint: OverlayMaterial = new MeshBasicMaterial({ transparent: true, opacity: SELECTION_TINT, depthTest: false, depthWrite: false });
   const outlines: OutlineMesh[] = [];
   let head: HeadDome | null = null;
+  let placeholder: HeadPlaceholder | null = null;
+  const dropPlaceholder = (): void => {
+    if (!placeholder) return;
+    scene.remove(placeholder.mesh);
+    placeholder.dispose();
+    placeholder = null;
+  };
 
   /** The skull's box in the scene, to build the head on; the committed numbers when the node is missing. */
   const skullBox = (): SkullBox => {
@@ -255,6 +262,7 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   function applyLooks(): void {
     setRgb(selectOutline.uniforms.c.value, palette.ink);
     setRgb(hoverOutline.uniforms.c.value, palette.ink);
+    placeholder?.setColour(palette.none);
     setRgb(selectTint.color, palette.ink);
     syncOutlines();
     for (const [key, material] of materials) {
@@ -482,6 +490,12 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
         head = null;
       }
       for (const mesh of meshes) if (isHeadNode(mesh.name)) mesh.visible = !pending;
+      // A neutral dome in the unworked-muscle colour stands in for the head meanwhile, so the neck never carries nothing.
+      if (pending && !placeholder) {
+        placeholder = createHeadPlaceholder(skullBox(), palette.none);
+        scene.add(placeholder.mesh);
+      }
+      if (!pending) dropPlaceholder();
       requestRender();
     },
     setHeadPictures(images) {
@@ -491,6 +505,7 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
         head = null;
       }
       // With a picture the dome is the head: the skull and the face muscles under it would only poke through.
+      dropPlaceholder();
       const pictured = Boolean(images.front || images.back || images.side);
       for (const mesh of meshes) if (isHeadNode(mesh.name)) mesh.visible = !pictured;
       if (images.front || images.back || images.side) {
@@ -541,6 +556,7 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
         scene.remove(head.mesh);
         head.dispose();
       }
+      dropPlaceholder();
       selectTint.dispose();
       selectOutline.dispose();
       hoverOutline.dispose();

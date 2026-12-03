@@ -7,6 +7,7 @@ real photograph.
 import logging
 import struct
 import zlib
+from pathlib import Path
 
 import pytest
 
@@ -167,6 +168,30 @@ async def test_a_picture_asked_for_by_version_is_kept_by_the_browser_and_otherwi
     assert missing.status_code == 404
     assert missing.headers["cache-control"] == "no-store"
     assert listing.headers["cache-control"] == "no-store"
+
+
+async def test_a_version_that_is_a_url_encoded_timestamp_reaches_the_route(
+    db_url, make_dashboards_app
+):
+    """The page's `v` is the picture's ISO `updated_at`, with `:` and `+`, URL-encoded."""
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        await put(client, "front", png())
+        read = await client.get(f"{URL}/front?v=2026-11-23T10%3A00%3A00%2B00%3A00")
+
+    assert read.status_code == 200
+    assert read.headers["cache-control"] == "private, max-age=31536000, immutable"
+
+
+def test_dev_and_stage_proxies_hide_the_apps_cache_control():
+    """Why a picture is not kept by the browser on dev and stage whatever the route says: those two
+    hosts hide the upstream `Cache-Control` and send `no-store` themselves (the client keeps the
+    pictures itself)."""
+    root = Path(__file__).resolve().parents[2] / "nginx-proxy"
+    for name in ("dev.conf", "stage.conf"):
+        text = (root / name).read_text()
+        assert 'add_header Cache-Control "no-store" always;' in text
+        assert "proxy_hide_header Cache-Control;" in text
 
 
 async def test_the_photo_routes_are_behind_the_gate(db_url, make_dashboards_app):

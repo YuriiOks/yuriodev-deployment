@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { CENTRED, clampPlacement, CUTOUT_CENTRED, MAX_SCALE, MIN_SCALE, photoUrl, removePhoto, savePhoto, type HeadPhoto, type PictureShape, type Placement } from '../../../services/dashboards/gymPhoto';
+import { usePhotoSources } from '../../../hooks/usePhotoSources';
+import { persistentPhotoCache } from '../../../services/dashboards/photoCache';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
 import { BACK_VIEW, BODY_W, FRONT_VIEW } from './bodyPaths';
@@ -27,6 +29,8 @@ interface Draft extends PictureShape {
   readonly placement: Placement;
 }
 
+/** A transparent pixel: what the editor shows while a saved picture is on its way from the cache. */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=';
 const MIRROR = `matrix(-1 0 0 1 ${BODY_W} 0)`;
 const KEY_STEP = 25;
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -62,7 +66,11 @@ const SlotEditor: React.FC<EditorProps> = ({ slot, saved, onChanged }) => {
   const stageTop = box.y - 14;
   const viewBox = `${STAGE_X} ${stageTop} ${STAGE_W} ${STAGE_BOTTOM - stageTop}`;
 
-  const shown: Draft | null = draft ?? (saved ? { src: photoUrl(slot, saved.version), blob: null, placement: saved, cutout: saved.cutout, width: saved.width, height: saved.height } : null);
+  // The saved picture comes from the shared cache (one download with the figures'), a blank pixel until it is here.
+  const savedUrl = saved ? photoUrl(slot, saved.version) : null;
+  const savedSources = usePhotoSources(savedUrl ? { saved: { url: savedUrl } } : null);
+  const savedSrc = savedSources?.saved?.url ?? (persistentPhotoCache() ? BLANK : savedUrl);
+  const shown: Draft | null = draft ?? (saved ? { src: savedSrc ?? BLANK, blob: null, placement: saved, cutout: saved.cutout, width: saved.width, height: saved.height } : null);
 
   const place = (placement: Placement) => {
     if (shown) setDraft({ ...shown, placement: clampPlacement(placement, shown.cutout) });
