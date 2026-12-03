@@ -118,6 +118,12 @@ class Account(FinanceBase):
     # The owner's own figure (migration `dashboards_0013`), written by no collector: it wins over
     # whatever the bank sends.
     overdraft_limit_override: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # The owner's say on a connector account (migration `dashboards_0032`), written by no
+    # collector: `kind_override` (`credit_card` | `current`) beats the collector's rule for the
+    # kind, `credit_limit_override` is the limit of a connector credit card (the connector sends
+    # none) and the collector writes `credit_limit` from it on every read.
+    kind_override: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    credit_limit_override: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     label: Mapped[str | None] = mapped_column(String(60), nullable=True)
     # True when the collector made the name up (from the type and currency): a page writes its own.
     name_generated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
