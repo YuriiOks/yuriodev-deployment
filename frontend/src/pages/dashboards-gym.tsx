@@ -94,7 +94,7 @@ const DashboardsGym = () => {
         <>
           <div className={styles.overview}>
             <div className={styles.areaMap}>
-              <GymBody summary={summary} selected={selected} onSelect={setPicked} headPhotos={headPhotos} />
+              <GymBody summary={summary} selected={selected} onSelect={setPicked} headPhotos={headPhotos} headPending={live && photos.value === null && photos.status === 'loading'} />
             </div>
             <div className={styles.areaDetail}>
               <GymMuscleDetail selected={selected} detail={detail} />

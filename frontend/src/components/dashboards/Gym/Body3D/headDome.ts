@@ -60,7 +60,7 @@ uniform float hasFront;
 uniform float hasBack;
 uniform float hasSide;
 uniform vec3 uWeights;
-uniform vec2 uGraze;
+uniform vec4 uGraze;
 uniform vec2 shade;
 uniform vec2 cutoutView;
 varying vec3 vWorld;
@@ -92,9 +92,13 @@ void main() {
   vec3 fillZ = n.z >= 0.0 ? fillF : fillB;
   // Where the surface turns away from a picture's axis the picture would only smear (its outline stretched along the axis), so there
   // the edge colour of the row shows instead.
-  float gF = smoothstep(uGraze.x, uGraze.y, max(n.z, 0.0));
-  float gB = smoothstep(uGraze.x, uGraze.y, max(-n.z, 0.0));
-  float gS = smoothstep(uGraze.x, uGraze.y, abs(n.x));
+  // While the camera looks along a picture's axis the whole picture shows, ears and outline included.
+  vec3 toCam = normalize(cameraPosition - vWorld);
+  float onZ = smoothstep(uGraze.z, uGraze.w, abs(toCam.z));
+  float onX = smoothstep(uGraze.z, uGraze.w, abs(toCam.x));
+  float gF = mix(smoothstep(uGraze.x, uGraze.y, max(n.z, 0.0)), 1.0, onZ);
+  float gB = mix(smoothstep(uGraze.x, uGraze.y, max(-n.z, 0.0)), 1.0, onZ);
+  float gS = mix(smoothstep(uGraze.x, uGraze.y, abs(n.x)), 1.0, onX);
   vec3 cF = hasFront > 0.5 ? mix(fillF, tF.rgb, tF.a * gF) : fillB;
   vec3 cB = hasBack > 0.5 ? mix(fillB, tB.rgb, tB.a * gB) : fillF;
   vec3 cS = hasSide > 0.5 ? mix(fillZ, tS.rgb, tS.a * gS) : fillZ;
@@ -102,7 +106,6 @@ void main() {
   vec3 colour = uWeights.x * cF + uWeights.y * cS + uWeights.z * cB;
 
   // The picture's outline cuts the dome away only while the camera looks along its axis.
-  vec3 toCam = normalize(cameraPosition - vWorld);
   float aZ = n.z >= 0.0 ? (hasFront > 0.5 ? tF.a : 1.0) : (hasBack > 0.5 ? tB.a : 1.0);
   float aX = hasSide > 0.5 ? tS.a : 1.0;
   float cutZ = smoothstep(cutoutView.x, cutoutView.y, abs(toCam.z)) * step(0.5, max(hasFront, hasBack));
@@ -171,7 +174,7 @@ export function createHeadDome(skull: SkullBox, images: HeadImages, maxAnisotrop
         hasBack: { value: images.back ? 1 : 0 },
         hasSide: { value: images.side ? 1 : 0 },
         uWeights: { value: new Vector3(1, 0, 0) },
-        uGraze: { value: [HEAD_MAPPING.graze.from, HEAD_MAPPING.graze.to] },
+        uGraze: { value: [HEAD_MAPPING.graze.from, HEAD_MAPPING.graze.to, HEAD_MAPPING.graze.viewFrom, HEAD_MAPPING.graze.viewTo] },
         shade: { value: [HEAD_MAPPING.shade.min, HEAD_MAPPING.shade.max] },
         cutoutView: { value: [HEAD_MAPPING.cutoutView.from, HEAD_MAPPING.cutoutView.to] },
         uRadii: { value: new Vector3(dome.radii.x, dome.radii.y, dome.radii.z) },
