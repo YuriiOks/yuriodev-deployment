@@ -173,7 +173,14 @@ class ProfilePhoto(GymBase):
 
     __tablename__ = "profile_photo"
     __table_args__ = (
-        CheckConstraint("slot IN ('front', 'side')", name="ck_profile_photo_slot"),
+        CheckConstraint("slot IN ('front', 'back', 'side')", name="ck_profile_photo_slot"),
+        CheckConstraint(
+            "width BETWEEN 1 AND 4096 AND height BETWEEN 1 AND 4096", name="ck_profile_photo_dims"
+        ),
+        CheckConstraint(
+            "NOT cutout OR content_type IN ('image/png', 'image/webp')",
+            name="ck_profile_photo_cutout",
+        ),
         CheckConstraint(
             "content_type IN ('image/jpeg', 'image/png', 'image/webp')",
             name="ck_profile_photo_type",
@@ -192,6 +199,9 @@ class ProfilePhoto(GymBase):
     offset_x: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     offset_y: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     scale: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1000")
+    width: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
+    height: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
+    cutout: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

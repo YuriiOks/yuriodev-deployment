@@ -278,10 +278,23 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
         return json(data.profile ?? { height_mm: null, goal: null, plan_strength: 0, plan_stretch: 0, plan_cardio: 0, limitations: null });
       }
       if (path === '/gym/profile/photo' && method === 'GET') return json({ photos: data.photos ?? [] });
-      const photoMatch = /^\/gym\/profile\/photo\/(front|side)$/.exec(path);
+      const photoMatch = /^\/gym\/profile\/photo\/(front|back|side)$/.exec(path);
       if (photoMatch && method === 'PUT') {
         const list = (data.photos ??= []);
-        const stored = { slot: photoMatch[1], content_type: 'image/jpeg', offset_x: Number(url.searchParams.get('offset_x')), offset_y: Number(url.searchParams.get('offset_y')), scale: Number(url.searchParams.get('scale')), updated_at: '2026-11-23T10:00:00Z' };
+        const before = list.find((known) => known.slot === photoMatch[1]);
+        const sent = url.searchParams.get('width') !== null;
+        const stored = {
+          slot: photoMatch[1],
+          content_type: sent && url.searchParams.get('cutout') === 'true' ? 'image/webp' : 'image/jpeg',
+          offset_x: Number(url.searchParams.get('offset_x')),
+          offset_y: Number(url.searchParams.get('offset_y')),
+          scale: Number(url.searchParams.get('scale')),
+          // A placement-only change keeps the saved picture's size and cut-out flag, as the server does.
+          width: sent ? Number(url.searchParams.get('width')) : (before?.width ?? 1),
+          height: sent ? Number(url.searchParams.get('height')) : (before?.height ?? 1),
+          cutout: sent ? url.searchParams.get('cutout') === 'true' : (before?.cutout ?? false),
+          updated_at: '2026-11-23T10:00:00Z',
+        };
         const at = list.findIndex((known) => known.slot === stored.slot);
         if (at >= 0) list[at] = stored;
         else list.push(stored);

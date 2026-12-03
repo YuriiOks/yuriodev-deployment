@@ -34,3 +34,32 @@
   overflow: hidden;
   opacity: 0;
 }
+
+/* Which head: a segmented control like the map's. */
+.slots {
+  composes: segment from '../../../assets/styles/dashboard-controls.module.css';
+  align-self: flex-start;
+}
+
+.slot {
+  composes: option from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.slotOn {
+  composes: optionOn from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+/* The guides under the picture: the neck and shoulder line, and the head's oval. */
+.guideBody {
+  fill: var(--dash-heat-none);
+  stroke: var(--dash-heat-gap);
+  stroke-width: 0.4;
+  opacity: 0.55;
+}
+
+.oval {
+  fill: none;
+  stroke: var(--dash-t3);
+  stroke-width: 0.5;
+  stroke-dasharray: 1.5 1.5;
+}
