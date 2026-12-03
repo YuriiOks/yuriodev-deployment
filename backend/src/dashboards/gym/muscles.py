@@ -26,22 +26,30 @@ EQUIPMENT: tuple[Equipment, ...] = (
 # (muscle, group), in display order.
 MUSCLE_GROUPS: tuple[tuple[str, str], ...] = (
     ("chest", "chest"),
+    ("upper_chest", "chest"),
     ("front_delts", "shoulders"),
     ("side_delts", "shoulders"),
     ("rear_delts", "shoulders"),
+    ("rotator_cuff", "shoulders"),
     ("triceps", "arms"),
     ("biceps", "arms"),
     ("forearms", "arms"),
+    ("neck", "back"),
+    ("traps", "back"),
     ("lats", "back"),
-    ("upper_back", "back"),
+    ("upper_back", "back"),  # rhomboids and the mid back; the trapezius is `traps`
     ("lower_back", "back"),
     ("abs", "core"),
+    ("serratus", "core"),
     ("obliques", "core"),
+    ("hip_flexors", "legs"),
     ("glutes", "legs"),
+    ("abductors", "legs"),
     ("quads", "legs"),
+    ("adductors", "legs"),
     ("hamstrings", "legs"),
     ("calves", "legs"),
-    ("adductors", "legs"),
+    ("shins", "legs"),
 )
 MUSCLES: tuple[str, ...] = tuple(muscle for muscle, _ in MUSCLE_GROUPS)
 GROUP_OF: dict[str, str] = dict(MUSCLE_GROUPS)

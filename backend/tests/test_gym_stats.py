@@ -29,8 +29,12 @@ def work(day, exercise, weight, reps, workout="w", level=None):
 
 
 def test_the_muscle_catalogue_is_the_fixed_set_with_its_groups():
-    assert len(MUSCLES) == 17
+    assert len(MUSCLES) == 25
+    assert len(set(MUSCLES)) == 25
     assert dict(MUSCLE_GROUPS)["front_delts"] == "shoulders"
+    assert dict(MUSCLE_GROUPS)["traps"] == "back"
+    assert dict(MUSCLE_GROUPS)["upper_chest"] == "chest"
+    assert all(len(muscle) <= 16 for muscle in MUSCLES)  # the column's width
     assert {group for _, group in MUSCLE_GROUPS} == {
         "chest",
         "shoulders",

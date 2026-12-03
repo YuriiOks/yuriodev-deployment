@@ -3,11 +3,11 @@ import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import { formatDate } from '../../../services/dashboards/dateFormat';
-import { MUSCLES, type GymSummary, type MuscleId, type MuscleSummary } from '../../../services/dashboards/gymApi';
+import { GROUP_OF, MUSCLE_GROUPS, MUSCLES, type GymSummary, type MuscleGroup, type MuscleId, type MuscleSummary } from '../../../services/dashboards/gymApi';
 import { heatLevel, setsLabel, thisWeekHalfSets, type HeatLevel, type HeatMode } from '../../../services/dashboards/gymModel';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
-import BodyMap from './BodyMap';
+import BodyMap, { MAX_ZOOM, MIN_ZOOM, type MapView } from './BodyMap';
 import { STRINGS_3D } from './Body3D/strings3d';
 import styles from './Body.module.css';
 
@@ -18,6 +18,11 @@ export interface GymBodyProps {
 }
 
 const LEVELS = [1, 2, 3, 4, 5] as const;
+const VIEWS: readonly MapView[] = ['both', 'front', 'back'];
+const ZOOM_STEP = 0.5;
+
+/** A phone starts on one figure (it then fills the panel); a wide screen on both. */
+const initialView = (): MapView => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 40rem)').matches ? 'front' : 'both');
 
 // The 3D view (and three.js with it) is a separate chunk, fetched only when 3D is chosen.
 const Body3D = lazy(() => import('./Body3D/Body3D'));
@@ -27,9 +32,13 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
   const { t, lang } = useDashboardLang();
   const m = t.gym.map;
   const s3 = STRINGS_3D[lang];
-  const [view, setView] = useState<'2d' | '3d'>('2d');
+  const [dim, setDim] = useState<'2d' | '3d'>('2d');
   const [mode, setMode] = useState<HeatMode>('load');
   const [hovered, setHovered] = useState<MuscleId | null>(null);
+  const [view, setView] = useState<MapView>(initialView);
+  const [zoom, setZoom] = useState(1);
+  const [labels, setLabels] = useState(false);
+  const [group, setGroup] = useState<MuscleGroup | null>(null);
   const muscles = summary.value?.muscles ?? [];
   const byId = new Map<MuscleId, MuscleSummary>(muscles.map((muscle) => [muscle.id, muscle]));
   const levels = Object.fromEntries(MUSCLES.map((id) => [id, byId.has(id) ? heatLevel(byId.get(id) as MuscleSummary, mode) : 0])) as Record<MuscleId, HeatLevel>;
@@ -74,26 +83,63 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
           </button>
         </div>
         <div role="group" aria-label={s3.viewLabel} className={styles.segment}>
-          <button type="button" className={`${styles.option} ${view === '2d' ? styles.optionOn : ''}`} aria-pressed={view === '2d'} onClick={() => setView('2d')}>
+          <button type="button" className={`${styles.option} ${dim === '2d' ? styles.optionOn : ''}`} aria-pressed={dim === '2d'} onClick={() => setDim('2d')}>
             {s3.view2d}
           </button>
-          <button type="button" className={`${styles.option} ${view === '3d' ? styles.optionOn : ''}`} aria-pressed={view === '3d'} onClick={() => setView('3d')}>
+          <button type="button" className={`${styles.option} ${dim === '3d' ? styles.optionOn : ''}`} aria-pressed={dim === '3d'} onClick={() => setDim('3d')}>
             {s3.view3d}
           </button>
         </div>
         <span className={styles.note}>{mode === 'load' ? m.hintLoad : m.hintRecovery}</span>
       </div>
       <div className={styles.body}>
+        {dim === '2d' && (
+        <div className={styles.tools}>
+          <div role="group" aria-label={m.viewLabel} className={styles.segment}>
+            {VIEWS.map((id) => (
+              <button key={id} type="button" className={`${styles.option} ${view === id ? styles.optionOn : ''}`} aria-pressed={view === id} onClick={() => setView(id)}>
+                {id === 'both' ? m.both : id === 'front' ? m.front : m.back}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label={m.zoomLabel} className={styles.segment}>
+            <button type="button" className={styles.option} aria-label={m.zoomOut} disabled={zoom <= MIN_ZOOM} onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - ZOOM_STEP))}>
+              -
+            </button>
+            <button type="button" className={styles.option} aria-label={m.zoomIn} disabled={zoom >= MAX_ZOOM} onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + ZOOM_STEP))}>
+              +
+            </button>
+            <button type="button" className={styles.option} disabled={zoom === 1} onClick={() => setZoom(1)}>
+              {m.zoomReset}
+            </button>
+          </div>
+          <span className={styles.names}>
+            <button type="button" className={`${styles.option} ${labels ? styles.optionOn : ''}`} aria-pressed={labels} onClick={() => setLabels((on) => !on)}>
+              {m.labelsOn}
+            </button>
+          </span>
+        </div>
+        )}
+        <div role="group" aria-label={m.groupsLabel} className={styles.groupChips}>
+          <button type="button" className={`${styles.chipButton} ${group === null ? styles.chipOn : ''}`} aria-pressed={group === null} onClick={() => setGroup(null)}>
+            {m.allGroups}
+          </button>
+          {MUSCLE_GROUPS.map((id) => (
+            <button key={id} type="button" className={`${styles.chipButton} ${group === id ? styles.chipOn : ''}`} aria-pressed={group === id} onClick={() => setGroup(group === id ? null : id)}>
+              {t.gym.groups[id]}
+            </button>
+          ))}
+        </div>
         {summary.status === 'loading' && <LoadingBlock rows={6} />}
         {summary.status === 'error' && <InlineError message={m.failed} onRetry={() => void summary.reload()} />}
         {summary.value && (
           <>
-            {view === '3d' ? (
+            {dim === '3d' ? (
               <Suspense fallback={<p className={styles.note}>{s3.loading}</p>}>
                 <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} />
               </Suspense>
             ) : (
-              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} frontLabel={m.front} backLabel={m.back} />
+              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} />
             )}
             <ul className={styles.legend} aria-label={m.scale}>
               <li>
@@ -112,7 +158,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
                 <li key={id}>
                   <button
                     type="button"
-                    className={styles.item}
+                    className={`${styles.item} ${group !== null && GROUP_OF[id] !== group ? styles.itemDim : ''}`}
                     aria-pressed={selected === id}
                     onClick={() => onSelect(id)}
                     onPointerEnter={() => setHovered(id)}
