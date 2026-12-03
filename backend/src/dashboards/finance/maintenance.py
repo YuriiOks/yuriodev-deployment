@@ -297,7 +297,7 @@ async def pair_connector_repayments(
             for out in legs
             if out.amount < 0 and out.kind != "credit_card"
         }
-        taken = defaultdict(int)
+        taken: defaultdict[uuid.UUID, int] = defaultdict(int)
         for found in near.values():
             for card in found:
                 taken[card.id] += 1
