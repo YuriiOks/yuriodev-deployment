@@ -714,7 +714,7 @@ describe('the Money page: debts and installments', () => {
       finance: {
         recurring: [
           rec('r-1', 'Streaming'),
-          rec('d-1', 'Sofa installments', { kind: 'debt', is_installment: true, total_installments: 12, completed_installments: 3, remaining_balance: 45000, amount: 5000, creditor: 'Example Furniture Ltd', next_payment_date: '2026-12-02' }),
+          rec('d-1', 'Sofa installments', { kind: 'debt', is_installment: true, total_installments: 12, completed_installments: 3, remaining_balance: 45000, amount: 5000, creditor: 'Example Furniture Ltd', next_payment_date: '2099-12-02' }),
           rec('d-2', 'Family loan', { kind: 'debt', total_owed: 100000, remaining_balance: 25000, amount: 10000, creditor: 'A. Relative', next_payment_date: null }),
           rec('d-3', 'Paid-off loan', { kind: 'debt', is_active: false, remaining_balance: 0 }),
         ],
@@ -733,7 +733,8 @@ describe('the Money page: debts and installments', () => {
     expect(cards[0]).toHaveTextContent('Creditor: Example Furniture Ltd');
     expect(cards[0]).toHaveTextContent('£450.00');
     expect(cards[0]).toHaveTextContent('3 of 12 confirmed by the bank');
-    expect(cards[0]).toHaveTextContent('Next: 2 Dec 2026 · £50.00');
+    // A date far ahead: the card says "Was due" once the day has passed, and the test runs on the real clock.
+    expect(cards[0]).toHaveTextContent('Next: 2 Dec 2099 · £50.00');
     expect(cards[1]).toHaveTextContent('Family loan');
     expect(cards[1]).toHaveTextContent('£750.00 of £1,000.00 repaid');
     expect(cards[1]).toHaveTextContent('no next date');
