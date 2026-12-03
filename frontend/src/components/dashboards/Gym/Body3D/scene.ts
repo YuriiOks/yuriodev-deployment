@@ -4,6 +4,7 @@ import {
   DirectionalLight,
   DoubleSide,
   HemisphereLight,
+  Box3,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -21,9 +22,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HeatMode } from '../../../../services/dashboards/gymModel';
 import { isBoneNode, MODEL_URL, muscleOfNode } from './bodyNodes';
 import { DIM_AMOUNT, fadeColor, muscleLook, type BodyPalette, type Rgb } from './bodyColors';
+import { createHeadDome, type HeadDome } from './headDome';
+import type { HeadImage } from './headImage';
+import { DEFAULT_SKULL, type SkullBox } from './headMapping';
 import { fitDistance as fitFor, isClick, localOf, ndcOf, worldPerPixel } from './pointer';
 
-// The imperative three.js side of the 3D body view. This is the only file that touches three (it ships no types, see
+// The imperative three.js side of the 3D body view. This file and headDome.ts are the only ones that touch three (it ships no types, see
 // src/types/three.d.ts), so everything here is typed through the small interfaces below. The scene renders on demand
 // (a change of data, a camera move, a resize), never in an idle loop, and not at all while hidden.
 
@@ -34,6 +38,8 @@ export interface BodyScene {
   /** Level 0..5 per muscle id; an id missing here is untrained. Only these ids can be hovered or picked. */
   setData(levels: Readonly<Record<string, number>>, mode: HeatMode): void;
   /** The muscle ids that stay in colour; every other muscle fades (the chosen group). Null: none fade. */
+  /** Puts the owner's head picture(s) on the head, or takes them off (both null): the model is then as it was. The scene keeps the images only until the next call. */
+  setHeadPictures(front: HeadImage | null, back: HeadImage | null): void;
   setFocus(ids: ReadonlySet<string> | null): void;
   setSelected(id: string | null): void;
   /** The muscle lit from outside the canvas (the list beside the map). The pointer's own hover is kept apart. */
@@ -192,6 +198,16 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   const hoverOutline = outlineMaterial(0.006);
   const selectTint: OverlayMaterial = new MeshBasicMaterial({ transparent: true, opacity: SELECTION_TINT, depthTest: false, depthWrite: false });
   const outlines: OutlineMesh[] = [];
+  let head: HeadDome | null = null;
+
+  /** The skull's box in the scene, to build the head on; the committed numbers when the node is missing. */
+  const skullBox = (): SkullBox => {
+    const node = model.getObjectByName('body__skull');
+    if (!node) return DEFAULT_SKULL;
+    model.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(node);
+    return { min: { x: box.min.x, y: box.min.y, z: box.min.z }, max: { x: box.max.x, y: box.max.y, z: box.max.z } };
+  };
 
   // ---- state
   let palette = options.palette;
@@ -456,6 +472,18 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       mode = nextMode;
       applyLooks();
     },
+    setHeadPictures(front, back) {
+      if (head) {
+        scene.remove(head.mesh);
+        head.dispose();
+        head = null;
+      }
+      if (front || back) {
+        head = createHeadDome(skullBox(), front, back, renderer.capabilities.getMaxAnisotropy());
+        scene.add(head.mesh);
+      }
+      requestRender();
+    },
     setFocus(ids) {
       focus = ids;
       applyLooks();
@@ -494,6 +522,10 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       for (const mesh of meshes) mesh.geometry.dispose();
       for (const material of materials.values()) material.dispose();
       for (const outline of outlines) outline.parent?.remove(outline);
+      if (head) {
+        scene.remove(head.mesh);
+        head.dispose();
+      }
       selectTint.dispose();
       selectOutline.dispose();
       hoverOutline.dispose();
