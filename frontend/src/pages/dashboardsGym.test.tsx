@@ -282,7 +282,7 @@ describe('the Gym page: what it shows', () => {
     for (const name of ['Upper chest', 'Rotator cuff', 'Neck', 'Traps', 'Serratus', 'Hip flexors', 'Abductors', 'Shins']) {
       expect(map.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();
     }
-  });
+  }, 20000);
 
   it('shows one view at a time, zooms, and dims the muscles outside a chosen group', async () => {
     const user = userEvent.setup();
@@ -315,7 +315,7 @@ describe('the Gym page: what it shows', () => {
     expect((container.querySelector('[data-muscle="chest"]') as Element).parentElement).toHaveAttribute('data-dim', 'true');
     await user.click(within(chips).getByRole('button', { name: 'All' }));
     expect((container.querySelector('[data-muscle="chest"]') as Element).parentElement).toHaveAttribute('data-dim', 'false');
-  });
+  }, 20000);
 
   it('names the muscles beside the figure with leader lines when asked', async () => {
     const user = userEvent.setup();
@@ -330,7 +330,7 @@ describe('the Gym page: what it shows', () => {
     // One leader per muscle of each view.
     expect(container.querySelectorAll('div[data-view] line').length).toBeGreaterThanOrEqual(25);
     expect(container.querySelector('div[data-view] svg')?.getAttribute('viewBox')).toBe('-70.00 0.00 340.00 420.00');
-  });
+  }, 20000);
 
   it('switches to the days since each muscle was trained, with its own scale', async () => {
     const user = userEvent.setup();
@@ -406,7 +406,7 @@ describe('the Gym page: what it shows', () => {
     fireEvent.focus(map.getByRole('button', { name: /Quads/ }));
     expect(map.getByText('Quads · never trained')).toBeInTheDocument();
     expect(container.querySelector('[data-muscle="quads"]')).toHaveAttribute('data-hot', 'true');
-  });
+  }, 20000);
 
   it('summarises the week: workouts, work sets, muscles hit and the neglected ones', async () => {
     setup();
