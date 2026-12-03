@@ -44,7 +44,7 @@ docker build -t gym-body-bpy frontend/scripts/gym-body-model
 
 # 3. The raw GLB and a report of every node (source, triangles). Blender keeps its add-on scripts disabled.
 mkdir -p /tmp/gym-body-out
-docker run --rm -e MUSCLE_SHARE=0.30 -e MUSCLE_MAX=2200 \
+docker run --rm -e SHARP_ANGLE=55 \
   -v /tmp/gym-body-out:/out -v "$PWD/frontend/scripts/gym-body-model":/scripts -v /tmp/zanat:/src \
   gym-body-bpy python /scripts/build_model.py
 
@@ -52,6 +52,12 @@ docker run --rm -e MUSCLE_SHARE=0.30 -e MUSCLE_MAX=2200 \
 frontend/scripts/gym-body-model/optimize.sh /tmp/gym-body-out/body.raw.glb frontend/public/models/gym-body.glb
 ```
 
-`MUSCLE_SHARE` is the share of each muscle's triangles that is kept (a floor of `MUSCLE_MIN` and a ceiling of
-`MUSCLE_MAX` per node); the skeleton has fixed budgets in `BONE_TRIS`. The committed model was built with the values above
-(about 268,000 triangles, 3.3 MB, 2.0 MB gzipped).
+`MUSCLE_SHARE`/`MUSCLE_MAX` set the share of each muscle's triangles that is kept and its ceiling per node, `TORSO_SHARE`/`TORSO_MAX`
+the larger share of the torso muscles (abs, obliques, serratus, chest, lats), `ID_BUDGET` the other per-id budgets, `SHARP_ANGLE` the
+angle (degrees) above which an edge stays crisp; the skeleton has fixed budgets in `BONE_TRIS`. The committed model was built with the
+defaults and `SHARP_ANGLE=55`.
+
+Two things are done to the source on the way, both in `build_model.py`: the external oblique's aponeurosis, which in Z-Anatomy
+lies in front of the rectus abdominis and hid it, is cut away (`cut_aponeurosis`), and each rectus abdominis, one smooth belly in
+the source, gets grooves at four tendinous intersections and is split there into separate nodes (`abs__rectus_<n>_<l|r>`,
+`grooved_segments`).

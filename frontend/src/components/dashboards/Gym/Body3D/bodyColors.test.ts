@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { levelColor, muscleLook, parseCssColor, PALETTE_SOURCES, readBodyPalette, type BodyPalette, type Rgb } from './bodyColors';
+import { fadeColor, levelColor, muscleLook, parseCssColor, PALETTE_SOURCES, readBodyPalette, type BodyPalette, type Rgb } from './bodyColors';
 
 const rgb = (n: number): Rgb => [n, n, n];
 const palette: BodyPalette = {
@@ -105,5 +105,18 @@ describe('readBodyPalette', () => {
   it('gives null when one token cannot be read, so the caller keeps its last palette', () => {
     stubComputed({ ...resolved, [PALETTE_SOURCES.accent]: '' });
     expect(readBodyPalette(document.createElement('div'))).toBeNull();
+  });
+});
+
+describe('fadeColor', () => {
+  it('keeps the colour at 0, gives the other at 1 and mixes between', () => {
+    expect(fadeColor([0, 100, 200], [100, 0, 0], 0)).toEqual([0, 100, 200]);
+    expect(fadeColor([0, 100, 200], [100, 0, 0], 1)).toEqual([100, 0, 0]);
+    expect(fadeColor([0, 100, 200], [100, 0, 0], 0.5)).toEqual([50, 50, 100]);
+  });
+
+  it('clamps the amount', () => {
+    expect(fadeColor([10, 10, 10], [20, 20, 20], 3)).toEqual([20, 20, 20]);
+    expect(fadeColor([10, 10, 10], [20, 20, 20], -1)).toEqual([10, 10, 10]);
   });
 });

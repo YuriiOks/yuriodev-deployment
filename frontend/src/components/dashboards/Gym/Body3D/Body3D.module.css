@@ -8,11 +8,13 @@
   min-width: 0;
 }
 
+/* The stage's height follows its width (4:5, a standing figure with room at the sides) up to a cap, and never taller than the window, so the whole figure is in view; scene.ts frames it from the box on every resize. */
 .stage {
   position: relative;
   width: 100%;
-  min-height: 24rem;
-  max-height: 44rem;
+  max-width: 34rem;
+  min-height: 22rem;
+  max-height: 85vh;
   aspect-ratio: 4 / 5;
   overflow: hidden;
   background: var(--dash-well);
