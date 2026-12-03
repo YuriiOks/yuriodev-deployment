@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.errors import AppError
 from src.dashboards.finance.brands import COLLECTOR_PROVIDERS, readable
-from src.dashboards.finance.categories import categorize, merchant_name
+from src.dashboards.finance.categories import categorize, merchant_name, second_name
 from src.dashboards.finance.fx import KNOWN_CURRENCIES, exponent
 from src.dashboards.finance.logos import PROVIDER_ID
 from src.dashboards.finance.models import OVERDRAFT_KINDS, Account, Connection, Transaction
@@ -531,7 +531,12 @@ def _category_of(entry: Entry, provider: str, ruled: dict[str, str]) -> str:
     if entry.counterparty and (chosen := ruled.get(entry.counterparty.lower())) is not None:
         return chosen
     return categorize(
-        provider, None, entry.amount, False, merchant_name(entry.counterparty, entry.description)
+        provider,
+        None,
+        entry.amount,
+        False,
+        merchant_name(entry.counterparty, entry.description),
+        second_name(entry.counterparty, entry.description),
     )
 
 

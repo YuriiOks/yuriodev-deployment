@@ -420,7 +420,7 @@ async def test_a_statement_is_read_into_transactions_with_totals_to_check(
         (100_000, "Payroll"),
     ]
     assert {r["currency"] for r in rows} == {"GBP"}
-    assert {r["category"] for r in rows if r["amount"] < 0} == {"eating_out"}  # by the name
+    assert {r["category"] for r in rows if r["amount"] < 0} == {"other"}
     assert {r["category"] for r in rows if r["amount"] > 0} == {"income"}
     assert {r["booked_at"][11:] for r in rows} == {"12:00:00Z"}  # no time in the file: noon
     assert found["last_ok_at"] == "2026-11-03T12:00:00Z"

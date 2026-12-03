@@ -59,8 +59,9 @@ def test_most_of_a_connector_month_leaves_other():
 
 
 def test_the_banks_own_code_beats_the_broader_table():
-    assert categorize("monobank", "5411", -100, False, "Corner Cafe") == "groceries"
-    assert categorize("lloyds", None, -100, False, "Corner Cafe") == "eating_out"
+    assert categorize("monobank", "5411", -100, False, "Greggs Bakery") == "groceries"
+    assert categorize("lloyds", None, -100, False, "Greggs Bakery") == "eating_out"
+    assert categorize("lloyds", None, -100, False, "Corner Cafe") == "other"  # too generic
 
 
 def test_money_in_is_never_sorted_by_name():
@@ -75,7 +76,10 @@ def test_an_owners_own_name_makes_a_transfer_and_nobody_elses_does():
             "transfers"
         )
         assert categorize("lloyds", None, -5_000, False, "JANE QUINN") == "other"
-        assert categorize("lloyds", None, -5_000, False, "Example Jane") == "other"
+        assert categorize("lloyds", None, -5_000, False, "Example Janet") == "other"
+        for written in ("J EXAMPLE", "Mr J Example", "EXAMPLE J", "Example Jane"):
+            assert categorize("lloyds", None, -5_000, False, written) == "transfers"
+        assert categorize("lloyds", None, -5_000, False, "K EXAMPLE") == "other"
     finally:
         set_owner_names(())
     assert categorize("lloyds", None, -5_000, False, "JANE Q EXAMPLE") == "other"

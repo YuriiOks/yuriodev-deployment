@@ -32,7 +32,7 @@ from pydantic import SecretStr
 
 from src.core.http import get_json_capped
 from src.dashboards.finance.base import AccountData, ProviderDefaults, TransactionData
-from src.dashboards.finance.categories import categorize, merchant_name
+from src.dashboards.finance.categories import categorize, merchant_name, second_name
 from src.dashboards.finance.parsing import bad, last4, safe_id, text, whole
 
 BASE_URL = "https://api.monobank.ua"
@@ -271,6 +271,10 @@ def parse_item(
             amount,
             internal,
             merchant_name(
+                text(row.get("counterName"), MAX_COUNTERPARTY),
+                text(row.get("description"), MAX_DESCRIPTION),
+            ),
+            second_name(
                 text(row.get("counterName"), MAX_COUNTERPARTY),
                 text(row.get("description"), MAX_DESCRIPTION),
             ),
