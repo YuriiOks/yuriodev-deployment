@@ -485,6 +485,44 @@ async function send(path: string, { method = 'GET', body, raw, signal, timeoutMs
   }
 }
 
+/** How long to wait before asking again for a binary GET that the CDN refused (429, when it names no Retry-After) or that failed to connect. */
+const BLOB_RETRY_MS = [1500, 4000] as const;
+
+/**
+ * A binary GET (a picture) through the same gate as `request`: at most MAX_IN_FLIGHT at once with every other call, so it cannot add to a burst
+ * the CDN would refuse; a 429 is waited out (Retry-After when it says, else 1.5 s, then 4 s) and asked again, and a dropped connection is tried
+ * once more. Rejects with an ApiError (`aborted` when the caller's signal fired).
+ */
+export async function requestBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+  let connectionRetried = false;
+  for (let attempt = 0; ; attempt += 1) {
+    const turn = acquire(signal);
+    if (turn) await turn;
+    let wait: number;
+    try {
+      let answer: Response | null = null;
+      try {
+        answer = await fetch(url, { credentials: 'same-origin', signal });
+      } catch {
+        if (signal?.aborted || connectionRetried) throw new ApiError('network', 0, signal?.aborted ? 'aborted' : 'network');
+        connectionRetried = true;
+      }
+      if (answer === null) {
+        wait = BLOB_RETRY_MS[0];
+      } else if (answer.ok) {
+        return await answer.blob();
+      } else {
+        const error = new ApiError('http', answer.status, `HTTP ${answer.status}`, null, retryAfterOf(answer.headers.get('Retry-After')));
+        if (answer.status !== 429 || attempt >= BLOB_RETRY_MS.length) throw error;
+        wait = error.retryAfterMs ?? BLOB_RETRY_MS[attempt];
+      }
+    } finally {
+      release();
+    }
+    await pause(wait, signal);
+  }
+}
+
 export function parseProject(raw: unknown): LiveProject | null {
   if (!isObject(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') return null;
   return { id: raw.id, name: raw.name, archived: raw.archived === true, open: asCount(raw.open), priority: asCount(raw.priority), overdue: asCount(raw.overdue), icon: parseIconKey(raw.icon) };

@@ -147,13 +147,24 @@ async def list_photos(session: SessionDep) -> photo.PhotosOut:
 
 
 @router.get("/profile/photo/{slot}")
-async def get_photo(slot: str, session: SessionDep) -> Response:
-    """The picture itself (`front` or `side`); 404 when none is saved. Never cached."""
+async def get_photo(
+    slot: str,
+    session: SessionDep,
+    v: Annotated[str | None, Query(max_length=64)] = None,
+) -> Response:
+    """The picture itself (`front`, `back` or `side`); 404 when none is saved.
+
+    The page asks for it at an address that carries `?v=<updated_at>`, which changes whenever the
+    picture is replaced: with a `v` the browser may keep it for good (`private, immutable`), without
+    one it is never cached. The gate leaves this route's own `Cache-Control` alone (it adds no-store
+    only to the errors and the refusals).
+    """
     data, content_type = await photo.get_photo(session, slot)
+    cache = "private, max-age=31536000, immutable" if v else "private, no-store"
     return Response(
         content=data,
         media_type=content_type,
-        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+        headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff"},
     )
 
 
