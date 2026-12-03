@@ -333,8 +333,8 @@ async def test_accounts_and_transactions_get_their_presentation_and_category_col
 
     assert columns == (
         "account.goal_amount,account.kind,account.label,account.overdraft_limit,"
-        "account.parent_account_id,recurring.category,recurring.kind,transaction.category,"
-        "transaction.category_override"
+        "account.parent_account_id,receipt.kind,recurring.category,recurring.kind,"
+        "transaction.category,transaction.category_override"
     )
     assert kind == "current"
     assert category is True  # worked out at startup, not by the migration

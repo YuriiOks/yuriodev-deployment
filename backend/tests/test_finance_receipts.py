@@ -17,6 +17,7 @@ from src.dashboards.finance import gmail, receipts
 from src.dashboards.finance.gmail import Message
 from src.dashboards.finance.models import Connection, GmailToken, Transaction
 from src.dashboards.finance.receipts import ReceiptsCollector
+from tests.collectors_support import json_response
 from tests.dashboards_support import AUTH, running, scalar
 from tests.finance_support import LINK, NOW, account
 
@@ -159,21 +160,21 @@ class FakeGoogle:
             return self._listing(request)
         ident = path.rsplit("/", 1)[1]
         self.reads.append(ident)
-        return httpx.Response(200, json=self.messages[ident])
+        return json_response(self.messages[ident])
 
     def _token(self, form: dict[str, list[str]]) -> httpx.Response:
         assert form["client_id"] == [G_ID]
         assert form["client_secret"] == [G_KEY]
         if form["grant_type"] == ["authorization_code"]:
             if form["code"][0] not in self.codes or form["redirect_uri"] != [G_REDIRECT]:
-                return httpx.Response(400, json={"error": "invalid_grant"})
+                return json_response({"error": "invalid_grant"}, 400)
             self.codes.remove(form["code"][0])
             body = {"access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 3599}
-            return httpx.Response(200, json=body)
+            return json_response(body)
         self.refreshes += 1
         if self.refresh_status != 200 or form["refresh_token"] != [REFRESH]:
-            return httpx.Response(self.refresh_status, json={"error": "invalid_grant"})
-        return httpx.Response(200, json={"access_token": ACCESS, "expires_in": 3599})
+            return json_response({"error": "invalid_grant"}, self.refresh_status)
+        return json_response({"access_token": ACCESS, "expires_in": 3599})
 
     def _listing(self, request: httpx.Request) -> httpx.Response:
         self.queries.append(request.url.params["q"])
@@ -183,7 +184,7 @@ class FakeGoogle:
         body: dict = {"messages": [{"id": ident} for ident in chunk]}
         if start + self.page < len(newest_first):
             body["nextPageToken"] = str(start + self.page)
-        return httpx.Response(200, json=body)
+        return json_response(body)
 
 
 def line(n: int, acc: uuid.UUID, when: datetime, amount: int, text: str, **extra) -> Transaction:
@@ -604,7 +605,7 @@ async def test_a_failing_upstream_changes_nothing_and_is_noted(db_url, make_dash
     ],
 )
 async def test_an_unreadable_listing_is_an_error(answer):
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=answer))
+    transport = httpx.MockTransport(lambda request: json_response(answer))
     async with httpx.AsyncClient(transport=transport) as client:
         with pytest.raises(UpstreamError):
             await gmail.list_ids(client, ACCESS, date(2026, 11, 1))
@@ -612,7 +613,7 @@ async def test_an_unreadable_listing_is_an_error(answer):
 
 async def test_an_endless_listing_and_a_bad_id_are_refused():
     endless = {"messages": [{"id": "m01"}], "nextPageToken": "more"}
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=endless))
+    transport = httpx.MockTransport(lambda request: json_response(endless))
     async with httpx.AsyncClient(transport=transport) as client:
         with pytest.raises(UpstreamError):
             await gmail.list_ids(client, ACCESS, date(2026, 11, 1))
@@ -631,7 +632,7 @@ async def test_an_endless_listing_and_a_bad_id_are_refused():
     ],
 )
 async def test_an_unusable_token_answer_is_refused(answer, db_url, make_dashboards_app):
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=answer))
+    transport = httpx.MockTransport(lambda request: json_response(answer))
     app = make_dashboards_app(db_url)
     async with running(app, AUTH), httpx.AsyncClient(transport=transport) as client:
         with pytest.raises(UpstreamError):
