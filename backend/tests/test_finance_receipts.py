@@ -499,7 +499,9 @@ async def test_receipts_are_read_matched_and_shown(db_url, make_dashboards_app):
     assert upcoming.status_code == 200
     assert "Klarna: Sample Shoes" in upcoming.text
     assert "Sample Shoes" in tool.content[0].text
-    assert json.loads(plan_tool.content[0].text)["plans"][0]["reference"] == "GADG5555"
+    # The upcoming read rolled the plan whose instalment the bank line paid on to its next month.
+    after = json.loads(plan_tool.content[0].text)["plans"]
+    assert [row["reference"] for row in after] == ["ABCD1234", "GADG5555"]
 
 
 async def test_the_owners_category_wins_over_a_receipt(db_url, make_dashboards_app):
