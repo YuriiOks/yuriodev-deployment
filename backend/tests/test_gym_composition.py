@@ -179,10 +179,7 @@ async def test_the_tools_take_report_units_and_store_integers(db_url, make_dashb
         "metabolic_age": 31,
         "whr": "0.86",
         "score": 78,
-        **{
-            f"{name[:-2]}_kg": f"{grams / 1000:.1f}"
-            for name, grams in SEGMENT_FIGURES.items()
-        },
+        **{f"{name[:-2]}_kg": f"{grams / 1000:.1f}" for name, grams in SEGMENT_FIGURES.items()},
     }
     async with running(app, AUTH) as client, Client(app.state.mcp) as mcp:
         logged = json.loads((await tool(mcp, "gym_log_body_composition", **report))[1])
