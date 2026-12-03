@@ -30,6 +30,8 @@ TOOLS = {
     "finance_transactions",
     "finance_categories",
     "finance_set_category",
+    "finance_category_rules",
+    "finance_delete_category_rule",
     "finance_set_overdraft",
     "finance_recurring",
     "finance_add_recurring",

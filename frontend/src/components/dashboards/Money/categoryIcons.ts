@@ -16,5 +16,7 @@ export const CATEGORY_ICON: Readonly<Record<Category, DrawnIconName>> = {
   transfers_out: 'arrow-up-right',
   transfers: 'cat-transfers',
   cash: 'cat-cash',
+  fees: 'document',
+  education: 'book',
   other: 'cat-other',
 };

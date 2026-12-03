@@ -6,7 +6,7 @@ import { localDate } from '../services/dashboards/liveTime';
  * every call, applies writes to its own lists so a re-read sees them, and can be told which requests to refuse.
  */
 
-export type FailKey = 'bootstrap' | 'summary' | 'tasks' | 'events' | 'create' | 'patch' | 'delete' | 'createEvent' | 'projects' | 'createProject' | 'patchProject' | 'financeAccounts' | 'financeSummary' | 'financeTransactions' | 'financeMore' | 'financeCategories' | 'financeProviders' | 'financeRecurring' | 'financeUpcoming' | 'financeAttention' | 'today' | 'recurringWrite' | 'recurringIssues' | 'attentionWrite' | 'manualWrite' | 'manualConnection' | 'manualAccount' | 'accountPatch' | 'gym';
+export type FailKey = 'bootstrap' | 'summary' | 'tasks' | 'events' | 'create' | 'patch' | 'delete' | 'createEvent' | 'projects' | 'createProject' | 'patchProject' | 'financeAccounts' | 'financeSummary' | 'financeTransactions' | 'financeMore' | 'financeCategories' | 'financeProviders' | 'financeRecurring' | 'financeUpcoming' | 'financeAttention' | 'today' | 'recurringWrite' | 'recurringIssues' | 'attentionWrite' | 'manualWrite' | 'manualConnection' | 'manualAccount' | 'accountPatch' | 'categoryRules' | 'gym';
 
 export interface Call {
   readonly method: string;
@@ -129,6 +129,8 @@ export interface FinanceData {
   summary: Record<string, unknown>;
   /** GET /finance/categories (default: no spending). */
   categories?: Record<string, unknown>;
+  /** GET /finance/category-rules (default: none); a payee rule made through a transaction PATCH is added here. */
+  categoryRules?: Record<string, unknown>[];
   /** The root `display` block of the accounts and transactions answers (default: none, as an older server). */
   display?: Record<string, unknown>;
   /** GET /finance/manual/currencies: the codes an account entered by hand may be in (default: none, answered 404 as an older server). */
@@ -477,6 +479,16 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       if (api.fail.has('financeSummary')) return failure();
       return json(api.finance.summary);
     }
+    if (path === '/finance/category-rules' && method === 'GET') {
+      if (api.fail.has('categoryRules')) return failure();
+      return json({ rules: api.finance.categoryRules ?? [] });
+    }
+    const ruleDelete = /^\/finance\/category-rules\/([\w-]+)$/.exec(path);
+    if (ruleDelete && method === 'DELETE') {
+      if (api.fail.has('categoryRules')) return failure();
+      api.finance.categoryRules = (api.finance.categoryRules ?? []).filter((rule) => rule.id !== ruleDelete[1]);
+      return new Response(null, { status: 204 });
+    }
     const txPatch = /^\/finance\/transactions\/([\w-]+)$/.exec(path);
     if (txPatch && method === 'PATCH') {
       const found = api.finance.transactions.find((row) => row.id === txPatch[1]);
@@ -488,6 +500,11 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       if (body && 'category' in body) {
         found.category_overridden = body.category !== null;
         if (typeof body.category === 'string') found.category = body.category;
+        if (body.apply_to_payee === true && typeof body.category === 'string') {
+          found.category_overridden = false;
+          found.category_by_rule = true;
+          api.finance.categoryRules = [...(api.finance.categoryRules ?? []), { id: `rule-${(api.finance.categoryRules ?? []).length + 1}`, payee: String(found.description).toLowerCase(), category: body.category, payments: 1 }];
+        }
       }
       return json(found);
     }

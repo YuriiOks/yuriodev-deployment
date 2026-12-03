@@ -67,6 +67,7 @@ TRANSACTION_FIELDS = {
     "settled_at",
     "category",
     "category_overridden",
+    "category_by_rule",
     "display_amount_minor",
     "converted",
 }

@@ -51,6 +51,14 @@
   --cat: var(--dash-cat-cash);
 }
 
+[data-category="fees"] {
+  --cat: var(--dash-cat-debt);
+}
+
+[data-category="education"] {
+  --cat: var(--dash-cat-subscriptions);
+}
+
 [data-category="other"] {
   --cat: var(--dash-cat-other);
 }

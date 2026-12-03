@@ -3,6 +3,7 @@ import { useDashboardLang } from '../../../context/useDashboardLang';
 import { useLimit } from '../../../hooks/useLimit';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import CategoryMark from './CategoryMark';
+import CategoryRules from './CategoryRules';
 import { CATEGORIES, setInternalTransfer, setTransactionCategory, type Category, type FinanceAccount, type FinanceTransaction, type ProviderLogo } from '../../../services/dashboards/financeApi';
 import { formatMinor } from '../../../services/dashboards/money';
 import type { MoneyDisplay } from '../../../services/dashboards/preferences';
@@ -39,11 +40,13 @@ const Highlight: React.FC<{ text: string; query: string }> = ({ text, query }) =
  * The row's "⋯" menu: the owner's category for the line (a choice, and the way back to the automatic one) and, for a line that can be marked,
  * the move between their own accounts. Closed by Escape, by a click outside or by choosing; focus goes back to its button.
  */
-const RowMenu: React.FC<{ item: FinanceTransaction; name: string; canMark: boolean; busy: boolean; failed: string | null; onToggleInternal: () => void; onCategory: (category: Category | null) => void }> = ({ item, name, canMark, busy, failed, onToggleInternal, onCategory }) => {
+const RowMenu: React.FC<{ item: FinanceTransaction; name: string; canMark: boolean; busy: boolean; failed: string | null; onToggleInternal: () => void; onCategory: (category: Category | null, applyToPayee: boolean) => void }> = ({ item, name, canMark, busy, failed, onToggleInternal, onCategory }) => {
   const { t } = useDashboardLang();
   const m = t.money;
   const id = useId();
   const [open, setOpen] = useState(false);
+  // "Apply to all payments to this payee": the next category chosen becomes the owner's rule for the payee.
+  const [payee, setPayee] = useState(false);
   const holder = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -66,12 +69,16 @@ const RowMenu: React.FC<{ item: FinanceTransaction; name: string; canMark: boole
       {open && (
         <div id={id} role="group" aria-label={fill(m.rowActions, { name })} className={styles.rowMenuPanel}>
           <label className={styles.rowMenuField}>
+            <input type="checkbox" checked={payee} onChange={(event) => setPayee(event.target.checked)} /> {m.rules.applyToPayee}
+          </label>
+          <label className={styles.rowMenuField}>
             <span className={styles.fieldLabel}>{m.categoryChange}</span>
             <select
               className={styles.select}
               value={item.categoryOverridden ? item.category : ''}
               onChange={(event) => {
-                onCategory(event.target.value === '' ? null : (event.target.value as Category));
+                const chosen = event.target.value === '' ? null : (event.target.value as Category);
+                onCategory(chosen, payee && chosen !== null);
                 setOpen(false);
               }}
             >
@@ -166,6 +173,7 @@ const TransactionRow: React.FC<{ item: FinanceTransaction; account: FinanceAccou
             <CategoryMark category={item.category} />
             {m.categories[item.category]}
             {item.categoryOverridden && <span className="sr-only">, {m.categoryByYou}</span>}
+            {item.categoryByRule && <span className="sr-only">, {m.rules.byRule}</span>}
           </span>
           {item.pending && <span className={styles.tag}>{m.pending}</span>}
           {item.declined && <span className={styles.tag}>{m.declined}</span>}
@@ -193,7 +201,7 @@ const TransactionRow: React.FC<{ item: FinanceTransaction; account: FinanceAccou
         busy={busy}
         failed={failed}
         onToggleInternal={() => void change(() => setInternalTransfer(item.id, !item.internalTransfer), m.internalFailed)}
-        onCategory={(category) => void change(() => setTransactionCategory(item.id, category), m.categoryFailed, true)}
+        onCategory={(category, applyToPayee) => void change(() => setTransactionCategory(item.id, category, applyToPayee), m.categoryFailed, true)}
       />
     </li>
   );
@@ -249,6 +257,12 @@ const MoneyTransactions: React.FC<MoneyTransactionsProps> = ({ banks, categories
   const byId = new Map(allAccounts.map((item) => [item.id, item]));
   const bank = banks.find((candidate) => candidate.provider === provider) ?? null;
   const list = useTransactions(account, category, query, enabled, refresh, month);
+  // A category was changed on a line (it may have made a rule): the open rules list and the spending report ask again.
+  const [ruleTick, setRuleTick] = useState(0);
+  const categoryChanged = () => {
+    setRuleTick((n) => n + 1);
+    onCategoriesChanged?.();
+  };
   // A chip group that scrolls sideways keeps the pressed chip in view when the choice changes.
   const bankChips = useRef<HTMLDivElement>(null);
   const categoryChips = useRef<HTMLDivElement>(null);
@@ -390,7 +404,7 @@ const MoneyTransactions: React.FC<MoneyTransactionsProps> = ({ banks, categories
                     <h3 className={styles.dayTitle}>{dayTitle(item.bookedAt, lang)}</h3>
                   </li>
                 )}
-                <TransactionRow item={item} account={byId.get(item.accountId)} logo={logos[byId.get(item.accountId)?.provider ?? '']} mode={mode} query={query} onChanged={list.reload} onCategoryChanged={onCategoriesChanged} />
+                <TransactionRow item={item} account={byId.get(item.accountId)} logo={logos[byId.get(item.accountId)?.provider ?? '']} mode={mode} query={query} onChanged={list.reload} onCategoryChanged={categoryChanged} />
               </React.Fragment>
             );
           })}
@@ -408,6 +422,7 @@ const MoneyTransactions: React.FC<MoneyTransactionsProps> = ({ banks, categories
           )}
         </div>
       )}
+      <CategoryRules enabled={enabled} tick={ruleTick} onChanged={() => { list.reload(); onCategoriesChanged?.(); }} />
     </>
   );
 };

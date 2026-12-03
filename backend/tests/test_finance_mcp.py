@@ -39,7 +39,12 @@ async def test_the_finance_tools_only_read_but_one_notes_a_category(db_url, make
         listed = await mcp.list_tools()
 
     finance = {tool.name for tool in listed.tools if "finance" in tool.name}
-    notes = {"finance_set_category", "finance_set_overdraft"}  # notes on our copy, not on a bank
+    notes = {
+        "finance_set_category",
+        "finance_category_rules",
+        "finance_delete_category_rule",
+        "finance_set_overdraft",
+    }  # notes on our copy, not on a bank
     recurring = {
         "finance_recurring",
         "finance_add_recurring",

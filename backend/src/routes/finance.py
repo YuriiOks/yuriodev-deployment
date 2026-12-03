@@ -31,6 +31,7 @@ from src.dashboards.finance.schemas import (
     AccountOut,
     AccountsOut,
     CategoriesOut,
+    CategoryRulesOut,
     ColorsOut,
     ConnectionOut,
     DisplayOut,
@@ -174,6 +175,8 @@ class TransactionPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     category: Category | None = None
+    # With a category: make it the owner's rule for every payment to this payee (old and new).
+    apply_to_payee: bool = Field(default=False, strict=True)
     internal_transfer: bool | None = Field(default=None, strict=True)
     counterpart_id: UUID | None = None
 
@@ -202,11 +205,26 @@ async def set_transaction_category(
             session, transaction_id, body.internal_transfer, body.counterpart_id
         )
     if "category" in changes:
-        row = await service.set_category(session, transaction_id, body.category)
+        row = await service.set_category(
+            session, transaction_id, body.category, body.apply_to_payee
+        )
     if row is None:
         raise AppError(422, "validation_error", "Nothing to change")
     display = await service.display_for(session, settings.finance_display_currency, clock())
     return TransactionOut.from_row(row, display)
+
+
+@router.get("/category-rules")
+async def category_rules(session: SessionDep) -> CategoryRulesOut:
+    """The owner's category rules per payee, newest first, with how many payments each covers."""
+    return CategoryRulesOut(rules=await service.list_category_rules(session))
+
+
+@router.delete("/category-rules/{rule_id}", status_code=204)
+async def delete_category_rule(rule_id: UUID, session: SessionDep) -> Response:
+    """Forget a rule: its payments go back to the category worked out for them."""
+    await service.delete_category_rule(session, rule_id)
+    return Response(status_code=204)
 
 
 @router.get("/categories")
