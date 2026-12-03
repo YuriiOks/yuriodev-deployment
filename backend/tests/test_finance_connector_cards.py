@@ -1,6 +1,7 @@
 """A credit card read through the Lunch Flow connector: a card-only issuer is a credit card
-without a type hint, its untyped number is the amount owed (a ledger), the owner sets its limit and may set
-its kind, a card stored as a current account is repaired, and none of it asks for an overdraft."""
+without a type hint, its untyped number is the amount owed (a ledger), the owner sets its limit
+and may set its kind, a card stored as a current account is repaired, and none of it asks for an
+overdraft."""
 
 import httpx
 import pytest
