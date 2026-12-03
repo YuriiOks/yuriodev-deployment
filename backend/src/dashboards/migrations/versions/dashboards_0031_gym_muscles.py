@@ -203,7 +203,7 @@ def _add(bind: sa.engine.Connection) -> None:
 
 
 def upgrade() -> None:
-    op.drop_constraint("ck_exercise_muscle_muscle", "exercise_muscle", schema="gym")
+    op.drop_constraint("ck_exercise_muscle_muscle", "exercise_muscle", type_="check", schema="gym")
     op.create_check_constraint(
         "ck_exercise_muscle_muscle", "exercise_muscle", f"muscle IN ({MUSCLES})", schema="gym"
     )
@@ -214,7 +214,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(f"DELETE FROM gym.exercise_muscle WHERE muscle IN ({NEW_ONLY})")  # noqa: S608
-    op.drop_constraint("ck_exercise_muscle_muscle", "exercise_muscle", schema="gym")
+    op.drop_constraint("ck_exercise_muscle_muscle", "exercise_muscle", type_="check", schema="gym")
     op.create_check_constraint(
         "ck_exercise_muscle_muscle", "exercise_muscle", f"muscle IN ({OLD_MUSCLES})", schema="gym"
     )

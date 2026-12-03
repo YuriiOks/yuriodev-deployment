@@ -301,7 +301,7 @@ describe('the Gym page: what it shows', () => {
     expect(container.querySelector('[data-muscle="shins"]')).not.toBeNull();
     await user.click(map.getByRole('button', { name: 'Both' }));
 
-    const svg = () => container.querySelector('svg[viewBox]') as SVGSVGElement;
+    const svg = () => container.querySelector('div[data-view] svg') as SVGSVGElement;
     expect(svg().getAttribute('viewBox')).toBe('0.00 0.00 200.00 420.00');
     await user.click(map.getByRole('button', { name: 'Zoom in' }));
     expect(svg().getAttribute('viewBox')).toBe('33.33 70.00 133.33 280.00');
@@ -325,11 +325,11 @@ describe('the Gym page: what it shows', () => {
     })();
     const map = await panel('Body map');
     await map.findByRole('button', { name: /^Chest.+/ });
-    expect(container.querySelectorAll('line').length).toBe(0);
+    expect(container.querySelectorAll('div[data-view] line').length).toBe(0);
     await user.click(map.getByRole('button', { name: 'Names' }));
     // One leader per muscle of each view.
-    expect(container.querySelectorAll('line').length).toBeGreaterThanOrEqual(25);
-    expect(container.querySelector('svg[viewBox]')?.getAttribute('viewBox')).toBe('-70.00 0.00 340.00 420.00');
+    expect(container.querySelectorAll('div[data-view] line').length).toBeGreaterThanOrEqual(25);
+    expect(container.querySelector('div[data-view] svg')?.getAttribute('viewBox')).toBe('-70.00 0.00 340.00 420.00');
   });
 
   it('switches to the days since each muscle was trained, with its own scale', async () => {
