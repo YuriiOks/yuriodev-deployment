@@ -221,3 +221,63 @@ describe('rowEdgeColours: a smooth fill from the hair only', () => {
     expect(Array.from(rowEdgeColours(whiteOnly, 20, 10, HAIR).slice(0, 4))).toEqual([74, 52, 38, 255]);
   });
 });
+
+describe('pictureWeights: one picture at a time, by azimuth alone', () => {
+  const nonZero = (w: { front: number; side: number; back: number }) => [w.front, w.side, w.back].filter((x) => x > 1e-9).length;
+  const band = HEAD_MAPPING.azimuth.band / 2;
+
+  it('shows exactly one picture outside the bands, on both sides of the head (with a side picture)', () => {
+    const outside: [number, 'front' | 'side' | 'back'][] = [
+      [0, 'front'],
+      [20, 'front'],
+      [45 - band, 'front'],
+      [45 + band, 'side'],
+      [60, 'side'],
+      [90, 'side'],
+      [120, 'side'],
+      [135 - band, 'side'],
+      [135 + band, 'back'],
+      [160, 'back'],
+      [180, 'back'],
+    ];
+    for (const [azimuth, picture] of outside) {
+      for (const sign of [1, -1]) {
+        const w = pictureWeights(sign * azimuth, true);
+        expect(nonZero(w), `${sign * azimuth} degrees`).toBe(1);
+        expect(w[picture], `${sign * azimuth} degrees`).toBe(1);
+      }
+    }
+  });
+
+  it('gives the front picture until 90 degrees and the back one beyond, with no side picture, with one dissolve at 90', () => {
+    for (const sign of [1, -1]) {
+      expect(pictureWeights(sign * 0, false)).toEqual({ front: 1, side: 0, back: 0 });
+      expect(pictureWeights(sign * 60, false)).toEqual({ front: 1, side: 0, back: 0 });
+      expect(pictureWeights(sign * 90 + sign * band + 0.001, false).back).toBeCloseTo(1, 3);
+      expect(pictureWeights(sign * 135, false)).toEqual({ front: 0, side: 0, back: 1 });
+      expect(pictureWeights(sign * 180, false)).toEqual({ front: 0, side: 0, back: 1 });
+    }
+    const mid = pictureWeights(90, false);
+    expect(mid.front).toBeCloseTo(0.5, 9);
+    expect(mid.back).toBeCloseTo(0.5, 9);
+  });
+
+  it('dissolves across a boundary only inside its band, and the weights always add up to 1', () => {
+    expect(pictureWeights(45, true).front).toBeCloseTo(0.5, 9);
+    expect(pictureWeights(45, true).side).toBeCloseTo(0.5, 9);
+    expect(pictureWeights(135, true).side).toBeCloseTo(0.5, 9);
+    expect(pictureWeights(135, true).back).toBeCloseTo(0.5, 9);
+    for (let azimuth = -180; azimuth <= 180; azimuth += 3) {
+      for (const hasSide of [true, false]) {
+        const w = pictureWeights(azimuth, hasSide);
+        expect(w.front + w.side + w.back).toBeCloseTo(1, 9);
+        expect(nonZero(w)).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it('is the same for a camera turned round the circle once more, and is symmetric', () => {
+    expect(pictureWeights(50 + 360, true)).toEqual(pictureWeights(50, true));
+    expect(pictureWeights(-50, true)).toEqual(pictureWeights(50, true));
+  });
+});
