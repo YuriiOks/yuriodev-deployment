@@ -31,12 +31,12 @@ from src.dashboards.collectors.manager import (
 from src.dashboards.finance.cards import repair_connector_balances, repair_connector_cards
 from src.dashboards.finance.categories import set_owner_names
 from src.dashboards.finance.icons import IconWorker
-from src.dashboards.finance.review import ReviewWorker
 from src.dashboards.finance.maintenance import (
     PAIRING_PROVIDERS,
     pair_own_transfers,
     recompute_categories,
 )
+from src.dashboards.finance.review import ReviewWorker
 from src.dashboards.gate import MCP_PATH, DashboardsGate
 from src.dashboards.mcp_server import McpEndpoint, build_mcp_server
 from src.dashboards.projects import upgrade_projects
