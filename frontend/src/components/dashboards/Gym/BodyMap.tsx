@@ -63,7 +63,7 @@ const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hove
   const dimmed = (muscle: MuscleId): boolean => group !== null && GROUP_OF[muscle] !== group;
 
   const sides = [false, true] as const;
-  const edge = [...data.ground, ...data.parts];
+  const edge = [...data.ground, ...data.parts, ...data.cover];
 
   const onPointerDown = () => {
     drag.current = { down: true, moved: 0 };
@@ -108,19 +108,22 @@ const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hove
         onWheel={onWheel}
       >
         <svg viewBox={`${vbX.toFixed(2)} ${vbY.toFixed(2)} ${vbW.toFixed(2)} ${vbH.toFixed(2)}`} className={styles.svg} aria-hidden="true" focusable="false">
-          {sides.map((mirrored) => (
-            <g key={`body-${mirrored}`} transform={mirrored ? MIRROR : undefined}>
-              {edge.map((d, index) => (
-                <path key={`edge-${index}`} d={d} className={styles.edge} />
-              ))}
-              {data.ground.map((d, index) => (
-                <path key={`ground-${index}`} d={d} className={styles.ground} />
-              ))}
-              {data.parts.map((d, index) => (
-                <path key={`part-${index}`} d={d} className={styles.part} />
-              ))}
-            </g>
-          ))}
+          {/* One layer at a time over both sides (the outline, then the ground, then the neutral parts), so one side's ground never covers the other side's parts. */}
+          {(
+            [
+              ['edge', edge, styles.edge],
+              ['ground', data.ground, styles.ground],
+              ['part', data.parts, styles.part],
+            ] as const
+          ).map(([layer, paths, className]) =>
+            sides.map((mirrored) => (
+              <g key={`${layer}-${mirrored}`} transform={mirrored ? MIRROR : undefined}>
+                {paths.map((d, index) => (
+                  <path key={`${layer}-${index}`} d={d} className={className} />
+                ))}
+              </g>
+            )),
+          )}
           {ordered.flatMap((shape, index) =>
             sides.map((mirrored) => (
               <g key={`${shape.muscle}-${index}-${mirrored}`} transform={mirrored ? MIRROR : undefined} data-dim={dimmed(shape.muscle)}>
@@ -139,6 +142,14 @@ const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hove
               </g>
             )),
           )}
+          {/* The head and ears are painted above every muscle, so no neck muscle can ever overlap the face. */}
+          {sides.map((mirrored) => (
+            <g key={`cover-${mirrored}`} transform={mirrored ? MIRROR : undefined} data-layer="cover">
+              {data.cover.map((d, index) => (
+                <path key={`cover-${index}`} d={d} className={styles.cover} />
+              ))}
+            </g>
+          ))}
           {sides.map((mirrored) => (
             <g key={`marks-${mirrored}`} transform={mirrored ? MIRROR : undefined}>
               {data.marks.map((d, index) => (
