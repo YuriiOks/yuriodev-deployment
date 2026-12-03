@@ -28,7 +28,7 @@ from src.dashboards.collectors.manager import (
     build_collectors,
     build_finance_collectors,
 )
-from src.dashboards.finance.cards import repair_connector_cards
+from src.dashboards.finance.cards import repair_connector_balances, repair_connector_cards
 from src.dashboards.finance.icons import IconWorker
 from src.dashboards.finance.maintenance import (
     PAIRING_PROVIDERS,
@@ -114,6 +114,7 @@ async def after_migrate(sessions: async_sessionmaker[AsyncSession]) -> None:
     await upgrade_projects(sessions)
     await recompute_categories(sessions)
     await repair_connector_cards(sessions)
+    await repair_connector_balances(sessions)
     for provider in PAIRING_PROVIDERS:
         await pair_own_transfers(sessions, provider)
 

@@ -151,4 +151,39 @@ describe('the Money page: a credit card read through a connector', () => {
     expect(within(row('Acme Card')).queryByRole('button', { name: 'Set credit limit' })).toBeNull();
     expect(within(row('Acme Card')).queryByRole('button', { name: 'This is a current account' })).toBeNull();
   });
+
+  it('a connector current account has the overdraft limit form and the "figure includes my overdraft" switch, off by default', async () => {
+    const api = setup({ finance: { accounts: [card({ kind: 'current', id: 'lf-cur', name: 'Everyday', balance: 43703, own_balance_minor: 43703, available_minor: 43703 })] } });
+    const user = userEvent.setup();
+    renderAt(ALL);
+    await banksReady();
+    expect(within(row('Everyday')).getByRole('button', { name: 'Set overdraft limit' })).toBeInTheDocument();
+    const box = within(row('Everyday')).getByRole('checkbox', { name: 'The figure from the bank already includes my overdraft' });
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(/your balance is that figure less your overdraft limit/);
+    await user.click(box);
+    await waitFor(() => expect(api.callsTo('PATCH', '/finance/accounts/lf-cur')[0]?.body).toEqual({ figure_includes_overdraft: true }));
+  });
+
+  it('shows what is used from overdrafts and credit, with the split, the credit it is used of, and says loans are not in it', async () => {
+    const borrowed = { overdrafts: 30000, cards: 20000, total: 50000, credit_limits: 500000, used_of_limits: 50000, used_percent: 10 };
+    setup({ finance: { summary: { month: '2026-11', as_of: RECENT(), as_of_newest: RECENT(), currencies: [{ currency: 'GBP', accounts: 1, balance: -23456, own_balance: -23456, spent: 0, received: 0, balance_complete: true, borrowed }] } } });
+    renderAt(ALL);
+    await banksReady();
+    const line = within(main()).getByRole('list', { name: 'Used from overdrafts and credit' });
+    expect(line).toHaveTextContent('£500.00');
+    expect(line).toHaveTextContent('overdrafts £300.00 · cards £200.00');
+    expect(line).toHaveTextContent('of £5,000.00 available credit (10%)');
+    expect(line).toHaveTextContent('Loans and recurring debts are not included.');
+  });
+
+  it('shows zero as zero and no credit sentence without a known limit', async () => {
+    const borrowed = { overdrafts: 0, cards: 0, total: 0, credit_limits: 0, used_of_limits: 0, used_percent: null };
+    setup({ finance: { summary: { month: '2026-11', as_of: RECENT(), as_of_newest: RECENT(), currencies: [{ currency: 'GBP', accounts: 1, balance: 0, own_balance: 0, spent: 0, received: 0, balance_complete: true, borrowed }] } } });
+    renderAt(ALL);
+    await banksReady();
+    const line = within(main()).getByRole('list', { name: 'Used from overdrafts and credit' });
+    expect(line).toHaveTextContent('£0.00');
+    expect(line).not.toHaveTextContent('available credit');
+  });
 });

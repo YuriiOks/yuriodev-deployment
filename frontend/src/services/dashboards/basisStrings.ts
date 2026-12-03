@@ -29,6 +29,15 @@ export interface BasisStrings {
     readonly isCard: string;
     readonly isCurrent: string;
   };
+  /** The owner's switch on a connector current account, with one plain sentence. */
+  readonly figure: { readonly label: string; readonly hint: string };
+  /** The totals line "used from overdrafts and credit". */
+  readonly borrowed: {
+    readonly label: string;
+    readonly split: string;
+    readonly ofCredit: string;
+    readonly note: string;
+  };
   /** The name and tooltip of the "≈" on a balance worked out from the available funds and the limit. */
   readonly derived: string;
   readonly notCounted: Plural;
@@ -55,6 +64,16 @@ export const BASIS_RU: BasisStrings = {
     limitInvalid: 'Введите сумму больше нуля, например 2000, или оставьте пустым',
     isCard: 'Это кредитная карта',
     isCurrent: 'Это текущий счёт',
+  },
+  figure: {
+    label: 'Цифра банка уже включает мой овердрафт',
+    hint: 'Выключено: цифра банка — ваш баланс. Включено: баланс — это цифра банка минус ваш лимит овердрафта.',
+  },
+  borrowed: {
+    label: 'Занято из овердрафтов и кредита',
+    split: 'овердрафты {overdrafts} · карты {cards}',
+    ofCredit: 'из доступных {limits} ({percent}%)',
+    note: 'Кредиты и регулярные долги сюда не входят.',
   },
   derived: 'по доступным средствам и вашему лимиту овердрафта',
   notCounted: { one: '+ {n} счёт не учтён', few: '+ {n} счёта не учтены', many: '+ {n} счетов не учтено', other: '+ {n} счёта не учтено' },
@@ -83,6 +102,16 @@ export const BASIS_EN: BasisStrings = {
     limitInvalid: 'Enter an amount above 0, like 2000, or leave it empty',
     isCard: 'This is a credit card',
     isCurrent: 'This is a current account',
+  },
+  figure: {
+    label: 'The figure from the bank already includes my overdraft',
+    hint: 'Off: the figure from the bank is your balance. On: your balance is that figure less your overdraft limit.',
+  },
+  borrowed: {
+    label: 'Used from overdrafts and credit',
+    split: 'overdrafts {overdrafts} · cards {cards}',
+    ofCredit: 'of {limits} available credit ({percent}%)',
+    note: 'Loans and recurring debts are not included.',
   },
   derived: 'from available funds and your overdraft limit',
   notCounted: { one: '+ {n} account not counted', few: '+ {n} accounts not counted', many: '+ {n} accounts not counted', other: '+ {n} accounts not counted' },

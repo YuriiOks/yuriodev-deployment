@@ -38,6 +38,13 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
   const counts = new Map<string, number>();
   for (const account of accounts) if (!account.archived) counts.set(account.currency, (counts.get(account.currency) ?? 0) + 1);
 
+  // Used from overdrafts and credit: one line in the display currency when the server converted, else one per currency. Zero is shown as zero.
+  const bw = m.basis.borrowed;
+  const lines =
+    mode === 'base' && summary?.borrowed
+      ? [{ key: 'all', currency: summary.borrowed.currency, ...summary.borrowed }]
+      : (summary?.currencies ?? []).flatMap((item) => (item.borrowed ? [{ key: item.currency, currency: item.currency, ...item.borrowed }] : []));
+
   return (
     <div className={styles.totalsBox}>
       {grand && (
@@ -71,6 +78,21 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
           );
         })}
       </ul>
+      {lines.length > 0 && (
+        <ul className={styles.totals} aria-label={bw.label} title={bw.note}>
+          {lines.map((line) => (
+            <li key={line.key} className={styles.total}>
+              <span className={styles.totalLabel}>{bw.label}</span>
+              <span className={styles.totalSum}>{formatMinor(line.total, line.currency, lang)}</span>
+              <span className={styles.totalNote}>{fill(bw.split, { overdrafts: formatMinor(line.overdrafts, line.currency, lang), cards: formatMinor(line.cards, line.currency, lang) })}</span>
+              {line.percent !== null && line.creditLimits > 0 && (
+                <span className={styles.totalNote}>{fill(bw.ofCredit, { limits: formatMinor(line.creditLimits, line.currency, lang), percent: line.percent })}</span>
+              )}
+              <span className={styles.totalNote}>{bw.note}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 };

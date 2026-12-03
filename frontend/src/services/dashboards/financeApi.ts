@@ -101,6 +101,8 @@ export interface FinanceAccount {
   readonly basis: BalanceBasis;
   /** The balance was worked out from the available funds and the owner's overdraft limit (the page marks it "≈"). */
   readonly derived: boolean;
+  /** A connector account: the owner says the bank's figure already includes his overdraft (absent: the figure is his balance). */
+  readonly figureIncludesOverdraft?: boolean;
   /** The owner's own money converted into the display currency, when the server has a rate for this currency (null: show the original only). */
   readonly display: Converted | null;
   /** The display figure is an approximation (another currency than the display one). */
@@ -192,6 +194,19 @@ export interface CurrencySummary {
   readonly received: number;
   /** False while an account that reports only available funds is left out of the balances (an older server says nothing: complete). */
   readonly balanceComplete: boolean;
+  /** Used from overdrafts and credit cards in this currency (absent from an older server). */
+  readonly borrowed?: Borrowed;
+}
+
+/** What is used from overdrafts and credit cards: overdrawn current accounts plus what is owed on cards. Loan-type debts are not in it. */
+export interface Borrowed {
+  readonly overdrafts: number;
+  readonly cards: number;
+  readonly total: number;
+  /** The limits that are known (overdrafts in force and credit limits); 0 when none is. */
+  readonly creditLimits: number;
+  /** Used of those limits, floored; null without a known limit. */
+  readonly percent: number | null;
 }
 
 export interface FinanceSummary {
@@ -210,6 +225,8 @@ export interface FinanceSummary {
   readonly display: DisplayInfo | null;
   /** The oldest rate time among the rates used, shown once beside the total. */
   readonly rateAsOf: string | null;
+  /** Used from overdrafts and credit in the display currency (each currency converted once, added). */
+  readonly borrowed?: Borrowed & { readonly currency: string };
 }
 
 export type Json = Record<string, unknown>;
@@ -311,6 +328,7 @@ export function parseAccounts(body: unknown): FinanceAccounts | null {
         availableMinor: int(raw.available_minor) ?? balance,
         basis: BALANCE_BASES.find((candidate) => candidate === raw.balance_basis) ?? 'ledger',
         derived: raw.balance_derived === true || raw.balance_basis === 'derived',
+        ...(raw.figure_includes_overdraft === true ? { figureIncludesOverdraft: true } : {}),
         display: converted(raw.display_own_balance_minor, display?.currency ?? null),
         converted: raw.converted === true,
       },
@@ -370,6 +388,22 @@ export function parseTransactions(body: unknown): TransactionsPage | null {
   };
 }
 
+/** The per-currency borrowed block of the summary, or nothing when the server sends none. */
+function borrowedOf(raw: unknown, percentKey: string): { borrowed?: Borrowed } {
+  if (!isObject(raw)) return {};
+  const overdrafts = int(raw.overdrafts);
+  const cards = int(raw.cards);
+  if (overdrafts === null || cards === null) return {};
+  return { borrowed: { overdrafts, cards, total: overdrafts + cards, creditLimits: int(raw.credit_limits) ?? 0, percent: int(raw[percentKey]) } };
+}
+
+function grandBorrowed(grand: Record<string, unknown>, code: string): { borrowed?: Borrowed & { currency: string } } {
+  const overdrafts = int(grand.borrowed_overdrafts);
+  const cards = int(grand.borrowed_cards);
+  if (overdrafts === null || cards === null) return {};
+  return { borrowed: { currency: code, overdrafts, cards, total: overdrafts + cards, creditLimits: int(grand.credit_limits) ?? 0, percent: int(grand.borrowed_percent) } };
+}
+
 export function parseSummary(body: unknown): FinanceSummary | null {
   if (!isObject(body) || !Array.isArray(body.currencies)) return null;
   const currencies = body.currencies.flatMap((raw): CurrencySummary[] => {
@@ -377,7 +411,7 @@ export function parseSummary(body: unknown): FinanceSummary | null {
     const code = currency(raw.currency);
     const balance = int(raw.balance);
     if (!code || balance === null) return [];
-    return [{ currency: code, accounts: int(raw.accounts) ?? 0, balance, ownBalance: int(raw.own_balance) ?? balance, spent: int(raw.spent) ?? 0, received: int(raw.received) ?? 0, balanceComplete: raw.balance_complete !== false }];
+    return [{ currency: code, accounts: int(raw.accounts) ?? 0, balance, ownBalance: int(raw.own_balance) ?? balance, spent: int(raw.spent) ?? 0, received: int(raw.received) ?? 0, balanceComplete: raw.balance_complete !== false, ...borrowedOf(raw.borrowed, 'used_percent') }];
   });
   const display = parseDisplayInfo(body.display);
   const grand = isObject(body.display) ? body.display : null;
@@ -391,6 +425,7 @@ export function parseSummary(body: unknown): FinanceSummary | null {
     complete: grand?.complete === true,
     display,
     rateAsOf: oldestRate(display),
+    ...(display?.currency && grand ? grandBorrowed(grand, display.currency) : {}),
   };
 }
 

@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.dashboards.finance.brands import is_card_only
-from src.dashboards.finance.models import Account, Connection
+from src.dashboards.finance.models import OVERDRAFT_KINDS, Account, Connection
 
 logger = logging.getLogger("yuriodev.finance")
 
@@ -57,6 +57,63 @@ def make_card(row: Account) -> None:
     if row.balance_basis != "ledger" and row.available_amount is not None:
         row.balance_basis = "ledger"
     row.balance = row.credit_limit + owed
+
+
+def rederive(row: Account) -> None:
+    """Work a connector current account's balance out again from the bank's stored figure after the
+    owner changed his overdraft limit or the "figure includes my overdraft" switch. The figure is
+    the ledger by default; with the switch (or a typed available balance) and a limit, the ledger
+    is the figure less the limit. A typed booked balance (the stored balance is not the figure) is
+    left alone: the next read says it again anyway."""
+    if row.kind not in OVERDRAFT_KINDS or row.available_amount is None:
+        return
+    if row.balance_basis == "ledger" and row.balance != row.available_amount:
+        return
+    limit = row.overdraft_limit_override
+    includes = row.figure_includes_overdraft or row.balance_basis == "available"
+    if includes and limit is not None:
+        row.balance = row.available_amount - limit
+        row.balance_basis = "derived"
+    elif row.balance_basis == "available" and limit is None:
+        return  # typed available funds, no limit: still unknown
+    else:
+        row.balance = row.available_amount
+        row.balance_basis = "ledger"
+
+
+async def repair_connector_balances(sessions: async_sessionmaker[AsyncSession]) -> int:
+    """Every connector current account that an older rule left as `derived` or `available` is
+    worked out again from its stored figure under the present default (the figure is the ledger;
+    less the owner's limit only when his switch says the figure includes it). Runs after the
+    migrations and after `repair_connector_cards`; a no-op once nothing is left. Returns a count."""
+    async with sessions() as session, session.begin():
+        rows = (
+            await session.scalars(
+                select(Account)
+                .join(Connection, Connection.id == Account.connection_id)
+                .where(
+                    Connection.source == SOURCE,
+                    Account.kind.in_(OVERDRAFT_KINDS),
+                    Account.balance_basis.in_(("derived", "available")),
+                    Account.available_amount.is_not(None),
+                )
+                .with_for_update(of=Account)
+            )
+        ).all()
+        for row in rows:
+            limit = row.overdraft_limit_override
+            if row.figure_includes_overdraft and limit is not None:
+                row.balance = (row.available_amount or 0) - limit
+                row.balance_basis = "derived"
+            else:
+                row.balance = row.available_amount or 0
+                row.balance_basis = "ledger"
+    if rows:
+        logger.info(
+            "connector balances repaired",
+            extra={"event": "finance.connector_balances_repaired", "count": len(rows)},
+        )
+    return len(rows)
 
 
 async def repair_connector_cards(sessions: async_sessionmaker[AsyncSession]) -> int:

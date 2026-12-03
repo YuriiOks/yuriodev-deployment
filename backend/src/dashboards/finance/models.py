@@ -124,6 +124,11 @@ class Account(FinanceBase):
     # none) and the collector writes `credit_limit` from it on every read.
     kind_override: Mapped[str | None] = mapped_column(String(16), nullable=True)
     credit_limit_override: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # The owner's switch for a connector current account: the bank's untyped figure already
+    # includes his overdraft (false: it is the ledger balance). No collector writes it.
+    figure_includes_overdraft: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=false()
+    )
     label: Mapped[str | None] = mapped_column(String(60), nullable=True)
     # True when the collector made the name up (from the type and currency): a page writes its own.
     name_generated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())

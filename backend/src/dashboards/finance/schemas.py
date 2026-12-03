@@ -65,6 +65,9 @@ class AccountOut(BaseModel):
     # less the owner's overdraft limit.
     balance_basis: Literal["ledger", "available", "derived"]
     balance_derived: bool  # `derived`: from the available funds and the owner's overdraft limit
+    # The owner's switch on a connector account: the bank's figure already includes his overdraft
+    # (false, the default: it is his balance).
+    figure_includes_overdraft: bool
     credit_limit: int
     own_balance_minor: int  # balance minus credit_limit: the owner's own money
     balance_at: datetime
@@ -311,6 +314,57 @@ class TransactionsOut(BaseModel):
     display: DisplayOut
 
 
+class Borrowed(BaseModel):
+    """What the owner has used from overdrafts and credit cards in one currency: the overdrawn
+    part of his current and business accounts (`max(0, -balance)`) plus what is owed on his credit
+    cards (`max(0, credit_limit - balance)`). Loan-type recurring debts are not part of it. An
+    account whose ledger is unknown (only available funds are known) is left out. `credit_limits`
+    is the sum of the limits that are known (an overdraft limit in force, a credit limit above 0),
+    `used_of_limits` what is used on exactly those accounts and `used_percent` their share,
+    floored (null without a known limit)."""
+
+    model_config = _RESPONSE
+
+    overdrafts: int
+    cards: int
+    total: int
+    credit_limits: int
+    used_of_limits: int
+    used_percent: int | None
+    display_overdrafts: int | None
+    display_cards: int | None
+    display_total: int | None
+    display_credit_limits: int | None
+
+
+def borrowed_by_currency(rows: Sequence[Any]) -> dict[str, tuple[int, int, int, int]]:
+    """Per currency (overdrafts, cards, limits known, used of those limits) over open accounts."""
+    found: dict[str, list[int]] = {}
+    for row in rows:
+        if row.archived or row.balance_basis == "available":
+            continue
+        entry = found.setdefault(row.currency, [0, 0, 0, 0])
+        if row.kind in OVERDRAFT_KINDS:
+            used = max(0, -row.balance)
+            entry[0] += used
+            owner, bank = row.overdraft_limit_override, row.overdraft_limit
+            limit = bank if owner is None else owner
+            if limit:
+                entry[2] += limit
+                entry[3] += used
+        elif row.kind == "credit_card":
+            used = max(0, row.credit_limit - row.balance)
+            entry[1] += used
+            if row.credit_limit > 0:
+                entry[2] += row.credit_limit
+                entry[3] += used
+    return {name: (a, b, c, d) for name, (a, b, c, d) in found.items()}
+
+
+def percent_of(used: int, limits: int) -> int | None:
+    return used * 100 // limits if limits > 0 else None
+
+
 class CurrencySummary(BaseModel):
     """One currency: the balances of the open accounts and this month's movement (`spent` and
     `received` are positive). Moves between the owner's own accounts, declined payments and lines
@@ -327,6 +381,7 @@ class CurrencySummary(BaseModel):
     spent: int
     received: int
     balance_complete: bool  # false when an account with only available funds was left out
+    borrowed: Borrowed  # "used from overdrafts and credit", zero when nothing is used
     display_balance: int | None
     display_own_balance: int | None
     display_spent: int | None
@@ -343,6 +398,11 @@ class SummaryDisplay(DisplayOut):
     own_balance: int
     spent: int
     received: int
+    borrowed: int  # used from overdrafts and credit cards, in the display currency
+    borrowed_overdrafts: int
+    borrowed_cards: int
+    credit_limits: int  # the known limits (overdrafts in force, credit limits)
+    borrowed_percent: int | None  # used of those limits, floored; null without a known limit
 
 
 class FinanceSummaryOut(BaseModel):
