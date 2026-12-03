@@ -175,6 +175,9 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     assistant_model: str = Field("claude-opus-5-5", pattern=r"^[a-z0-9.-]{3,60}$")
     assistant_scopes: str = "personal,money"
+    # The model of the category review (`finance/review.py`): payees the rules left in `other` are
+    # asked about once. It runs only where the assistant may run for the Money page.
+    category_review_model: str = Field("claude-haiku-5-5", pattern=r"^[a-z0-9.-]{3,60}$")
     assistant_daily_requests: int = Field(30, ge=1, le=1000)
     assistant_daily_tokens: int = Field(400_000, ge=1000, le=20_000_000)
     assistant_max_rounds: int = Field(6, ge=1, le=12)

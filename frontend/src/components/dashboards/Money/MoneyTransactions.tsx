@@ -174,6 +174,18 @@ const TransactionRow: React.FC<{ item: FinanceTransaction; account: FinanceAccou
             {m.categories[item.category]}
             {item.categoryOverridden && <span className="sr-only">, {m.categoryByYou}</span>}
             {item.categoryByRule && <span className="sr-only">, {m.rules.byRule}</span>}
+            {item.categoryByAi && (
+              <>
+                <span aria-hidden="true" title={m.rules.byAi}>{' '}AI</span>
+                <span className="sr-only">, {m.rules.byAi}</span>
+              </>
+            )}
+            {item.categoryNeedsReview && (
+              <>
+                <span aria-hidden="true" title={m.rules.needsReview}>{' '}?</span>
+                <span className="sr-only">, {m.rules.needsReview}</span>
+              </>
+            )}
           </span>
           {item.pending && <span className={styles.tag}>{m.pending}</span>}
           {item.declined && <span className={styles.tag}>{m.declined}</span>}
