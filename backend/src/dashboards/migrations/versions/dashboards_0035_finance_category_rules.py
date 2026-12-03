@@ -7,8 +7,8 @@ dropped), kept by the database itself as a generated column of the immutable fun
 `finance.category_rule` holds one owner's rule per payee key; what a page shows is the line's own
 override, else the rule of its payee, else the category worked out by the collector.
 
-Revision ID: dashboards_0034
-Revises: dashboards_0033
+Revision ID: dashboards_0035
+Revises: dashboards_0034
 """
 
 from collections.abc import Sequence
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "dashboards_0034"
-down_revision: str | Sequence[str] | None = "dashboards_0033"
+revision: str = "dashboards_0035"
+down_revision: str | Sequence[str] | None = "dashboards_0034"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -116,6 +116,29 @@ export interface GymStrings {
       readonly badDuration: string;
     };
   };
+  readonly headPhoto: {
+    readonly title: string;
+    readonly intro: string;
+    readonly none: string;
+    readonly choose: string;
+    readonly replace: string;
+    readonly remove: string;
+    readonly save: string;
+    readonly saving: string;
+    readonly cancel: string;
+    readonly zoom: string;
+    readonly preview: string;
+    readonly place: string;
+    readonly placeHint: string;
+    readonly badType: string;
+    readonly unreadable: string;
+    readonly tooLarge: string;
+    readonly saveFailed: string;
+    readonly removeFailed: string;
+    readonly loadFailed: string;
+    readonly saved: string;
+    readonly removed: string;
+  };
   readonly map: {
     readonly title: string;
     readonly modeLabel: string;
@@ -412,6 +435,29 @@ export const GYM_EN: GymStrings = {
       badDuration: 'Minutes are a whole number from 1 to 1440.',
     },
   },
+  headPhoto: {
+    title: 'Head photo',
+    intro: 'A picture for the head of the front figure. It is resized in your browser (its location data is dropped) and kept in your own database.',
+    none: 'No photo yet: the figure shows a plain head.',
+    choose: 'Choose a photo',
+    replace: 'Replace the photo',
+    remove: 'Remove the photo',
+    save: 'Save the photo',
+    saving: 'Saving ...',
+    cancel: 'Cancel',
+    zoom: 'Zoom',
+    preview: 'Head photo preview',
+    place: 'Place the photo in the head',
+    placeHint: 'Drag the picture, or use the arrow keys, and zoom with the slider.',
+    badType: 'Choose a JPEG, PNG or WebP picture.',
+    unreadable: 'That file could not be read as a picture.',
+    tooLarge: 'The picture is too large even after resizing.',
+    saveFailed: 'Could not save the photo. Try again.',
+    removeFailed: 'Could not remove the photo. Try again.',
+    loadFailed: 'Could not load the photo.',
+    saved: 'Photo saved.',
+    removed: 'Photo removed.',
+  },
   map: {
     title: 'Body map',
     modeLabel: 'Colour by',
@@ -633,6 +679,29 @@ export const GYM_RU: GymStrings = {
       badDay: 'Выберите дату.',
       badDuration: 'Минуты: целое число от 1 до 1440.',
     },
+  },
+  headPhoto: {
+    title: 'Фото головы',
+    intro: 'Картинка для головы фигуры спереди. Размер меняется в браузере (данные о месте съёмки удаляются), фото хранится в вашей базе.',
+    none: 'Фото пока нет: у фигуры обычная голова.',
+    choose: 'Выбрать фото',
+    replace: 'Заменить фото',
+    remove: 'Убрать фото',
+    save: 'Сохранить фото',
+    saving: 'Сохраняем ...',
+    cancel: 'Отмена',
+    zoom: 'Масштаб',
+    preview: 'Предпросмотр фото головы',
+    place: 'Расположите фото в голове',
+    placeHint: 'Перетащите картинку или двигайте стрелками, масштаб меняйте ползунком.',
+    badType: 'Выберите картинку JPEG, PNG или WebP.',
+    unreadable: 'Этот файл не удалось прочитать как картинку.',
+    tooLarge: 'Картинка слишком большая даже после уменьшения.',
+    saveFailed: 'Не удалось сохранить фото. Повторите.',
+    removeFailed: 'Не удалось убрать фото. Повторите.',
+    loadFailed: 'Не удалось загрузить фото.',
+    saved: 'Фото сохранено.',
+    removed: 'Фото убрано.',
   },
   map: {
     title: 'Карта тела',

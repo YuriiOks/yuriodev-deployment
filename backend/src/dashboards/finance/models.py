@@ -188,7 +188,7 @@ class Transaction(FinanceBase):
     # writes: what a page shows is the override, else the category, else "other".
     category: Mapped[str | None] = mapped_column(String(24), nullable=True)
     category_override: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    # The payee reduced to lower-case letters and digits (migration `dashboards_0034`), kept by the
+    # The payee reduced to lower-case letters and digits (migration `dashboards_0035`), kept by the
     # database as a generated column: what an owner's `CategoryRule` matches.
     payee_key: Mapped[str | None] = mapped_column(
         Text, Computed("finance.payee_key(counterparty, description)", persisted=True)
