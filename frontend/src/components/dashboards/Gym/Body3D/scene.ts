@@ -5,6 +5,7 @@ import {
   DoubleSide,
   HemisphereLight,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   Raycaster,
@@ -19,7 +20,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HeatMode } from '../../../../services/dashboards/gymModel';
 import { isBoneNode, MODEL_URL, muscleOfNode } from './bodyNodes';
-import { muscleLook, type BodyPalette, type Rgb } from './bodyColors';
+import { DIM_AMOUNT, fadeColor, muscleLook, type BodyPalette, type Rgb } from './bodyColors';
+import { fitDistance as fitFor, isClick, localOf, ndcOf, worldPerPixel } from './pointer';
 
 // The imperative three.js side of the 3D body view. This is the only file that touches three (it ships no types, see
 // src/types/three.d.ts), so everything here is typed through the small interfaces below. The scene renders on demand
@@ -31,6 +33,8 @@ export interface BodyScene {
   setPalette(palette: BodyPalette): void;
   /** Level 0..5 per muscle id; an id missing here is untrained. Only these ids can be hovered or picked. */
   setData(levels: Readonly<Record<string, number>>, mode: HeatMode): void;
+  /** The muscle ids that stay in colour; every other muscle fades (the chosen group). Null: none fade. */
+  setFocus(ids: ReadonlySet<string> | null): void;
   setSelected(id: string | null): void;
   /** The muscle lit from outside the canvas (the list beside the map). The pointer's own hover is kept apart. */
   setHovered(id: string | null): void;
@@ -69,8 +73,13 @@ interface OutlineMesh {
   parent: { remove(child: OutlineMesh): void } | null;
 }
 
+interface OverlayMaterial {
+  color: { setRGB(r: number, g: number, b: number, space: string): void };
+  dispose(): void;
+}
+
 interface OutlineMaterial {
-  uniforms: { c: { value: { setRGB(r: number, g: number, b: number, space: string): void } } };
+  uniforms: { c: { value: { setRGB(r: number, g: number, b: number, space: string): void } }; t: { value: number } };
   dispose(): void;
 }
 
@@ -78,19 +87,22 @@ interface Hit {
   object: SceneNode;
 }
 
-const FIT_PADDING = 1.1;
+const FIT_PADDING = 1.12;
 const BODY_CENTER_Y = 0.88;
 const BODY_HEIGHT = 1.78;
-const BODY_WIDTH = 0.72;
+const BODY_WIDTH = 0.86;
 const VERTICAL_FOV = 30;
 const CAMERA_TWEEN_MS = 380;
 const DEFAULT_AZIMUTH = 0.5;
 const DEFAULT_POLAR = 1.5;
 const AZIMUTH: Record<ViewPreset, number> = { front: 0, back: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 };
 const CLICK_SLOP = 6;
-// The outline is the mesh pushed out along its normals (metres) and drawn from the back, in one flat colour.
-const SELECT_OUTLINE = 0.015;
-const HOVER_OUTLINE = 0.007;
+// The outline is the mesh pushed out along its normals and drawn from the back in one flat colour; its width is
+// given in screen pixels, so it reads the same at every zoom and panel size.
+// The selected muscle is also tinted in the text colour through everything in front of it, so it is found even when it lies under another muscle.
+const SELECTION_TINT = 0.3;
+const SELECT_OUTLINE_PX = 4.5;
+const HOVER_OUTLINE_PX = 2.8;
 
 const tau = Math.PI * 2;
 /** The turn from a to b of at most half a circle. */
@@ -176,8 +188,9 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       fragmentShader: 'uniform vec3 c;\nvoid main() {\ngl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}',
       side: BackSide,
     });
-  const selectOutline = outlineMaterial(SELECT_OUTLINE);
-  const hoverOutline = outlineMaterial(HOVER_OUTLINE);
+  const selectOutline = outlineMaterial(0.01);
+  const hoverOutline = outlineMaterial(0.006);
+  const selectTint: OverlayMaterial = new MeshBasicMaterial({ transparent: true, opacity: SELECTION_TINT, depthTest: false, depthWrite: false });
   const outlines: OutlineMesh[] = [];
 
   // ---- state
@@ -191,7 +204,10 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   let disposed = false;
   let frame = 0;
   let size = new Vector2(1, 1);
-  let baseDistance = 3;
+  let fit = 3;
+  /** How far the user has zoomed, as a factor of the fitted distance (1 = the whole figure fits). */
+  let zoomFactor = 1;
+  let focus: ReadonlySet<string> | null = null;
   let tween: { readonly start: number; readonly from: [number, number, number]; readonly to: [number, number, number] } | null = null;
 
   const setRgb = (target: { setRGB(r: number, g: number, b: number, space: string): void }, rgb: Rgb): void => {
@@ -204,22 +220,24 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
     for (const outline of outlines) outline.parent?.remove(outline);
     outlines.length = 0;
     const hover = hoveredId();
-    const draw = (id: string | null, material: OutlineMaterial): void => {
+    const draw = (id: string | null, material: OutlineMaterial | OverlayMaterial, order = 10): void => {
       if (id === null) return;
       for (const mesh of byId.get(id) ?? []) {
         const outline: OutlineMesh = new Mesh(mesh.geometry, material);
-        outline.renderOrder = 10;
+        outline.renderOrder = order;
         mesh.add(outline);
         outlines.push(outline);
       }
     };
     if (hover !== selected) draw(hover, hoverOutline);
     draw(selected, selectOutline);
+    draw(selected, selectTint, 11);
   }
 
   function applyLooks(): void {
     setRgb(selectOutline.uniforms.c.value, palette.ink);
     setRgb(hoverOutline.uniforms.c.value, palette.ink);
+    setRgb(selectTint.color, palette.ink);
     syncOutlines();
     for (const [key, material] of materials) {
       if (key === 'bone' || key === 'neutral') {
@@ -229,7 +247,8 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       }
       const id = key.slice(2);
       const look = muscleLook(palette, mode, levels[id] ?? 0, { selected: id === selected, hovered: id === hoveredId() });
-      setRgb(material.color, look.color);
+      const faded = focus !== null && !focus.has(id) && id !== selected;
+      setRgb(material.color, faded ? fadeColor(look.color, palette.neutral, DIM_AMOUNT) : look.color);
       setRgb(material.emissive, look.emissive);
       material.emissiveIntensity = look.glow;
     }
@@ -251,10 +270,7 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
     camera.lookAt(controls.target);
     controls.update();
   };
-  const fitDistance = (aspect: number): number => {
-    const half = Math.tan((VERTICAL_FOV * Math.PI) / 360);
-    return (Math.max(BODY_HEIGHT / 2 / half, BODY_WIDTH / 2 / (half * aspect)) * FIT_PADDING);
-  };
+  const fitDistance = (aspect: number): number => fitFor(VERTICAL_FOV, aspect, BODY_HEIGHT, BODY_WIDTH, FIT_PADDING);
   const retarget = (): void => {
     controls.target.set(0, BODY_CENTER_Y, 0);
   };
@@ -293,6 +309,9 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       if (t >= 1) tween = null;
       else requestRender();
     }
+    const distance = camera.position.distanceTo(controls.target);
+    selectOutline.uniforms.t.value = SELECT_OUTLINE_PX * worldPerPixel(VERTICAL_FOV, distance, size.y);
+    hoverOutline.uniforms.t.value = HOVER_OUTLINE_PX * worldPerPixel(VERTICAL_FOV, distance, size.y);
     renderer.render(scene, camera);
   }
 
@@ -300,18 +319,17 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
     if (width === size.x && height === size.y) return;
-    const before = baseDistance;
     size = new Vector2(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    baseDistance = fitDistance(camera.aspect);
-    controls.minDistance = baseDistance * 0.3;
-    controls.maxDistance = baseDistance * 1.6;
-    // Keep the zoom the user chose, relative to the new fit.
-    const [azimuth, polar, radius] = spherical();
-    place(azimuth, polar, Math.min(controls.maxDistance, Math.max(controls.minDistance, before > 0 && radius > 0 ? (radius / before) * baseDistance : baseDistance)));
+    // The whole figure fits the new box with a margin, at the zoom the user chose (relative to the fit).
+    fit = fitDistance(camera.aspect);
+    controls.minDistance = fit * 0.25;
+    controls.maxDistance = fit * 1.5;
+    const [azimuth, polar] = spherical();
+    place(azimuth, polar, Math.min(controls.maxDistance, Math.max(controls.minDistance, fit * zoomFactor)));
     requestRender();
   }
 
@@ -326,6 +344,7 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   };
   const onControlsChange = (): void => {
     limitPan();
+    zoomFactor = camera.position.distanceTo(controls.target) / fit;
     requestRender();
   };
   controls.addEventListener('change', onControlsChange);
@@ -334,9 +353,9 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   const raycaster = new Raycaster();
   const pointer = new Vector2();
   function pick(clientX: number, clientY: number): string | null {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
-    pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ndc = ndcOf(clientX, clientY, canvas.getBoundingClientRect());
+    if (ndc === null) return null;
+    pointer.set(ndc.x, ndc.y);
     raycaster.setFromCamera(pointer, camera);
     const hits: Hit[] = raycaster.intersectObjects(meshes, false);
     if (hits.length === 0) return null;
@@ -356,13 +375,13 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       if (disposed || !moveAt) return;
       const { x, y } = moveAt;
       const id = pick(x, y);
-      const rect = canvas.getBoundingClientRect();
+      const local = localOf(x, y, canvas.getBoundingClientRect());
       canvas.style.cursor = id ? 'pointer' : 'grab';
       if (id !== pointerHover) {
         pointerHover = id;
         applyLooks();
       }
-      options.onHover(id, x - rect.left, y - rect.top);
+      options.onHover(id, local.x, local.y);
     });
   };
   const onLeave = (): void => {
@@ -385,7 +404,7 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   const onUp = (event: PointerEvent): void => {
     const start = down;
     down = null;
-    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP) return;
+    if (!start || !isClick(start.x, start.y, event.clientX, event.clientY, CLICK_SLOP)) return;
     const id = pick(event.clientX, event.clientY);
     if (id) options.onPick(id);
   };
@@ -421,8 +440,10 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   // ---- first frame
   // The model is authored in metres with the feet at y = 0 and the front on +Z; the constants above rely on it.
   retarget();
+  place(DEFAULT_AZIMUTH, DEFAULT_POLAR, 3);
   resize();
-  place(DEFAULT_AZIMUTH, DEFAULT_POLAR, baseDistance);
+  zoomFactor = 1;
+  place(DEFAULT_AZIMUTH, DEFAULT_POLAR, fit);
   applyLooks();
 
   return {
@@ -433,6 +454,10 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
     setData(nextLevels, nextMode) {
       levels = nextLevels;
       mode = nextMode;
+      applyLooks();
+    },
+    setFocus(ids) {
+      focus = ids;
       applyLooks();
     },
     setSelected(id) {
@@ -449,7 +474,8 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
     },
     reset() {
       retarget();
-      goTo(DEFAULT_AZIMUTH, DEFAULT_POLAR, baseDistance);
+      zoomFactor = 1;
+      goTo(DEFAULT_AZIMUTH, DEFAULT_POLAR, fit);
     },
     dispose() {
       disposed = true;
@@ -468,6 +494,7 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       for (const mesh of meshes) mesh.geometry.dispose();
       for (const material of materials.values()) material.dispose();
       for (const outline of outlines) outline.parent?.remove(outline);
+      selectTint.dispose();
       selectOutline.dispose();
       hoverOutline.dispose();
       renderer.dispose();

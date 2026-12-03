@@ -115,3 +115,12 @@ export function muscleLook(palette: BodyPalette, mode: HeatMode, level: number, 
   if (state.hovered) return { color, emissive: palette.ink, glow: 0.3 };
   return { color, emissive: BLACK, glow: 0 };
 }
+
+/** Mixes `color` toward `toward` by `amount` (0 keeps it, 1 is `toward`), in sRGB. */
+export function fadeColor(color: Rgb, toward: Rgb, amount: number): Rgb {
+  const k = Math.min(1, Math.max(0, amount));
+  return [color[0] + (toward[0] - color[0]) * k, color[1] + (toward[1] - color[1]) * k, color[2] + (toward[2] - color[2]) * k];
+}
+
+/** How far a muscle outside the chosen group fades into the neutral body. */
+export const DIM_AMOUNT = 0.78;
