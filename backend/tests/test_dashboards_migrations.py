@@ -245,8 +245,8 @@ async def test_finance_lives_in_its_own_schema_and_keeps_money_as_integers(empty
     )
 
     assert inside == (
-        "account,attention_state,category_rule,connection,fx_rate,monzo_oauth_state,monzo_token,"
-        "recurring,"
+        "account,attention_state,category_rule,connection,fx_rate,merchant_verdict,"
+        "monzo_oauth_state,monzo_token,recurring,"
         "recurring_match,transaction"
     )
     assert outside == 0
@@ -334,7 +334,8 @@ async def test_accounts_and_transactions_get_their_presentation_and_category_col
 
     assert columns == (
         "account.goal_amount,account.kind,account.label,account.overdraft_limit,"
-        "account.parent_account_id,category_rule.category,recurring.category,recurring.kind,"
+        "account.parent_account_id,category_rule.category,merchant_verdict.category,"
+        "recurring.category,recurring.kind,"
         "transaction.category,"
         "transaction.category_override"
     )

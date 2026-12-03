@@ -68,6 +68,8 @@ TRANSACTION_FIELDS = {
     "category",
     "category_overridden",
     "category_by_rule",
+    "category_by_ai",
+    "category_needs_review",
     "display_amount_minor",
     "converted",
 }

@@ -31,6 +31,7 @@ from src.dashboards.collectors.manager import (
 from src.dashboards.finance.cards import repair_connector_balances, repair_connector_cards
 from src.dashboards.finance.categories import set_owner_names
 from src.dashboards.finance.icons import IconWorker
+from src.dashboards.finance.review import ReviewWorker
 from src.dashboards.finance.maintenance import (
     PAIRING_PROVIDERS,
     pair_own_transfers,
@@ -148,6 +149,10 @@ async def _start_dashboards(
     tasks = [asyncio.create_task(runtime.migrate_until_ready(), name="dashboards-migrate")]
     if app.state.icon_autostart:
         tasks.append(asyncio.create_task(app.state.icons.run_forever(), name="dashboards-icons"))
+    if app.state.review_autostart and settings.assistant_enabled("money"):
+        # A step that never raises; without the key and the Money scope it is not started.
+        review = app.state.category_review.run_forever()
+        tasks.append(asyncio.create_task(review, name="finance-category-review"))
     if settings.collectors_enabled or settings.finance_enabled:
         from src.core.http import build_http_client  # httpx is only imported when collecting
 
@@ -226,6 +231,15 @@ def create_app(settings: Settings | None = None, *, clock: Clock | None = None) 
         app.state.clock,
         app.state.zone,
         lambda: app.state.assistant_transport,
+    )
+    # The category review of the payees the rules left in `other` (needs the key and the Money
+    # scope too); it shares the assistant's transport seam, and tests drain it by hand.
+    app.state.review_autostart = True
+    app.state.category_review = ReviewWorker(
+        settings,
+        lambda: app.state.dashboards.sessions,
+        lambda: app.state.assistant_transport,
+        app.state.clock,
     )
     app.state.icons = IconWorker(
         settings,

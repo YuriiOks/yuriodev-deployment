@@ -129,6 +129,24 @@ describe('the Money page: category rules per payee', () => {
     expect(await list().findByText(/No rules yet/)).toBeInTheDocument();
   });
 
+  it('marks a category chosen by the AI review, and a payee the review was unsure about', async () => {
+    setup({
+      finance: {
+        transactions: [
+          tx('t-1', 'Corner Tutoring', { category: 'education', category_by_ai: true }),
+          tx('t-2', 'Mystery Co', { category_needs_review: true }),
+        ],
+      },
+    });
+    renderAt(ALL);
+    await ready();
+    const sure = (await list().findByText('Corner Tutoring')).closest('li') as HTMLElement;
+    expect(within(sure).getByTitle('category chosen by AI')).toHaveTextContent('AI');
+    expect(within(sure).getByText(/category chosen by AI/, { selector: '.sr-only' })).toBeInTheDocument();
+    const unsure = (await list().findByText('Mystery Co')).closest('li') as HTMLElement;
+    expect(within(unsure).getByTitle('AI was not sure: choose a category')).toHaveTextContent('?');
+  });
+
   it('says so when the rules cannot be loaded', async () => {
     setup({ fail: ['categoryRules'] });
     const user = userEvent.setup();

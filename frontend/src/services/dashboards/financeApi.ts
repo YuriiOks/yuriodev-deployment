@@ -181,6 +181,10 @@ export interface FinanceTransaction {
   readonly categoryOverridden: boolean;
   /** The category comes from the owner's rule for this payee (absent: it does not). */
   readonly categoryByRule?: boolean;
+  /** The category is the language-model review's verdict for this payee (absent: it is not). */
+  readonly categoryByAi?: boolean;
+  /** The review was unsure about this payee and nothing else sorted the line: the owner is asked to choose. */
+  readonly categoryNeedsReview?: boolean;
 }
 
 export interface TransactionsPage {
@@ -377,6 +381,8 @@ export function parseTransaction(raw: unknown, displayCurrency: string | null = 
     category: isCategory(raw.category) ? raw.category : 'other',
     categoryOverridden: raw.category_overridden === true,
     ...(raw.category_by_rule === true ? { categoryByRule: true } : {}),
+    ...(raw.category_by_ai === true ? { categoryByAi: true } : {}),
+    ...(raw.category_needs_review === true ? { categoryNeedsReview: true } : {}),
   };
 }
 

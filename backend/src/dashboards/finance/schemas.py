@@ -285,6 +285,8 @@ class TransactionOut(BaseModel):
     category: str  # the owner's override, else the normalised one (never null)
     category_overridden: bool
     category_by_rule: bool  # the category comes from the owner's rule for this payee
+    category_by_ai: bool  # the category is the language-model review's verdict for this payee
+    category_needs_review: bool  # the review was unsure: the owner is asked to choose
     display_amount_minor: int | None  # at the latest rate, not the one of the day (yet)
     converted: bool
 
@@ -294,6 +296,8 @@ class TransactionOut(BaseModel):
             "category",
             "category_overridden",
             "category_by_rule",
+            "category_by_ai",
+            "category_needs_review",
             "display_amount_minor",
             "converted",
             "internal_transfer_by_owner",
@@ -301,9 +305,24 @@ class TransactionOut(BaseModel):
         values = {name: getattr(row, name) for name in cls.model_fields if name not in derived}
         values["internal_transfer_by_owner"] = row.transfer_locked
         by_rule = getattr(row, "rule_category", None)
-        values["category"] = row.category_override or by_rule or row.category or "other"
+        by_ai = getattr(row, "ai_category", None)
+        unsorted = row.category in (None, "other")
+        ruled = row.category_override is None and by_rule is not None
+        reviewed = row.category_override is None and by_rule is None and unsorted and by_ai
+        values["category"] = (
+            row.category_override or by_rule or (by_ai if reviewed else row.category) or "other"
+        )
         values["category_overridden"] = row.category_override is not None
-        values["category_by_rule"] = row.category_override is None and by_rule is not None
+        values["category_by_rule"] = ruled
+        values["category_by_ai"] = bool(reviewed)
+        # the review was unsure about this payee and nothing else sorted it: the owner is asked
+        values["category_needs_review"] = bool(
+            row.category_override is None
+            and by_rule is None
+            and unsorted
+            and not by_ai
+            and getattr(row, "ai_unsure", False)
+        )
         converted = display.convert(row.amount, row.currency) if display else None
         values["display_amount_minor"] = converted
         values["converted"] = bool(display and display.converted(row.currency))

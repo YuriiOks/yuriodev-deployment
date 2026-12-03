@@ -194,6 +194,7 @@ def make_dashboards_app(
         app.state.icon_resolver = fake_public_resolver
         app.state.icon_autostart = False  # the tests drain the worker by hand
         app.state.icons._pause = 0.0  # no waiting between payments in a test
+        app.state.review_autostart = False  # the category review is run by hand, with a fake API
         return app
 
     return _make
