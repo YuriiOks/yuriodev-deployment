@@ -8,6 +8,12 @@ import { LANG_STORAGE_KEY } from '../services/dashboards/strings';
 import { resetStorageFallback } from '../utils/safeStorage';
 import { installFakeApi, type FakeApi, type FakeApiOptions, type GymData } from '../test/dashboardsApiMock';
 
+// The browser's canvas is not in jsdom: choosing a file gives a tiny invented picture instead.
+vi.mock('../components/dashboards/Gym/photoImage', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../components/dashboards/Gym/photoImage')>();
+  return { ...original, prepareImage: vi.fn(async () => ({ blob: new Blob(['x'], { type: 'image/jpeg' }), dataUrl: 'data:image/jpeg;base64,eA==' })) };
+});
+
 // Everything here is invented: a made-up lifter, made-up workouts and weights.
 
 function renderAt(path: string) {
@@ -1114,7 +1120,7 @@ describe('the Gym page: without live data and for assistive technology', () => {
     renderAt(PATH);
     await panel('History');
     const headings = within(main()).getAllByRole('heading', { level: 2 });
-    const names = ['Body map', 'Muscle', 'This week', 'Last workout', 'Log a workout', 'Progress', 'History', 'About you'];
+    const names = ['Body map', 'Muscle', 'This week', 'Last workout', 'Log a workout', 'Progress', 'History', 'Head photo', 'About you'];
     expect(headings.map((heading) => heading.textContent)).toEqual(names);
     for (const name of names) {
       expect(within(main()).getByRole('region', { name })).toBeInTheDocument();
@@ -1127,4 +1133,92 @@ describe('the Gym page: without live data and for assistive technology', () => {
     expect(figures.length).toBeGreaterThanOrEqual(2);
     expect(figures.every((figure) => figure.querySelector('[tabindex]') === null)).toBe(true);
   });
+});
+
+const FRONT_PHOTO = { slot: 'front', content_type: 'image/jpeg', offset_x: 0, offset_y: 0, scale: 1500, updated_at: '2026-11-20T09:00:00Z' };
+
+describe('the Gym page: the head photo', () => {
+  it('keeps the drawn head without a photo, and says so in its panel', async () => {
+    setup();
+    const { container } = renderAt(PATH);
+    const photo = await panel('Head photo');
+    expect(await photo.findByText('No photo yet: the figure shows a plain head.')).toBeInTheDocument();
+    expect(photo.getByRole('button', { name: 'Choose a photo' })).toBeInTheDocument();
+    expect(container.querySelector('[data-layer="photo"]')).toBeNull();
+  }, 20000);
+
+  it('draws a saved photo in the front head only, above the head and the neck muscles, clipped and out of the pointer\'s way', async () => {
+    setup({ gym: { photos: [FRONT_PHOTO] } as Partial<GymData> });
+    const { container } = renderAt(PATH);
+    await (await panel('Head photo')).findByRole('group', { name: 'Place the photo in the head' });
+    const layers = Array.from(container.querySelectorAll('div[data-view] [data-layer="photo"]'));
+    expect(layers).toHaveLength(1);
+    expect(container.querySelector('div[data-view="front"] [data-layer="photo"]')).toBe(layers[0]);
+    expect(container.querySelector('div[data-view="back"] [data-layer="photo"]')).toBeNull();
+    const image = layers[0].querySelector('image') as SVGImageElement;
+    expect(image.getAttribute('href')).toBe('/api/dashboards/v1/gym/profile/photo/front?v=2026-11-20T09%3A00%3A00Z');
+    expect(image.getAttribute('preserveAspectRatio')).toBe('xMidYMid slice');
+    expect(layers[0].getAttribute('pointer-events')).toBe('none');
+    const clip = layers[0].querySelector('clipPath') as Element;
+    expect(clip.querySelectorAll('path')).toHaveLength(2);
+    expect((image.parentElement as Element).getAttribute('clip-path')).toBe(`url(#${clip.id})`);
+    // Painted after the head (the cover layer) and so after every neck muscle.
+    const cover = container.querySelector('div[data-view="front"] [data-layer="cover"]') as Element;
+    const neck = Array.from(container.querySelectorAll('div[data-view="front"] [data-muscle="neck"]'));
+    expect(cover.compareDocumentPosition(layers[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const muscle of neck) expect(muscle.compareDocumentPosition(layers[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }, 20000);
+
+  it('uploads a chosen picture with the placement the owner set, then shows it in the figure', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    const { container } = renderAt(PATH);
+    const photo = await panel('Head photo');
+    await user.upload(await photo.findByLabelText('Choose a photo'), new File(['x'], 'invented.jpg', { type: 'image/jpeg' }));
+    const stage = await photo.findByRole('group', { name: 'Place the photo in the head' });
+    // A zoom to 2.0x (a photo at 1.0x has no room to move), then a keyboard move: right twice (50) and down once (25).
+    fireEvent.change(photo.getByLabelText('Zoom'), { target: { value: '2000' } });
+    stage.focus();
+    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowDown}');
+    expect(photo.queryByRole('button', { name: 'Save the photo' })).not.toBeNull();
+    await user.click(photo.getByRole('button', { name: 'Save the photo' }));
+    expect(await photo.findByText('Photo saved.')).toBeInTheDocument();
+    const puts = api.callsTo('PUT', '/gym/profile/photo/front');
+    expect(puts).toHaveLength(1);
+    expect(puts[0].url).toContain('offset_x=50&offset_y=25&scale=2000');
+    expect(container.querySelector('div[data-view="front"] [data-layer="photo"] image')).not.toBeNull();
+    expect(photo.getByRole('button', { name: 'Replace the photo' })).toBeInTheDocument();
+  }, 20000);
+
+  it('keeps the saved picture and only moves it, and removes it on request', async () => {
+    const user = userEvent.setup();
+    const api = setup({ gym: { photos: [FRONT_PHOTO] } as Partial<GymData> });
+    const { container } = renderAt(PATH);
+    const photo = await panel('Head photo');
+    const stage = await photo.findByRole('group', { name: 'Place the photo in the head' });
+    stage.focus();
+    await user.keyboard('{ArrowLeft}');
+    await user.click(photo.getByRole('button', { name: 'Save the photo' }));
+    expect(await photo.findByText('Photo saved.')).toBeInTheDocument();
+    const puts = api.callsTo('PUT', '/gym/profile/photo/front');
+    expect(puts[0].url).toContain('offset_x=-25&offset_y=0&scale=1500');
+    expect(puts[0].headers['Content-Type']).toBe('application/octet-stream');
+
+    await user.click(photo.getByRole('button', { name: 'Remove the photo' }));
+    expect(await photo.findByText('Photo removed.')).toBeInTheDocument();
+    expect(api.callsTo('DELETE', '/gym/profile/photo/front')).toHaveLength(1);
+    expect(container.querySelector('[data-layer="photo"]')).toBeNull();
+    expect(photo.getByText('No photo yet: the figure shows a plain head.')).toBeInTheDocument();
+  }, 20000);
+
+  it('refuses a file that is not a JPEG, PNG or WebP without sending anything', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const api = setup();
+    renderAt(PATH);
+    const photo = await panel('Head photo');
+    await user.upload(await photo.findByLabelText('Choose a photo'), new File(['x'], 'invented.txt', { type: 'text/plain' }));
+    expect(await photo.findByRole('alert')).toHaveTextContent('Choose a JPEG, PNG or WebP picture.');
+    expect(api.callsTo('PUT', '/gym/profile/photo/front')).toHaveLength(0);
+    expect(photo.queryByRole('group', { name: 'Place the photo in the head' })).toBeNull();
+  }, 20000);
 });

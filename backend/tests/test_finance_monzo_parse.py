@@ -238,7 +238,8 @@ def test_a_pot_knows_its_account_and_its_goal_when_there_is_one():
     ],
 )
 def test_a_transaction_gets_a_normalised_category_and_keeps_monzos_own(code, amount, category):
-    item = parse_transaction(monzo_tx(1, WHEN, amount, category=code), "GBP")
+    row = monzo_tx(1, WHEN, amount, "Standing order", merchant="Acme Utilities Ltd", category=code)
+    item = parse_transaction(row, "GBP")
 
     assert (item.category, item.category_code) == (category, code)
 

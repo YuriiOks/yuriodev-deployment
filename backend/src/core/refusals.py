@@ -24,6 +24,8 @@ REFUSALS: dict[str, tuple[str | None, str]] = {
     "from must not be after to": ("from", "bad_range"),
     "Search text is too long": ("q", "too_long"),
     "Invalid category": ("category", "unknown_value"),
+    "A payee rule needs a category": ("apply_to_payee", "required"),
+    "This payment has no payee to match": ("apply_to_payee", "not_allowed"),
     "Invalid month": ("month", "bad_format"),
     "Nothing to change": (None, "nothing_to_change"),
     "A counterpart goes with a move to mark": ("counterpart", "required"),

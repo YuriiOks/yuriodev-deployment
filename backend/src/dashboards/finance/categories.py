@@ -16,8 +16,18 @@ the raw code (`category_code`), which is never thrown away. The rules, in order:
    it is spending) and `income` when money arrives; a provider that cannot tell a card-to-card move
    between the owner's own accounts from that (Monobank) has the pair found afterwards
    (`maintenance.pair_own_transfers`), which makes both legs internal, so `transfers`;
-4. money in (a positive amount) that nothing else explains is `income`; anything unknown is
+4. when the provider gave no usable code (an aggregator's lines have none), the broader merchant
+   table (`EXTENDED_RULES`: supermarkets, fast food, ride-hailing, utilities, marketplaces, hotels
+   and more; a "PROVIDER*MERCHANT" prefix is looked through) decides for money going out;
+5. money in (a positive amount) that nothing else explains is `income`; anything unknown is
    `other`.
+
+Also: a line whose counterparty or description holds one of the owner's own names
+(`set_owner_names`, from the `FINANCE_OWNER_NAMES` setting) is `transfers`; bank charges are `fees`;
+a currency conversion between own pockets is `transfers`; schools and tuition are `education`.
+The owner's rules per payee (`finance.category_rule`, matched by `transaction.payee_key`) and the
+per-transaction override sit above all of this, in the effective category a page shows: per-
+transaction override, then owner rule, then the category worked out here.
 
 An owner override is a second column (`category_override`), never written by a collector, so a
 re-import keeps it; the category a page shows is the override when there is one. A rule per
@@ -25,6 +35,7 @@ counterparty can later fill the same column.
 """
 
 import re
+from collections.abc import Sequence
 from typing import Literal, get_args
 
 Category = Literal[
@@ -41,6 +52,8 @@ Category = Literal[
     "transfers",
     "transfers_out",
     "cash",
+    "fees",
+    "education",
     "other",
 ]
 CATEGORIES: tuple[str, ...] = get_args(Category)
@@ -188,7 +201,7 @@ MCC_RANGES: tuple[tuple[int, int, str], ...] = (
     (5200, 5261, "shopping"),  # home supply and garden
     (4816, 4816, "subscriptions"),  # computer network and information services (hosting)
     (6300, 6300, "housing_utilities"),  # insurance sales and underwriting
-    (8211, 8299, "other"),  # schools and education: no category of its own, said on purpose
+    (8211, 8299, "education"),  # schools, colleges, tutoring and other education
     (4722, 4722, "entertainment"),  # travel agencies
     (3501, 3999, "entertainment"),  # hotel and motel chains (their own codes)
     (7011, 7011, "entertainment"),  # lodging: hotels
@@ -199,6 +212,73 @@ MCC_RANGES: tuple[tuple[int, int, str], ...] = (
 # one goes before a general one ("tesco mobile" before "tesco", "uber eats" before "uber").
 # Phrases are lower-case words and match whole words only ("ee" is not found in "Greenfield").
 MERCHANT_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    # bank charges first: nothing else may claim "interest" or "fee" lines
+    (
+        "fees",
+        (
+            "overdraft interest",
+            "overdraft fee",
+            "overdraft charge",
+            "arranged overdraft",
+            "unarranged overdraft",
+            "unauthorised overdraft",
+            "interest charged",
+            "interest charge",
+            "debit interest",
+            "credit interest charged",
+            "over limit fee",
+            "overlimit fee",
+            "late payment fee",
+            "late fee",
+            "returned payment fee",
+            "unpaid item fee",
+            "monthly account fee",
+            "monthly fee",
+            "account fee",
+            "annual fee",
+            "annual account fee",
+            "bank charges",
+            "service charge",
+            "maintenance fee",
+            "foreign transaction fee",
+            "non sterling transaction fee",
+            "non sterling transaction",
+            "cash advance fee",
+            "atm fee",
+        ),
+    ),
+    # a conversion between the owner's own pockets is not spending
+    (
+        "transfers",
+        (
+            "currency conversion",
+            "currency exchange",
+            "balance conversion",
+            "fx conversion",
+            "converted to",
+            "converted from",
+            "exchanged to",
+            "exchanged from",
+        ),
+    ),
+    (
+        "education",
+        (
+            "udemy",
+            "coursera",
+            "edx",
+            "open university",
+            "tuition",
+            "school fees",
+            "nursery",
+            "university",
+            "college",
+            "academy",
+            "tutor",
+            "tutoring",
+            "kumon",
+        ),
+    ),
     (
         "debt",
         (
@@ -369,20 +449,354 @@ def _words(value: str) -> str:
     return " " + " ".join(re.findall(r"[a-z0-9]+", value.lower())) + " "
 
 
-_COMPILED = tuple(
-    (category, tuple(_words(phrase) for phrase in phrases)) for category, phrases in MERCHANT_RULES
+# The broader merchant table, read only when the provider gave no usable code (an aggregator's
+# lines have none): after the bank's own label, before "other". Same matching as MERCHANT_RULES.
+EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "eating_out",
+        (
+            "mcdonalds",
+            "mcdonald s",
+            "kfc",
+            "burger king",
+            "subway",
+            "greggs",
+            "pret a manger",
+            "pret",
+            "starbucks",
+            "costa coffee",
+            "costa",
+            "caffe nero",
+            "nando s",
+            "nandos",
+            "pizza hut",
+            "dominos",
+            "domino s",
+            "pizza express",
+            "five guys",
+            "wagamama",
+            "itsu",
+            "leon",
+            "wasabi",
+            "wetherspoon",
+            "wetherspoons",
+            "zizzi",
+            "prezzo",
+            "gails",
+            "gail s",
+            "tim hortons",
+            "doordash",
+            "grubhub",
+            "papa johns",
+            "taco bell",
+            "tortilla",
+            "honest burgers",
+            "restaurant",
+            "cafe",
+            "coffee",
+            "bakery",
+            "takeaway",
+            "pizzeria",
+            "pub",
+        ),
+    ),
+    (
+        "groceries",
+        (
+            "m s food",
+            "marks spencer food",
+            "marks and spencer food",
+            "spar",
+            "budgens",
+            "londis",
+            "nisa",
+            "farmfoods",
+            "booths",
+            "costco",
+            "whole foods",
+            "co op",
+            "coop",
+            "morrisons daily",
+            "premier express",
+            "food hall",
+            "supermarket",
+            "greengrocer",
+            "butcher",
+            "grocer",
+        ),
+    ),
+    (
+        "transport",
+        (
+            "lyft",
+            "free now",
+            "freenow",
+            "grab",
+            "gett",
+            "oyster",
+            "northern rail",
+            "southeastern",
+            "southern rail",
+            "thameslink",
+            "greater anglia",
+            "crosscountry",
+            "scotrail",
+            "transpennine",
+            "c2c",
+            "great western railway",
+            "eurostar",
+            "national express",
+            "megabus",
+            "flixbus",
+            "stagecoach",
+            "arriva",
+            "first bus",
+            "lime",
+            "voi",
+            "santander cycles",
+            "shell",
+            "bp",
+            "esso",
+            "texaco",
+            "q park",
+            "ncp",
+            "ringgo",
+            "paybyphone",
+            "congestion charge",
+            "dart charge",
+            "ulez",
+            "parking",
+            "petrol",
+            "british airways",
+            "virgin atlantic",
+            "jet2",
+            "wizz air",
+            "lufthansa",
+        ),
+    ),
+    (
+        "housing_utilities",
+        (
+            "shell energy",
+            "so energy",
+            "utility warehouse",
+            "sse",
+            "affinity water",
+            "south east water",
+            "wessex water",
+            "northumbrian water",
+            "now broadband",
+            "zen internet",
+            "lebara",
+            "smarty",
+            "id mobile",
+            "council",
+            "broadband",
+        ),
+    ),
+    (
+        "subscriptions",
+        (
+            "apple tv",
+            "paramount",
+            "discovery plus",
+            "dazn",
+            "kindle unlimited",
+            "duolingo",
+            "headspace",
+            "strava",
+            "peloton",
+            "the times",
+            "guardian",
+            "economist",
+            "substack",
+            "twitch",
+            "dropbox",
+            "gym membership",
+        ),
+    ),
+    (
+        "health",
+        (
+            "puregym",
+            "the gym group",
+            "david lloyd",
+            "virgin active",
+            "anytime fitness",
+            "lloyds pharmacy",
+            "well pharmacy",
+            "day lewis",
+            "optical express",
+            "vision express",
+            "physio",
+            "physiotherapy",
+            "osteopath",
+            "chiropractor",
+            "clinic",
+            "hospital",
+            "optician",
+            "opticians",
+            "barber",
+            "salon",
+        ),
+    ),
+    (
+        "entertainment",
+        (
+            "odeon",
+            "vue cinema",
+            "cineworld",
+            "everyman",
+            "picturehouse",
+            "cinema",
+            "ticketmaster",
+            "see tickets",
+            "eventbrite",
+            "steam",
+            "playstation",
+            "xbox",
+            "nintendo",
+            "booking com",
+            "airbnb",
+            "expedia",
+            "skyscanner",
+            "trip com",
+            "hotels com",
+            "travelodge",
+            "premier inn",
+            "hilton",
+            "marriott",
+            "hostelworld",
+            "lastminute",
+            "theatre",
+            "museum",
+            "bowling",
+            "hotel",
+        ),
+    ),
+    (
+        "shopping",
+        (
+            "amazon",
+            "amzn",
+            "ebay",
+            "etsy",
+            "argos",
+            "ikea",
+            "john lewis",
+            "marks spencer",
+            "marks and spencer",
+            "primark",
+            "h m",
+            "zara",
+            "uniqlo",
+            "asos",
+            "currys",
+            "apple store",
+            "b q",
+            "screwfix",
+            "wickes",
+            "homebase",
+            "tk maxx",
+            "sports direct",
+            "jd sports",
+            "decathlon",
+            "vinted",
+            "temu",
+            "shein",
+            "aliexpress",
+            "very co uk",
+            "ao com",
+            "wilko",
+            "poundland",
+            "the range",
+            "dunelm",
+            "waterstones",
+            "whsmith",
+            "hobbycraft",
+            "lego",
+        ),
+    ),
+)
+
+# A payment processor's prefix in "PROVIDER*MERCHANT" and what the part after it decides. The
+# instalment providers (their own line is a repayment: debt) buy goods when a merchant follows.
+PREFIX = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 ]{1,15}?)\s*\*\s*(.+)$")
+INSTALMENT_PREFIXES = frozenset({"klarna", "clearpay", "afterpay", "zilch", "laybuy", "openpay"})
+PROCESSOR_PREFIXES = frozenset(
+    {"paypal", "pp", "sq", "sumup", "zettle", "izettle", "stripe", "ps", "tst", "dnh"}
 )
 
 
-def category_from_merchant(name: str | None) -> str | None:
-    """The category a well-known merchant's name says, or None."""
-    if not name:
-        return None
-    words = _words(name)
-    for category, phrases in _COMPILED:
+def _compile(
+    rules: tuple[tuple[str, tuple[str, ...]], ...],
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    return tuple(
+        (category, tuple(_words(phrase) for phrase in phrases)) for category, phrases in rules
+    )
+
+
+_COMPILED = _compile(MERCHANT_RULES)
+_COMPILED_EXTENDED = _compile(EXTENDED_RULES)
+
+
+def _first(table: tuple[tuple[str, tuple[str, ...]], ...], words: str) -> str | None:
+    for category, phrases in table:
         if any(phrase in words for phrase in phrases):
             return category
     return None
+
+
+def category_from_merchant(name: str | None) -> str | None:
+    """The category a well-known merchant's name says (the curated table), or None. A name in the
+    "PROVIDER*MERCHANT" pattern is read by the merchant after the prefix when that is known; an
+    instalment provider followed by a merchant that is not known is `shopping`."""
+    if not name:
+        return None
+    match = PREFIX.match(name)
+    if match:
+        prefix = " ".join(re.findall(r"[a-z0-9]+", match.group(1).lower()))
+        after = _words(match.group(2))
+        known = _first(_COMPILED, after) or _first(_COMPILED_EXTENDED, after)
+        if known is not None:
+            return known
+        if prefix in INSTALMENT_PREFIXES:
+            return "shopping"
+    return _first(_COMPILED, _words(name))
+
+
+def category_from_extended(name: str | None) -> str | None:
+    """The broader table, for a line the provider gave no code for. Whole words only, a prefix
+    like `PAYPAL *` is looked through, and a store number or a city after the name is ignored."""
+    if not name:
+        return None
+    match = PREFIX.match(name)
+    if match and " ".join(re.findall(r"[a-z0-9]+", match.group(1).lower())) in PROCESSOR_PREFIXES:
+        name = match.group(2)
+    return _first(_COMPILED_EXTENDED, _words(name))
+
+
+# The owner's own names (from the `FINANCE_OWNER_NAMES` setting, never in code): a payment whose
+# counterparty or description holds one of them as whole words is a move between his own accounts.
+_OWN_NAMES: list[str] = []
+
+
+def set_owner_names(names: Sequence[str]) -> None:
+    """Install the owner's names (as `_words` reads them; one too short to be a name is dropped).
+    Called once at startup from the settings, and by tests."""
+    _OWN_NAMES[:] = [found for found in (_words(name) for name in names) if len(found.strip()) > 4]
+
+
+def is_own_name(*texts: str | None) -> bool:
+    """True when any of the texts holds one of the owner's names as whole words."""
+    if not _OWN_NAMES:
+        return False
+    for value in texts:
+        if value:
+            words = _words(value)
+            if any(name in words for name in _OWN_NAMES):
+                return True
+    return False
 
 
 def merchant_name(counterparty: str | None, description: str | None) -> str | None:
@@ -423,11 +837,13 @@ def categorize(
     """The category of a transaction (see the module's rules). `code` is the provider's raw one:
     Monzo's category name, or a card payment's merchant category code; `merchant` is the name the
     rules read (`merchant_name`). Only money going out is sorted by name."""
-    if internal:
+    if internal or is_own_name(merchant):
         return "transfers"
     if amount < 0 and (named := category_from_merchant(merchant)) is not None:
         return named
     found = category_from_provider(provider, code)
     if found is None or found == "other" or (found == "transfers_out" and amount > 0):
+        if amount < 0 and (broad := category_from_extended(merchant)) is not None:
+            return broad  # no usable bank code: the broader merchant table has the last word
         return "income" if amount > 0 else "other"
     return found

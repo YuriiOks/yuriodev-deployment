@@ -6,7 +6,7 @@ import { localDate } from '../services/dashboards/liveTime';
  * every call, applies writes to its own lists so a re-read sees them, and can be told which requests to refuse.
  */
 
-export type FailKey = 'bootstrap' | 'summary' | 'tasks' | 'events' | 'create' | 'patch' | 'delete' | 'createEvent' | 'projects' | 'createProject' | 'patchProject' | 'financeAccounts' | 'financeSummary' | 'financeTransactions' | 'financeMore' | 'financeCategories' | 'financeProviders' | 'financeRecurring' | 'financeUpcoming' | 'financeAttention' | 'today' | 'recurringWrite' | 'recurringIssues' | 'attentionWrite' | 'manualWrite' | 'manualConnection' | 'manualAccount' | 'accountPatch' | 'gym';
+export type FailKey = 'bootstrap' | 'summary' | 'tasks' | 'events' | 'create' | 'patch' | 'delete' | 'createEvent' | 'projects' | 'createProject' | 'patchProject' | 'financeAccounts' | 'financeSummary' | 'financeTransactions' | 'financeMore' | 'financeCategories' | 'financeProviders' | 'financeRecurring' | 'financeUpcoming' | 'financeAttention' | 'today' | 'recurringWrite' | 'recurringIssues' | 'attentionWrite' | 'manualWrite' | 'manualConnection' | 'manualAccount' | 'accountPatch' | 'categoryRules' | 'gym';
 
 export interface Call {
   readonly method: string;
@@ -29,6 +29,8 @@ export interface GymData {
   bodyWeights?: Record<string, unknown>[];
   /** GET|PUT /gym/profile: the whole profile (an empty one until a PUT). */
   profile?: Record<string, unknown>;
+  /** GET /gym/profile/photo: the saved head photos (placements, no bytes); PUT and DELETE on a slot change the list. */
+  photos?: Record<string, unknown>[];
 }
 
 export interface FakeApi {
@@ -129,6 +131,8 @@ export interface FinanceData {
   summary: Record<string, unknown>;
   /** GET /finance/categories (default: no spending). */
   categories?: Record<string, unknown>;
+  /** GET /finance/category-rules (default: none); a payee rule made through a transaction PATCH is added here. */
+  categoryRules?: Record<string, unknown>[];
   /** The root `display` block of the accounts and transactions answers (default: none, as an older server). */
   display?: Record<string, unknown>;
   /** GET /finance/manual/currencies: the codes an account entered by hand may be in (default: none, answered 404 as an older server). */
@@ -272,6 +276,20 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       if (path === '/gym/profile') {
         if (method === 'PUT') data.profile = { ...body };
         return json(data.profile ?? { height_mm: null, goal: null, plan_strength: 0, plan_stretch: 0, plan_cardio: 0, limitations: null });
+      }
+      if (path === '/gym/profile/photo' && method === 'GET') return json({ photos: data.photos ?? [] });
+      const photoMatch = /^\/gym\/profile\/photo\/(front|side)$/.exec(path);
+      if (photoMatch && method === 'PUT') {
+        const list = (data.photos ??= []);
+        const stored = { slot: photoMatch[1], content_type: 'image/jpeg', offset_x: Number(url.searchParams.get('offset_x')), offset_y: Number(url.searchParams.get('offset_y')), scale: Number(url.searchParams.get('scale')), updated_at: '2026-11-23T10:00:00Z' };
+        const at = list.findIndex((known) => known.slot === stored.slot);
+        if (at >= 0) list[at] = stored;
+        else list.push(stored);
+        return json(stored);
+      }
+      if (photoMatch && method === 'DELETE') {
+        data.photos = (data.photos ?? []).filter((known) => known.slot !== photoMatch[1]);
+        return new Response(null, { status: 204 });
       }
       if (path === '/gym/body-weight' && method === 'GET') return json({ weights: data.bodyWeights ?? [] });
       if (path === '/gym/body-weight' && method === 'POST') {
@@ -477,6 +495,16 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       if (api.fail.has('financeSummary')) return failure();
       return json(api.finance.summary);
     }
+    if (path === '/finance/category-rules' && method === 'GET') {
+      if (api.fail.has('categoryRules')) return failure();
+      return json({ rules: api.finance.categoryRules ?? [] });
+    }
+    const ruleDelete = /^\/finance\/category-rules\/([\w-]+)$/.exec(path);
+    if (ruleDelete && method === 'DELETE') {
+      if (api.fail.has('categoryRules')) return failure();
+      api.finance.categoryRules = (api.finance.categoryRules ?? []).filter((rule) => rule.id !== ruleDelete[1]);
+      return new Response(null, { status: 204 });
+    }
     const txPatch = /^\/finance\/transactions\/([\w-]+)$/.exec(path);
     if (txPatch && method === 'PATCH') {
       const found = api.finance.transactions.find((row) => row.id === txPatch[1]);
@@ -488,6 +516,11 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       if (body && 'category' in body) {
         found.category_overridden = body.category !== null;
         if (typeof body.category === 'string') found.category = body.category;
+        if (body.apply_to_payee === true && typeof body.category === 'string') {
+          found.category_overridden = false;
+          found.category_by_rule = true;
+          api.finance.categoryRules = [...(api.finance.categoryRules ?? []), { id: `rule-${(api.finance.categoryRules ?? []).length + 1}`, payee: String(found.description).toLowerCase(), category: body.category, payments: 1 }];
+        }
       }
       return json(found);
     }

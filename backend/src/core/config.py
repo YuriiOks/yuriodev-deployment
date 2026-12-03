@@ -158,6 +158,9 @@ class Settings(BaseSettings):
     # "<provider id>"} for banks that must not be named in the repository (secrets file only).
     lunchflow_api_key: SecretStr | None = None
     lunchflow_provider_map: SecretStr | None = None
+    # The owner's own names, comma-separated (secrets file only, never in the repository): a
+    # payment whose counterparty or description holds one is a move between his own accounts.
+    finance_owner_names: SecretStr | None = None
     # How far back the first import of a new account reaches, in months (0: none, only the
     # newest month). A slow background walk of one statement window at a time.
     finance_backfill_months: int = Field(12, ge=0, le=36)
@@ -209,6 +212,14 @@ class Settings(BaseSettings):
             return None
         line = "".join(ch for ch in " ".join(text.split()) if ch.isprintable())[:60].strip()
         return line or None
+
+    @property
+    def owner_names(self) -> tuple[str, ...]:
+        """The owner's own names from FINANCE_OWNER_NAMES (comma-separated, trimmed, at most 8 of
+        up to 60 characters); never logged."""
+        raw = self.finance_owner_names.get_secret_value() if self.finance_owner_names else ""
+        names = (name.strip() for name in raw.split(","))
+        return tuple(name for name in names if 0 < len(name) <= 60)[:8]
 
     @property
     def space_names(self) -> dict[str, str]:
@@ -364,6 +375,7 @@ class Settings(BaseSettings):
         "wise_token",
         "lunchflow_api_key",
         "lunchflow_provider_map",
+        "finance_owner_names",
         "monzo_client_id",
         "monzo_client_secret",
         "gmail_client_id",

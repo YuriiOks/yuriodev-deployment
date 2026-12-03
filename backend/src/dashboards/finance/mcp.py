@@ -160,17 +160,44 @@ def register(
             return _json(report.model_dump(mode="json"))
 
     @server.tool(structured_output=False)
-    async def finance_set_category(id: str, category: str | None = None) -> str:
+    async def finance_set_category(
+        id: str, category: str | None = None, apply_to_payee: bool = False
+    ) -> str:
         """Set the owner's category for one transaction (an id from finance_transactions), or
-        clear it by passing no category. It changes our copy only, nothing is sent to a bank."""
+        clear it by passing no category. With apply_to_payee the category becomes a rule for every
+        payment to the same payee, existing and future (see finance_category_rules). The
+        categories are housing_utilities, groceries, eating_out, transport, subscriptions, health,
+        shopping, entertainment, debt, income, transfers, transfers_out, cash, fees, education and
+        other. A line's own category beats a payee rule, which beats the automatic one. It changes
+        our copy only, nothing is sent to a bank."""
         try:
             transaction_id = uuid.UUID(id)
         except ValueError:
             raise ToolError("Invalid transaction id") from None
         async with scope("finance_set_category") as (session, now):
-            row = await service.set_category(session, transaction_id, category)
+            row = await service.set_category(session, transaction_id, category, apply_to_payee)
             display = await service.display_for(session, display_currency, now)
             return _json(TransactionOut.from_row(row, display).model_dump(mode="json"))
+
+    @server.tool(structured_output=False)
+    async def finance_category_rules() -> str:
+        """List the owner's category rules per payee (newest first): the payee as the rule matches
+        it, the category, and how many payments it covers."""
+        async with scope("finance_category_rules") as (session, _now):
+            rules = await service.list_category_rules(session)
+            return _json({"rules": [rule.model_dump(mode="json") for rule in rules]})
+
+    @server.tool(structured_output=False)
+    async def finance_delete_category_rule(id: str) -> str:
+        """Forget one category rule (an id from finance_category_rules): its payments go back to
+        the category worked out for them. Nothing is sent to a bank."""
+        try:
+            rule_id = uuid.UUID(id)
+        except ValueError:
+            raise ToolError("Invalid rule id") from None
+        async with scope("finance_delete_category_rule") as (session, _now):
+            await service.delete_category_rule(session, rule_id)
+            return _json({"deleted": True})
 
     def _bad_fields(exc: ValidationError) -> ToolError:
         names = sorted({str(p["loc"][0]) for p in exc.errors() if p.get("loc")})

@@ -16,6 +16,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     ForeignKey,
@@ -32,7 +33,7 @@ from sqlalchemy import (
     select,
     true,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
 from sqlalchemy.sql import Select
 
 SCHEMA = "finance"
@@ -188,11 +189,42 @@ class Transaction(FinanceBase):
     category: Mapped[str | None] = mapped_column(String(24), nullable=True)
     category_override: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # What a matched e-mail receipt says the line is (`receipts.match_receipts`): below the
-    # owner's override, above the bank's own code. No collector writes it.
+    # owner's override and his payee rules, above the bank's own code. No collector writes it.
     receipt_category: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # The payee reduced to lower-case letters and digits (migration `dashboards_0035`), kept by the
+    # database as a generated column: what an owner's `CategoryRule` matches.
+    payee_key: Mapped[str | None] = mapped_column(
+        Text, Computed("finance.payee_key(counterparty, description)", persisted=True)
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class CategoryRule(FinanceBase):
+    """The owner's category for every payment to one payee (`payee_key`). It sits above the
+    category a collector worked out and below a line's own override."""
+
+    __tablename__ = "category_rule"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    payee_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    category: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+# The category of the owner's rule for a line's payee (null when there is none), as a scalar
+# subquery that reads the line it is selected with; every `select(Transaction)` carries it as
+# `rule_category`.
+RULE_CATEGORY = (
+    select(CategoryRule.category)
+    .where(CategoryRule.payee_key == Transaction.payee_key)
+    .correlate(Transaction)
+    .scalar_subquery()
+)
+Transaction.__mapper__.add_property("rule_category", column_property(RULE_CATEGORY))
 
 
 class FxRate(FinanceBase):

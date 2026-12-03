@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
 
 from sqlalchemy import and_, case, false, func, literal_column, or_, select, tuple_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.errors import AppError
@@ -18,11 +19,19 @@ from src.dashboards.finance import cards
 from src.dashboards.finance.brands import Brand
 from src.dashboards.finance.categories import CATEGORIES, REFUNDABLE, categorize, merchant_name
 from src.dashboards.finance.fx import Display, load_rates
-from src.dashboards.finance.models import OVERDRAFT_KINDS, Account, Connection, Transaction
+from src.dashboards.finance.models import (
+    OVERDRAFT_KINDS,
+    RULE_CATEGORY,
+    Account,
+    CategoryRule,
+    Connection,
+    Transaction,
+)
 from src.dashboards.finance.schemas import (
     Borrowed,
     CategoriesDisplay,
     CategoriesOut,
+    CategoryRuleOut,
     CategorySpend,
     CurrencyCategories,
     CurrencySummary,
@@ -81,12 +90,13 @@ def _like(text: str) -> str:
 
 
 def effective_category() -> Any:
-    """The category a page shows: the owner's override, else what a matched e-mail receipt says,
-    else the normalised one, else other."""
+    """The category a page shows: the line's own override, else the owner's rule for its payee,
+    else what a matched e-mail receipt says, else the one the collector worked out, else other."""
     # A literal, not a bound value: the same expression is selected and grouped by, and two bound
     # values would be two different parameters to the database.
     return func.coalesce(
         Transaction.category_override,
+        RULE_CATEGORY,
         Transaction.receipt_category,
         Transaction.category,
         literal_column("'other'"),
@@ -679,20 +689,82 @@ async def set_internal_transfer(
                 merchant_name(line.counterparty, line.description),
             )
     await session.commit()
+    await session.refresh(row)  # the database computed its payee key
     return row
 
 
 @guarded
 async def set_category(
-    session: AsyncSession, transaction_id: uuid.UUID, category: str | None
+    session: AsyncSession,
+    transaction_id: uuid.UUID,
+    category: str | None,
+    apply_to_payee: bool = False,
 ) -> Transaction:
     """The owner's category for one transaction (None clears it, back to the normalised one).
-    Nothing is sent to a bank: this is a note on our own copy, which a re-import keeps."""
+    With `apply_to_payee` the category becomes a rule for every payment to this payee, existing
+    and future: the rule is stored, and the line's own override is cleared (the rule speaks for
+    it; an override on another line of the payee still wins there). Nothing is sent to a bank:
+    this is a note on our own copy, which a re-import keeps."""
     if category is not None and category not in CATEGORIES:
         raise invalid("Invalid category")
+    if apply_to_payee and category is None:
+        raise invalid("A payee rule needs a category")
     row = await session.get(Transaction, transaction_id)
     if row is None:
         raise AppError(404, "not_found", "Transaction not found")
-    row.category_override = category
+    if apply_to_payee:
+        if not row.payee_key:
+            raise invalid("This payment has no payee to match")
+        await session.execute(
+            pg_insert(CategoryRule)
+            .values(payee_key=row.payee_key, category=category)
+            .on_conflict_do_update(
+                index_elements=[CategoryRule.payee_key], set_={"category": category}
+            )
+        )
+        row.category_override = None
+    else:
+        row.category_override = category
     await session.commit()
+    # The row is read again: the database computed its payee key, and a rule may now cover it.
+    await session.refresh(row)
     return row
+
+
+@guarded
+async def list_category_rules(session: AsyncSession) -> list[CategoryRuleOut]:
+    """The owner's rules per payee, newest first, each with how many payments it covers."""
+    counts = (
+        select(Transaction.payee_key, func.count(Transaction.id).label("n"))
+        .where(Transaction.payee_key.is_not(None))
+        .group_by(Transaction.payee_key)
+        .subquery()
+    )
+    rows = (
+        await session.execute(
+            select(CategoryRule, func.coalesce(counts.c.n, 0))
+            .outerjoin(counts, counts.c.payee_key == CategoryRule.payee_key)
+            .order_by(CategoryRule.created_at.desc(), CategoryRule.id)
+        )
+    ).all()
+    return [
+        CategoryRuleOut(
+            id=rule.id,
+            payee=rule.payee_key,
+            category=rule.category,
+            payments=int(n),
+            created_at=rule.created_at,
+        )
+        for rule, n in rows
+    ]
+
+
+@guarded
+async def delete_category_rule(session: AsyncSession, rule_id: uuid.UUID) -> None:
+    """Forget a rule: its payments go back to the category the collector worked out (or to the
+    override a line has of its own)."""
+    rule = await session.get(CategoryRule, rule_id)
+    if rule is None:
+        raise AppError(404, "not_found", "Rule not found")
+    await session.delete(rule)
+    await session.commit()

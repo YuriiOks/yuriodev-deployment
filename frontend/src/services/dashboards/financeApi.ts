@@ -57,6 +57,8 @@ export const CATEGORIES = [
   'transfers',
   'transfers_out',
   'cash',
+  'fees',
+  'education',
   'other',
 ] as const;
 
@@ -177,6 +179,8 @@ export interface FinanceTransaction {
   /** The owner's override, else the normalised category (never missing: "other" when the server sends none). */
   readonly category: Category;
   readonly categoryOverridden: boolean;
+  /** The category comes from the owner's rule for this payee (absent: it does not). */
+  readonly categoryByRule?: boolean;
 }
 
 export interface TransactionsPage {
@@ -372,6 +376,7 @@ export function parseTransaction(raw: unknown, displayCurrency: string | null = 
     converted: raw.converted === true,
     category: isCategory(raw.category) ? raw.category : 'other',
     categoryOverridden: raw.category_overridden === true,
+    ...(raw.category_by_rule === true ? { categoryByRule: true } : {}),
   };
 }
 
@@ -478,8 +483,39 @@ export async function setInternalTransfer(id: string, value: boolean): Promise<v
 }
 
 /** The owner's category for one line (null: back to the automatic one); a note on our own copy, kept on re-import. */
-export async function setTransactionCategory(id: string, category: Category | null): Promise<void> {
-  await request(`/finance/transactions/${encodeURIComponent(id)}`, { method: 'PATCH', body: { category } });
+export async function setTransactionCategory(id: string, category: Category | null, applyToPayee = false): Promise<void> {
+  await request(`/finance/transactions/${encodeURIComponent(id)}`, { method: 'PATCH', body: applyToPayee && category ? { category, apply_to_payee: true } : { category } });
+}
+
+/** The owner's category for every payment to one payee. */
+export interface CategoryRule {
+  readonly id: string;
+  /** The payee as the rule matches it (lower-case letters and digits). */
+  readonly payee: string;
+  readonly category: Category;
+  /** How many payments the rule covers now. */
+  readonly payments: number;
+}
+
+export function parseCategoryRules(body: unknown): CategoryRule[] | null {
+  if (!isObject(body) || !Array.isArray(body.rules)) return null;
+  return body.rules.flatMap((raw): CategoryRule[] => {
+    if (!isObject(raw)) return [];
+    const id = text(raw.id);
+    const payee = text(raw.payee);
+    return id && payee && isCategory(raw.category) ? [{ id, payee, category: raw.category, payments: int(raw.payments) ?? 0 }] : [];
+  });
+}
+
+export async function fetchCategoryRules(signal?: AbortSignal): Promise<CategoryRule[]> {
+  const parsed = parseCategoryRules(await request('/finance/category-rules', { signal }));
+  if (!parsed) throw BAD('category rules');
+  return parsed;
+}
+
+/** Forgets a rule: its payments go back to the category worked out for them. */
+export async function deleteCategoryRule(id: string): Promise<void> {
+  await request(`/finance/category-rules/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export async function fetchTransactions(query: TransactionQuery, signal?: AbortSignal): Promise<TransactionsPage> {

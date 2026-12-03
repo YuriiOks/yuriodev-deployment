@@ -9,6 +9,7 @@ import { SPACE_TODAY_EN, SPACE_TODAY_RU, type SpaceTodayStrings } from './spaceT
 import { STREAK_EN, STREAK_RU, type StreakStrings } from './streakStrings';
 import { TODAY_EN, TODAY_RU, type TodayStrings } from './todayStrings';
 import { BASIS_EN, BASIS_RU, type BasisStrings } from './basisStrings';
+import { RULES_EN, RULES_RU, type CategoryRuleStrings } from './categoryRuleStrings';
 import { GYM_EN, GYM_RU, type GymStrings } from './gymStrings';
 
 /** The page a document title is for. */
@@ -145,6 +146,7 @@ export interface Strings {
     readonly rec: RecurringStrings;
     readonly today: TodayStrings;
     readonly basis: BasisStrings;
+    readonly rules: CategoryRuleStrings;
     readonly manual: ManualStrings;
     readonly refusal: RefusalStrings;
     readonly navLink: string;
@@ -485,6 +487,7 @@ export const STRINGS: Record<Lang, Strings> = {
       rec: RECURRING_RU,
       today: TODAY_RU,
       basis: BASIS_RU,
+      rules: RULES_RU,
       manual: MANUAL_RU,
       refusal: REFUSAL_RU,
       navLink: 'Деньги',
@@ -560,6 +563,8 @@ export const STRINGS: Record<Lang, Strings> = {
         transfers: 'Между своими счетами',
         transfers_out: 'Переводы людям',
         cash: 'Наличные',
+        fees: 'Комиссии и проценты',
+        education: 'Образование',
         other: 'Прочее',
       },
       categoryFilter: 'Категория',
@@ -830,6 +835,7 @@ export const STRINGS: Record<Lang, Strings> = {
       rec: RECURRING_EN,
       today: TODAY_EN,
       basis: BASIS_EN,
+      rules: RULES_EN,
       manual: MANUAL_EN,
       refusal: REFUSAL_EN,
       navLink: 'Money',
@@ -905,6 +911,8 @@ export const STRINGS: Record<Lang, Strings> = {
         transfers: 'Between own accounts',
         transfers_out: 'Transfers to people',
         cash: 'Cash',
+        fees: 'Fees and interest',
+        education: 'Education',
         other: 'Other',
       },
       categoryFilter: 'Category',

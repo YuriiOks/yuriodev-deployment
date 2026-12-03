@@ -4,8 +4,8 @@
 out of one message of an allowed sender (never the body). `transaction.receipt_category` is what
 a matched receipt says the line is; no collector writes it.
 
-Revision ID: dashboards_0034
-Revises: dashboards_0033
+Revision ID: dashboards_0036
+Revises: dashboards_0035
 """
 
 from collections.abc import Sequence
@@ -13,8 +13,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "dashboards_0034"
-down_revision: str | Sequence[str] | None = "dashboards_0033"
+revision: str = "dashboards_0036"
+down_revision: str | Sequence[str] | None = "dashboards_0035"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

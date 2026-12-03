@@ -21,7 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.dashboards.finance.brands import COLLECTOR_PROVIDERS, TOKEN_PROVIDERS
 from src.dashboards.finance.categories import categorize, merchant_name
-from src.dashboards.finance.models import Account, Transaction, subscription_match_ids
+from src.dashboards.finance.models import (
+    Account,
+    Connection,
+    Transaction,
+    subscription_match_ids,
+)
 
 BATCH = 1000
 # The codes (ISO 18245) a money transfer carries, the only lines that can be one leg of a move
@@ -81,6 +86,7 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
                     Transaction.id.in_(subscription_match_ids()).label("pays_subscription"),
                 )
                 .join(Account, Account.id == Transaction.account_id)
+                .join(Connection, Connection.id == Account.connection_id)
                 .where(
                     or_(
                         Transaction.category.is_(None),
@@ -91,6 +97,7 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
                                 # a collector's category is derived from the line alone (code and
                                 # merchant name), so a rule reaches the lines without a code too
                                 Account.provider.in_(COLLECTOR_PROVIDERS | TOKEN_PROVIDERS),
+                                Connection.source.is_not(None),  # a connector sends no code
                             ),
                         ),
                     )
