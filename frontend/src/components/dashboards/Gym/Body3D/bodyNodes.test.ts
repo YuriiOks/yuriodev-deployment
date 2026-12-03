@@ -72,6 +72,13 @@ describe('the committed model', () => {
     expect(model.names.filter(isBoneNode).length).toBeGreaterThanOrEqual(6);
   });
 
+  it('cuts each rectus abdominis into separate segment nodes per side, so the abs read as segments', () => {
+    for (const side of ['l', 'r']) {
+      const segments = model.names.filter((name) => new RegExp('^abs__rectus_\\d+_' + side + '$').test(name));
+      expect(segments.length).toBeGreaterThanOrEqual(5);
+    }
+  });
+
   it('stays within the size budget and needs only the quantisation extension (no wasm decoder, so the CSP needs nothing extra)', () => {
     expect(model.bytes).toBeLessThan(4 * 1024 * 1024);
     expect(model.required).toEqual(['KHR_mesh_quantization']);
