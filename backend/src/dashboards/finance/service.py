@@ -14,6 +14,7 @@ from sqlalchemy import and_, case, false, func, literal_column, or_, select, tup
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.errors import AppError
+from src.dashboards.finance import cards
 from src.dashboards.finance.brands import Brand
 from src.dashboards.finance.categories import CATEGORIES, REFUNDABLE, categorize, merchant_name
 from src.dashboards.finance.fx import Display, load_rates
@@ -129,6 +130,68 @@ async def set_overdraft(
         # only an available figure is known: the ledger is it less the limit the owner now says
         row.balance = row.available_amount - (limit or 0)
         row.balance_basis = "available" if limit is None else "derived"
+    if commit:
+        await session.commit()
+    oldest = await session.scalar(
+        select(func.min(Transaction.booked_at)).where(
+            Transaction.account_id == account_id, Transaction.declined.is_(False)
+        )
+    )
+    return row, oldest
+
+
+@guarded
+async def is_connector_account(session: AsyncSession, account_id: uuid.UUID) -> bool:
+    """True when the account is read through the Lunch Flow connector."""
+    source = await session.scalar(
+        select(Connection.source)
+        .join(Account, Account.connection_id == Connection.id)
+        .where(Account.id == account_id)
+    )
+    return source == cards.SOURCE
+
+
+@guarded
+async def set_connector_card(
+    session: AsyncSession,
+    account_id: uuid.UUID,
+    changes: dict[str, Any],
+    commit: bool = True,
+) -> tuple[Account, datetime | None]:
+    """The owner's say on a connector account: `kind` (`credit_card` or `current`, kept on every
+    later read) and `credit_limit` (minor units above 0 for a credit card, None clears it). The
+    connector sends neither, and no collector overwrites these. Nothing is sent to a bank."""
+    row = await session.get(Account, account_id, with_for_update=True)
+    if row is None:
+        raise AppError(404, "not_found", "Account not found")
+    if "kind" in changes:
+        kind = changes["kind"]
+        if kind not in cards.CARD_KINDS:
+            raise invalid("A connector account is a credit card or a current account")
+        if kind != row.kind:
+            owed = cards.owed_of(row)
+            row.kind_override = kind
+            if kind == "credit_card":
+                cards.make_card(row)
+            else:
+                row.kind = "current"
+                row.credit_limit = 0
+                row.balance = owed
+                if row.available_amount is not None:  # the next read tells the real basis
+                    row.balance_basis = "available"
+                    row.balance = row.available_amount
+        row.kind_override = kind
+    if "credit_limit" in changes:
+        limit = changes["credit_limit"]
+        if row.kind != "credit_card":
+            raise invalid("Only a credit card has a limit")
+        if limit is not None and not 0 < limit <= MAX_OVERDRAFT:
+            raise invalid("Invalid credit limit")
+        owed = cards.owed_of(row)
+        row.credit_limit_override = limit
+        row.credit_limit = limit or 0
+        if row.balance_basis == "ledger":
+            row.balance = row.credit_limit + owed
     if commit:
         await session.commit()
     oldest = await session.scalar(

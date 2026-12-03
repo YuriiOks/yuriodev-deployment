@@ -50,7 +50,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.http import MAX_BODY_BYTES, UpstreamError
 from src.dashboards.finance.base import TransactionData
-from src.dashboards.finance.brands import BRANDS, Brand
+from src.dashboards.finance.brands import BRANDS, Brand, is_card_only
+from src.dashboards.finance.cards import card_balance
 from src.dashboards.finance.categories import categorize, merchant_name
 from src.dashboards.finance.models import Account, Connection, Transaction
 from src.dashboards.finance.parsing import bad, iso_code, last4, safe_id, text
@@ -203,6 +204,17 @@ def balances_of(body: Any, currency: str) -> tuple[int | None, int]:
     return ledger, available
 
 
+def has_typed_balance(body: Any, currency: str) -> bool:
+    """True when the raw payload carries a typed balance in this currency. Without one the API's
+    own number is all there is (for a card: the amount owed, with its sign)."""
+    raw = body.get("raw") if isinstance(body, dict) else None
+    return any(
+        isinstance(item["balanceAmount"], dict)
+        and item["balanceAmount"].get("currency", currency) == currency
+        for item in raw_balances(raw)
+    )
+
+
 def shown_balance(ledger: int | None, available: int, override: int | None) -> tuple[int, str]:
     """(balance, basis). A booked balance is the ledger. With only an available figure the
     ledger is derived as available minus the owner's overdraft limit when he has set one, else the
@@ -352,8 +364,9 @@ def parse_rows(
     return list(items.values()), sum(failed.values()), failed
 
 
-# currency, the booked (ledger) balance when the raw payload has one, the available figure, lines
-Read = tuple[str, int | None, int, list[TransactionData], int]
+# currency, the booked (ledger) balance when the raw payload has one, the API's own figure, whether
+# the raw payload carried any typed balance, lines, skipped lines
+Read = tuple[str, int | None, int, bool, list[TransactionData], int]
 
 
 class LunchFlowCollector:
@@ -459,7 +472,7 @@ class LunchFlowCollector:
             )
             counts["added"] += added
             counts["updated"] += updated
-            counts["skipped"] += read[4] if read else 0
+            counts["skipped"] += read[5] if read else 0
             if read is None and not ended:
                 counts["skipped"] += 1
         if listing:
@@ -495,6 +508,7 @@ class LunchFlowCollector:
         if currency is None:
             return None  # no currency anywhere: nothing is guessed
         ledger, available = balances_of(balance, currency)
+        typed = has_typed_balance(balance, currency)
         items, skipped, failed = parse_rows(rows, currency, account_id)
         for (field, kind), count in failed.items():
             logger.warning(
@@ -508,7 +522,7 @@ class LunchFlowCollector:
                     "count": count,
                 },
             )
-        return currency, ledger, available, items, skipped
+        return currency, ledger, available, typed, items, skipped
 
     @staticmethod
     def _currency(row: dict[str, Any], balance: Any, rows: list[Any]) -> str | None:
@@ -549,22 +563,35 @@ class LunchFlowCollector:
                 return 0, 0
             if read is None:
                 return 0, 0
-            currency, ledger, available, items, _ = read
+            currency, ledger, available, typed, items, _ = read
             mask = mask_of(row)
             kind_text = str(row.get("type", row.get("account_type", ""))).lower()
-            kind = "credit_card" if any(h in kind_text for h in CREDIT_HINTS) else "current"
             external = f"lf-{safe_id(str(row.get('id')))}"
             await take_over_manual(session, provider, connection.id, now)
-            own_limit = await session.scalar(
-                select(Account.overdraft_limit_override).where(
-                    Account.provider == provider, Account.external_id == external
+            own_limit, kind_pick, card_limit = (
+                await session.execute(
+                    select(
+                        Account.overdraft_limit_override,
+                        Account.kind_override,
+                        Account.credit_limit_override,
+                    ).where(Account.provider == provider, Account.external_id == external)
                 )
-            )
+            ).one_or_none() or (None, None, None)
+            hinted = any(h in kind_text for h in CREDIT_HINTS) or is_card_only(provider)
+            # The owner's own kind beats the collector's rule, on every read.
+            kind = kind_pick or ("credit_card" if hinted else "current")
             carried = None
-            if own_limit is None and kind == "current":
-                carried = await carried_overdraft(session, connection.id, currency)
-            override = own_limit if own_limit is not None else carried
-            balance, basis = shown_balance(ledger, available, override)
+            if kind == "credit_card":
+                # A card has a credit limit, not an overdraft: a figure typed as an overdraft
+                # limit (before the account was known to be a card) becomes the credit limit.
+                if card_limit is None and own_limit is not None:
+                    card_limit = own_limit
+                balance, basis = card_balance(ledger, available, typed, card_limit)
+            else:
+                if own_limit is None:
+                    carried = await carried_overdraft(session, connection.id, currency)
+                override = own_limit if own_limit is not None else carried
+                balance, basis = shown_balance(ledger, available, override)
             values = {
                 "name": f"{shown} · {currency}",
                 "type": None,
@@ -573,7 +600,7 @@ class LunchFlowCollector:
                 "balance": balance,
                 "balance_basis": basis,
                 "available_amount": available,
-                "credit_limit": 0,
+                "credit_limit": (card_limit or 0) if kind == "credit_card" else 0,
                 "balance_at": now,
                 "kind": kind,
                 "label": None,
@@ -598,6 +625,12 @@ class LunchFlowCollector:
                     update(Account)
                     .where(Account.id == account_id)
                     .values(overdraft_limit_override=carried)
+                )
+            if kind == "credit_card" and own_limit is not None:
+                await session.execute(  # the figure moved from the overdraft form to the limit
+                    update(Account)
+                    .where(Account.id == account_id)
+                    .values(credit_limit_override=card_limit, overdraft_limit_override=None)
                 )
             added, updated = await upsert_transactions(session, account_id, items)
             connection.last_ok_at = now

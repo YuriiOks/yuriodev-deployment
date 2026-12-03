@@ -420,6 +420,16 @@ export async function setOverdraftLimit(accountId: string, limit: number): Promi
   await request(`/finance/accounts/${encodeURIComponent(accountId)}`, { method: 'PATCH', body: { overdraft_limit: limit } });
 }
 
+/** Sets (or, with null, clears) the credit limit of a card read through a connector, which sends none (minor units above 0). */
+export async function setCreditLimit(accountId: string, limit: number | null): Promise<void> {
+  await request(`/finance/accounts/${encodeURIComponent(accountId)}`, { method: 'PATCH', body: { credit_limit: limit } });
+}
+
+/** Tells the server what a connector account really is when the connector's own hints got it wrong; kept on every later read. */
+export async function setConnectorKind(accountId: string, kind: 'credit_card' | 'current'): Promise<void> {
+  await request(`/finance/accounts/${encodeURIComponent(accountId)}`, { method: 'PATCH', body: { kind } });
+}
+
 export async function dismissAttention(key: string): Promise<void> {
   await request('/finance/attention/dismiss', { method: 'POST', body: { key } });
 }

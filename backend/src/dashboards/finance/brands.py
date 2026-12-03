@@ -27,8 +27,19 @@ RECONNECT: dict[str, tuple[Literal["oauth", "token"], str | None]] = {
     "starling": ("token", None),
     "wise": ("token", None),
 }
+# Public issuers that only issue cards: a connector account of one is a credit card even when the
+# connector sends no usable account type. A provider id is the issuer's own id or that id followed
+# by a hyphen and more words (`vanquis-bank`); a bank that must not be named here is never listed.
+CARD_ONLY_ISSUERS = frozenset(
+    {"aqua", "amex", "american-express", "barclaycard", "capital-one", "vanquis", "mbna"}
+)
 HEX = re.compile(r"#[0-9a-f]{6}")
 MIN_CONTRAST = 3.0
+
+
+def is_card_only(provider: str) -> bool:
+    """True for a provider id of a card-only issuer (`aqua`, `capital-one`, `vanquis-bank`)."""
+    return any(provider == name or provider.startswith(f"{name}-") for name in CARD_ONLY_ISSUERS)
 
 
 @dataclass(frozen=True)
