@@ -284,6 +284,23 @@ describe('the Gym page: what it shows', () => {
     }
   }, 20000);
 
+  it('paints the head above every neck muscle, in both views', async () => {
+    const { container } = (() => {
+      setup();
+      return renderAt(PATH);
+    })();
+    const map = await panel('Body map');
+    await map.findByRole('button', { name: /^Chest.+/ });
+    for (const id of ['front', 'back']) {
+      const figure = container.querySelector(`div[data-view="${id}"]`) as Element;
+      const neck = Array.from(figure.querySelectorAll('[data-muscle="neck"]'));
+      const covers = Array.from(figure.querySelectorAll('[data-layer="cover"] path'));
+      expect(neck.length).toBeGreaterThan(0);
+      expect(covers.length).toBe(4);
+      for (const cover of covers) for (const muscle of neck) expect(muscle.compareDocumentPosition(cover) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  }, 20000);
+
   it('shows one view at a time, zooms, and dims the muscles outside a chosen group', async () => {
     const user = userEvent.setup();
     const { container } = (() => {

@@ -47,7 +47,12 @@ describe('the body map outlines', () => {
       expect(shape.y).toBeGreaterThan(0);
       expect(shape.y).toBeLessThan(BODY_H);
     }
-    for (const d of [...view.ground, ...view.parts, ...view.marks]) expect(d).not.toMatch(/NaN|Infinity/);
+    for (const d of [...view.ground, ...view.parts, ...view.cover, ...view.marks]) expect(d).not.toMatch(/NaN|Infinity/);
+  });
+
+  it.each(VIEWS)('has a head and ears in the cover layer of the %s view', (_name, view) => {
+    expect(view.cover.length).toBe(2);
+    for (const d of view.cover) expect(d.endsWith('Z')).toBe(true);
   });
 
   it.each(VIEWS)('puts one name per muscle of the %s view in two columns, kept apart and inside the figure height', (_name, view) => {
