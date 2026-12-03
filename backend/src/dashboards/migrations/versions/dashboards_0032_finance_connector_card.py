@@ -30,11 +30,3 @@ def upgrade() -> None:
         sa.Column("credit_limit_override", sa.BigInteger(), nullable=True),
         schema="finance",
     )
-    # false: the bank's untyped figure is the ledger balance; true: it includes the overdraft.
-    op.add_column(
-        "account",
-        sa.Column(
-            "figure_includes_overdraft", sa.Boolean(), server_default=sa.false(), nullable=False
-        ),
-        schema="finance",
-    )
