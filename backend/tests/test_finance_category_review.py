@@ -168,7 +168,7 @@ async def test_an_owner_rule_beats_the_verdict_and_a_verdict_never_beats_a_code(
         # the seeded cafe has a bank code: a verdict about its payee would not change it
         await execute(
             db_url,
-            "INSERT INTO finance.merchant_verdict (payee_key, category, confidence, model, "
+            "INSERT INTO finance.merchant_verdict (merchant_key, category, confidence, model, "
             "decided_at) VALUES ('corner cafe', 'health', 99, 'm', now())",
         )
         cafe = await client.get(f"{BASE}/transactions", params={"q": "corner cafe"})
@@ -244,6 +244,115 @@ async def test_a_failing_api_or_a_bad_answer_never_breaks_anything(
     assert garbled == 0
     assert listed.json()["transactions"][0]["category"] == "other"
     assert "quill" not in caplog.text.lower()
+
+
+LABELLED = (
+    "INSERT INTO finance.transaction (id, account_id, external_id, booked_at, amount, currency, "
+    "description, counterparty, category) VALUES (gen_random_uuid(), '{acc}', 'lab-{n}', "
+    "'2026-11-18 10:00+00', -1000, 'UAH', '{text}', 'Card payment', 'other')"
+)
+
+
+async def test_the_review_asks_about_the_description_when_the_counterparty_is_a_generic_label(
+    db_url, make_dashboards_app
+):
+    api = FakeApi(
+        answer(
+            {"id": 0, "category": "eating_out", "confidence": 0.9},
+            {"id": 1, "category": "housing_utilities", "confidence": 0.95},
+        )
+    )
+    app = make_dashboards_app(db_url, **ON)
+    app.state.assistant_transport = httpx_transport(api)
+    async with running(app, AUTH) as client:
+        await seed(app)
+        for n, text in enumerate(("OCTOPUS ENERGY 4411 LONDON GB", "DELIVEROO LONDON")):
+            await execute(db_url, LABELLED.format(acc=ACC_A, n=n, text=text))
+        decided = await app.state.category_review.run_once()
+        listed = await client.get(f"{BASE}/transactions", params={"q": "london"})
+
+    sent = json.loads(api.requests[0]["body"]["messages"][0]["content"])
+    merchants = [item["merchant"] for item in sent]
+    assert decided == 2
+    assert merchants == ["deliveroo london", "octopus energy london gb"]
+    assert "card payment" not in json.dumps(sent)
+    found = {r["category"] for r in listed.json()["transactions"]}
+    assert found == {"housing_utilities", "eating_out"}
+
+
+async def test_the_prompt_defines_the_categories_and_the_context(db_url, make_dashboards_app):
+    api = FakeApi(answer({"id": 0, "category": "shopping", "confidence": 0.9}))
+    app = make_dashboards_app(db_url, **ON)
+    app.state.assistant_transport = httpx_transport(api)
+    async with running(app, AUTH):
+        await seed(app)
+        await rows(db_url, ("Quill Supplies", -1_000))
+        await app.state.category_review.run_once()
+
+    body = api.requests[0]["body"]
+    for word in ("UK and European", "fees (", "education (", "transfers (", "descriptor"):
+        assert word in body["system"]
+    enum = body["tools"][0]["input_schema"]["properties"]["verdicts"]["items"]["properties"]
+    assert "fees" in enum["category"]["enum"]
+    assert "income" not in enum["category"]["enum"]
+
+
+async def test_old_versions_and_old_unsure_verdicts_are_asked_again_once(
+    db_url, make_dashboards_app
+):
+    api = FakeApi(
+        answer(
+            {"id": 0, "category": "shopping", "confidence": 0.9},
+            {"id": 1, "category": "health", "confidence": 0.9},
+            {"id": 2, "category": "debt", "confidence": 0.9},
+        )
+    )
+    app = make_dashboards_app(db_url, **ON)
+    app.state.assistant_transport = httpx_transport(api)
+    verdict = (
+        "INSERT INTO finance.merchant_verdict (merchant_key, category, confidence, model, "
+        "decided_at, version) VALUES ('{key}', NULL, 10, 'm', '{when}', {version})"
+    )
+    async with running(app, AUTH):
+        await seed(app)
+        await rows(db_url, ("Alpha Co", -1_000), ("Beta Co", -1_100), ("Gamma Co", -1_200))
+        await execute(db_url, verdict.format(key="alpha co", when="2026-11-21", version=1))
+        await execute(db_url, verdict.format(key="beta co", when="2026-01-01", version=2))
+        await execute(db_url, verdict.format(key="gamma co", when="2026-11-21", version=2))
+        decided = await app.state.category_review.run_once()
+        again = await app.state.category_review.run_once()
+        versions = await scalar(
+            db_url,
+            "SELECT string_agg(merchant_key || '=' || version, ',' ORDER BY merchant_key) "
+            "FROM finance.merchant_verdict",
+        )
+
+    content = api.requests[0]["body"]["messages"][0]["content"]
+    asked = [item["merchant"] for item in json.loads(content)]
+    assert sorted(asked) == ["alpha co", "beta co"]  # the fresh version-2 unsure one is left alone
+    assert (decided, again) == (2, 0)
+    assert versions == "alpha co=2,beta co=2,gamma co=2"
+
+
+def test_a_confidence_on_a_percent_scale_is_read_as_percent():
+    blocks = [
+        {
+            "type": "tool_use",
+            "name": "record_categories",
+            "input": {
+                "verdicts": [
+                    {"id": 0, "category": "groceries", "confidence": 85},
+                    {"id": 1, "category": "groceries", "confidence": 0.85},
+                    {"id": 2, "category": "groceries", "confidence": 1},
+                ]
+            },
+        }
+    ]
+    assert parse_verdicts(blocks, 3) == {
+        0: ("groceries", 85),
+        1: ("groceries", 85),
+        2: ("groceries", 100),
+    }
 
 
 def httpx_transport(handler):

@@ -22,7 +22,7 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
@@ -51,11 +51,28 @@ EVERY_SECONDS = 15 * 60
 FIRST_AFTER_SECONDS = 60
 MAX_OUTPUT_TOKENS = 2000
 OFFERED = tuple(name for name in CATEGORIES if name != "income")  # only money out is reviewed
+REVIEW_VERSION = 2  # the prompt and threshold below; version 1 asked about the wrong key
+RETRY_UNSURE_DAYS = 14  # an unsure verdict is asked again after this long
 SYSTEM = (
-    "You sort card and bank payments into spending categories. Each item is one payee, as a "
-    "lower-case string with punctuation removed, with its currency and the usual size of the "
-    "payment. Answer only by calling the tool once with a verdict for every item. Use `other` "
-    "and a low confidence when you do not know the payee; never guess a person's purpose."
+    "You sort UK and European bank-statement lines into spending categories. Each item is the "
+    "text a bank printed for one payee (the merchant descriptor), lower-cased with punctuation "
+    "removed: it may carry a processor prefix (such as klarna, paypal, sq, amzn mktp), a store "
+    "code, a city or a country code, and it is often abbreviated. Recognise the real merchant "
+    "behind it: a national energy, water, telecom or broadband supplier, a supermarket chain, a "
+    "food-delivery or ride-hailing app, a marketplace, a rail or bus operator, a streaming or "
+    "software subscription are all well known and deserve a confident answer. Categories: "
+    "housing_utilities (rent, mortgage, council tax, energy, water, broadband, mobile, home "
+    "insurance), groceries (supermarkets and food shops), eating_out (restaurants, cafes, pubs, "
+    "fast food, food delivery), transport (rail, bus, taxi, ride-hailing, fuel, parking, flights), "
+    "subscriptions (streaming, software, memberships billed regularly), health (pharmacy, "
+    "dentist, optician, gym, therapy), shopping (retail, marketplaces, clothes, electronics, "
+    "gifts), entertainment (cinema, events, games, hotels, holidays), debt (loan, credit-card or "
+    "instalment-plan repayments), cash (cash withdrawals), fees (bank interest, overdraft and "
+    "account charges), education (schools, tuition, courses), transfers (money moved between the "
+    "owner's own accounts), transfers_out (payments to other people), other (only when you "
+    "truly cannot tell). Give the category and a confidence between 0 and 1. Answer only by "
+    "calling the tool once with a verdict for every item; be unsure only when the text really "
+    "does not identify the payee, and never guess a person's purpose."
 )
 TOOL = {
     "name": TOOL_NAME,
@@ -97,32 +114,38 @@ class Candidate:
     size: str
 
 
-async def candidates(session: AsyncSession, limit: int) -> list[Candidate]:
-    """The payees that rest in `other` with no override, rule or verdict yet, on accounts read by
-    a connector or an API (never one entered by hand), most frequent first."""
+async def candidates(session: AsyncSession, limit: int, now: datetime) -> list[Candidate]:
+    """The merchants (`transaction.merchant_key`: the description read first) that rest in `other`
+    with no override or owner rule, on accounts read by a connector or an API (never one entered
+    by hand), most frequent first, that have no verdict of the present version, or an unsure one
+    older than `RETRY_UNSURE_DAYS`."""
+    stale = MerchantVerdict.version < REVIEW_VERSION
+    unsure_old = (MerchantVerdict.category.is_(None)) & (
+        MerchantVerdict.decided_at < now - timedelta(days=RETRY_UNSURE_DAYS)
+    )
     rows = (
         await session.execute(
             select(
-                Transaction.payee_key,
+                Transaction.merchant_key,
                 func.min(Transaction.currency),
                 func.avg(func.abs(Transaction.amount)),
             )
             .join(Account, Account.id == Transaction.account_id)
             .join(Connection, Connection.id == Account.connection_id)
-            .outerjoin(MerchantVerdict, MerchantVerdict.payee_key == Transaction.payee_key)
+            .outerjoin(MerchantVerdict, MerchantVerdict.merchant_key == Transaction.merchant_key)
             .where(
                 Connection.manual.is_(False),
-                Transaction.payee_key.is_not(None),
+                Transaction.merchant_key.is_not(None),
                 Transaction.amount < 0,
                 Transaction.declined.is_(False),
                 Transaction.internal_transfer.is_(False),
                 Transaction.category_override.is_(None),
                 or_(Transaction.category.is_(None), Transaction.category == "other"),
                 RULE_CATEGORY.is_(None),
-                MerchantVerdict.payee_key.is_(None),
+                or_(MerchantVerdict.merchant_key.is_(None), stale, unsure_old),
             )
-            .group_by(Transaction.payee_key)
-            .order_by(func.count(Transaction.id).desc(), Transaction.payee_key)
+            .group_by(Transaction.merchant_key)
+            .order_by(func.count(Transaction.id).desc(), Transaction.merchant_key)
             .limit(limit)
         )
     ).all()
@@ -146,7 +169,9 @@ def parse_verdicts(blocks: list[dict[str, Any]], size: int) -> dict[int, tuple[s
                 continue
             if not isinstance(confidence, int | float) or isinstance(confidence, bool):
                 continue
-            percent = max(0, min(100, round(float(confidence) * 100)))
+            # asked for 0 to 1; a model that answers on a 0 to 100 scale is read as percent
+            scaled = float(confidence) if float(confidence) > 1 else float(confidence) * 100
+            percent = max(0, min(100, round(scaled)))
             sure = category in OFFERED and category != "other" and percent >= MIN_CONFIDENCE
             found[index] = (str(category) if sure else None, percent)
     return found
@@ -187,7 +212,7 @@ async def review_pass(
     if not settings.assistant_enabled("money"):
         return 0
     async with sessions() as session:
-        todo = await candidates(session, MAX_PER_PASS)
+        todo = await candidates(session, MAX_PER_PASS, now)
     decided = 0
     timeout = httpx.Timeout(60.0, connect=10.0)
     async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
@@ -205,17 +230,20 @@ async def review_pass(
                 continue
             async with sessions() as session, session.begin():
                 for index, (category, percent) in verdicts.items():
+                    values = {
+                        "category": category,
+                        "confidence": percent,
+                        "source": "ai",
+                        "model": settings.category_review_model,
+                        "decided_at": now,
+                        "version": REVIEW_VERSION,
+                    }
                     await session.execute(
                         pg_insert(MerchantVerdict)
-                        .values(
-                            payee_key=batch[index].payee,
-                            category=category,
-                            confidence=percent,
-                            source="ai",
-                            model=settings.category_review_model,
-                            decided_at=now,
+                        .values(merchant_key=batch[index].payee, **values)
+                        .on_conflict_do_update(
+                            index_elements=[MerchantVerdict.merchant_key], set_=values
                         )
-                        .on_conflict_do_nothing(index_elements=[MerchantVerdict.payee_key])
                     )
             decided += len(verdicts)
     if decided:

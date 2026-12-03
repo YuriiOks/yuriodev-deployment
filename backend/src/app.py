@@ -33,6 +33,7 @@ from src.dashboards.finance.categories import set_owner_names
 from src.dashboards.finance.icons import IconWorker
 from src.dashboards.finance.maintenance import (
     PAIRING_PROVIDERS,
+    pair_connector_repayments,
     pair_own_transfers,
     recompute_categories,
 )
@@ -116,6 +117,7 @@ async def after_migrate(sessions: async_sessionmaker[AsyncSession]) -> None:
     """What runs once the schema is at head: the projects' schemas, the categories still missing."""
     await upgrade_projects(sessions)
     await recompute_categories(sessions)
+    await pair_connector_repayments(sessions, utc_now())
     await repair_connector_cards(sessions)
     await repair_connector_balances(sessions)
     for provider in PAIRING_PROVIDERS:

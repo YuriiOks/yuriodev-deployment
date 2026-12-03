@@ -247,6 +247,81 @@ def _when(leg: _Leg) -> datetime:
     return leg.booked_at
 
 
+REPAYMENT_WINDOW = timedelta(days=4)  # a repayment debits one day and posts on the card a few later
+REPAYMENT_LOOKBACK = timedelta(days=120)
+
+
+async def pair_connector_repayments(
+    sessions: async_sessionmaker[AsyncSession], now: datetime
+) -> int:
+    """A repayment of the owner's own credit card: money out of a connector account that is not a
+    card and equal money in on a connector CREDIT CARD (another account), in the same currency,
+    within `REPAYMENT_WINDOW`, each the only candidate of the other. Both lines become a move
+    between own accounts (`transfers`, `internal_transfer`; not locked: the owner can undo it).
+    Runs after the migrations and after every connector read; returns how many pairs."""
+    since = now - REPAYMENT_LOOKBACK
+    async with sessions() as session, session.begin():
+        legs = (
+            await session.execute(
+                select(
+                    Transaction.id,
+                    Transaction.account_id,
+                    Transaction.booked_at,
+                    Transaction.amount,
+                    Transaction.currency,
+                    Account.kind,
+                )
+                .join(Account, Account.id == Transaction.account_id)
+                .join(Connection, Connection.id == Account.connection_id)
+                .where(
+                    Connection.source.is_not(None),
+                    Transaction.declined.is_(False),
+                    Transaction.internal_transfer.is_(False),
+                    Transaction.transfer_locked.is_(False),
+                    Transaction.booked_at >= since,
+                    Transaction.amount != 0,
+                )
+            )
+        ).all()
+        cards = defaultdict(list)
+        for leg in legs:
+            if leg.amount > 0 and leg.kind == "credit_card":
+                cards[(leg.currency, leg.amount)].append(leg)
+        near = {
+            out.id: [
+                card
+                for card in cards.get((out.currency, -out.amount), [])
+                if card.account_id != out.account_id
+                and abs(card.booked_at - out.booked_at) <= REPAYMENT_WINDOW
+            ]
+            for out in legs
+            if out.amount < 0 and out.kind != "credit_card"
+        }
+        taken = defaultdict(int)
+        for found in near.values():
+            for card in found:
+                taken[card.id] += 1
+        ids = [
+            leg_id
+            for out_id, found in near.items()
+            if len(found) == 1 and taken[found[0].id] == 1
+            for leg_id in (out_id, found[0].id)
+        ]
+        if ids:
+            await session.execute(
+                update(Transaction)
+                .where(Transaction.id.in_(ids))
+                .values(internal_transfer=True, category="transfers")
+            )
+    pairs = len(ids) // 2
+    if pairs:
+        logger.info(
+            "card repayments paired",
+            extra={"event": "finance.repayments_paired", "pairs": pairs},
+        )
+    return pairs
+
+
 async def pair_own_transfers(
     sessions: async_sessionmaker[AsyncSession],
     provider: str,
