@@ -1,42 +1,51 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
-import { CENTRED, clampPlacement, MAX_SCALE, MIN_SCALE, photoUrl, removePhoto, savePhoto, type HeadPhoto, type Placement } from '../../../services/dashboards/gymPhoto';
+import { CENTRED, clampPlacement, CUTOUT_CENTRED, MAX_SCALE, MIN_SCALE, photoUrl, removePhoto, savePhoto, type HeadPhoto, type PictureShape, type Placement } from '../../../services/dashboards/gymPhoto';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
-import { BODY_W } from './bodyPaths';
+import { BACK_VIEW, BODY_W, FRONT_VIEW } from './bodyPaths';
 import HeadPhotoLayer from './HeadPhotoLayer';
-import { HEAD_PATH, headBox } from './headPhoto';
+import { headBox } from './headPhoto';
 import { ACCEPTED, prepareImage, toBuffer } from './photoImage';
-import bodyStyles from './Body.module.css';
 import styles from './Gym.module.css';
 import photoStyles from './HeadPhoto.module.css';
 
 export interface GymHeadPhotoProps {
   readonly photos: Kept<HeadPhoto[]>;
-  /** The photo was saved or removed: the page asks for the photos again, and the figure shows the new one. */
+  /** A picture was saved or removed: the page asks for the pictures again, and the figure shows the new one. */
   readonly onChanged: () => Promise<void>;
 }
 
-/** What is being placed: a picture (a data: address from a new file, or the saved one) and where it sits in the head. */
-interface Draft {
+type Slot = 'front' | 'back';
+
+/** What is being placed: a picture (a data: address from a new file, or the saved one), its shape and where it sits in the head. */
+interface Draft extends PictureShape {
   readonly src: string;
   /** The re-encoded file to upload; null when the saved picture stays and only its placement changes. */
   readonly blob: Blob | null;
   readonly placement: Placement;
 }
 
-const BOX = headBox();
-const MARGIN = 6;
-const VIEW = `${BOX.x - MARGIN} ${BOX.y - MARGIN} ${BOX.width + 2 * MARGIN} ${BOX.height + 2 * MARGIN}`;
 const MIRROR = `matrix(-1 0 0 1 ${BODY_W} 0)`;
 const KEY_STEP = 25;
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const VIEWS = { front: FRONT_VIEW, back: BACK_VIEW } as const;
+/** The stage shows the head and the shoulders under it, so the owner can judge the fit against the neck line. */
+const STAGE_X = 44;
+const STAGE_W = 112;
+const STAGE_BOTTOM = 100;
 
 type Problem = 'badType' | 'unreadable' | 'tooLarge' | 'saveFailed' | 'removeFailed' | null;
 
-/** The head-photo panel: choose a picture, drag and zoom it inside the head shape, save, replace or remove it. The figure shows the saved photo in its head. */
-const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
+interface EditorProps {
+  readonly slot: Slot;
+  readonly saved: HeadPhoto | null;
+  readonly onChanged: () => Promise<void>;
+}
+
+/** One head's editor: choose a picture, drag and zoom it, save, replace or remove it. Keyed by its slot, so switching heads starts clean. */
+const SlotEditor: React.FC<EditorProps> = ({ slot, saved, onChanged }) => {
   const { t } = useDashboardLang();
   const p = t.gym.headPhoto;
   const input = useRef<HTMLInputElement>(null);
@@ -46,11 +55,16 @@ const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
   const [notice, setNotice] = useState<'saved' | 'removed' | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const saved = photos.value?.find((photo) => photo.slot === 'front') ?? null;
-  const shown: Draft | null = draft ?? (saved ? { src: photoUrl('front', saved.version), blob: null, placement: saved } : null);
+  const view = VIEWS[slot];
+  const headPath = view.cover[0];
+  const box = useMemo(() => headBox(headPath), [headPath]);
+  const stageTop = box.y - 14;
+  const viewBox = `${STAGE_X} ${stageTop} ${STAGE_W} ${STAGE_BOTTOM - stageTop}`;
+
+  const shown: Draft | null = draft ?? (saved ? { src: photoUrl(slot, saved.version), blob: null, placement: saved, cutout: saved.cutout, width: saved.width, height: saved.height } : null);
 
   const place = (placement: Placement) => {
-    if (shown) setDraft({ ...shown, placement: clampPlacement(placement) });
+    if (shown) setDraft({ ...shown, placement: clampPlacement(placement, shown.cutout) });
   };
 
   const choose = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -65,7 +79,7 @@ const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
     try {
       const prepared = await prepareImage(file);
       setProblem(null);
-      setDraft({ src: prepared.dataUrl, blob: prepared.blob, placement: CENTRED });
+      setDraft({ src: prepared.dataUrl, blob: prepared.blob, placement: prepared.hasAlpha ? CUTOUT_CENTRED : CENTRED, cutout: prepared.hasAlpha, width: prepared.width, height: prepared.height });
     } catch (error) {
       setProblem(error instanceof Error && error.message === 'too large' ? 'tooLarge' : 'unreadable');
     }
@@ -76,8 +90,9 @@ const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
     setBusy(true);
     setNotice(null);
     try {
-      if (draft.blob) await savePhoto('front', await toBuffer(draft.blob), draft.blob.type, draft.placement);
-      else await savePhoto('front', null, 'application/octet-stream', draft.placement);
+      const shape = { cutout: draft.cutout, width: draft.width, height: draft.height };
+      if (draft.blob) await savePhoto(slot, await toBuffer(draft.blob), draft.blob.type, draft.placement, shape);
+      else await savePhoto(slot, null, 'application/octet-stream', draft.placement);
       setProblem(null);
       setDraft(null);
       await onChanged();
@@ -93,7 +108,7 @@ const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
     setBusy(true);
     setNotice(null);
     try {
-      await removePhoto('front');
+      await removePhoto(slot);
       setProblem(null);
       setDraft(null);
       await onChanged();
@@ -114,10 +129,10 @@ const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
     const from = drag.current;
     const rect = event.currentTarget.getBoundingClientRect();
     if (!from || !shown || rect.width === 0) return;
-    // Pixels to thousandths of the head's box: the preview is the box plus a margin on every side.
-    const unitsPerPixel = (BOX.width + 2 * MARGIN) / rect.width;
-    const dx = ((event.clientX - from.x) * unitsPerPixel * 1000) / BOX.width;
-    const dy = ((event.clientY - from.y) * unitsPerPixel * 1000) / BOX.height;
+    // Pixels to thousandths of the head's box: the stage shows STAGE_W units across.
+    const unitsPerPixel = STAGE_W / rect.width;
+    const dx = ((event.clientX - from.x) * unitsPerPixel * 1000) / box.width;
+    const dy = ((event.clientY - from.y) * unitsPerPixel * 1000) / box.height;
     drag.current = { x: event.clientX, y: event.clientY };
     place({ ...shown.placement, offsetX: shown.placement.offsetX + dx, offsetY: shown.placement.offsetY + dy });
   };
@@ -133,6 +148,86 @@ const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
 
   const changed = draft !== null;
   return (
+    <>
+      {shown ? (
+        <div className={photoStyles.editor}>
+          <div
+            className={photoStyles.stage}
+            role="group"
+            aria-label={p.place}
+            aria-describedby="gym-photo-hint"
+            tabIndex={0}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onKeyDown={onKeyDown}
+          >
+            <svg viewBox={viewBox} className={photoStyles.svg} role="img" aria-label={p.preview}>
+              {/* The guides: the neck and shoulder line, and the head's oval, under the picture. */}
+              {[false, true].map((mirrored) => (
+                <g key={`guide-${mirrored}`} transform={mirrored ? MIRROR : undefined} className={photoStyles.guide}>
+                  {[...view.ground, ...view.parts].map((d, index) => (
+                    <path key={index} d={d} className={photoStyles.guideBody} />
+                  ))}
+                  <path d={headPath} className={photoStyles.oval} />
+                </g>
+              ))}
+              <HeadPhotoLayer url={shown.src} placement={shown.placement} headPath={headPath} cutout={shown.cutout} width={shown.width} height={shown.height} />
+            </svg>
+          </div>
+          <p id="gym-photo-hint" className={styles.meta}>
+            {p.placeHint}
+          </p>
+          {shown.cutout && <p className={styles.meta}>{p.cutoutHint}</p>}
+          <label className={styles.field}>
+            <span className={styles.label}>{p.zoom}</span>
+            <input type="range" min={MIN_SCALE} max={MAX_SCALE} step={50} value={shown.placement.scale} onChange={(event) => place({ ...shown.placement, scale: Number(event.target.value) })} />
+          </label>
+        </div>
+      ) : (
+        <p className={styles.none}>{p.none}</p>
+      )}
+      <input ref={input} type="file" accept={ACCEPTED.join(',')} className={photoStyles.file} aria-label={shown ? p.replace : p.choose} onChange={(event) => void choose(event)} />
+      {problem && (
+        <p role="alert" className={styles.error}>
+          {p[problem]}
+        </p>
+      )}
+      <div className={styles.actions}>
+        <button type="button" className={changed || !shown ? styles.secondary : styles.primary} disabled={busy} onClick={() => input.current?.click()}>
+          {shown ? p.replace : p.choose}
+        </button>
+        {changed && (
+          <button type="button" className={styles.primary} disabled={busy} onClick={() => void save()}>
+            {busy ? p.saving : p.save}
+          </button>
+        )}
+        {changed && (
+          <button type="button" className={styles.ghost} disabled={busy} onClick={() => setDraft(null)}>
+            {p.cancel}
+          </button>
+        )}
+        {saved && !changed && (
+          <button type="button" className={styles.ghost} disabled={busy} onClick={() => void remove()}>
+            {p.remove}
+          </button>
+        )}
+        <span role="status" className={styles.ok}>
+          {notice ? p[notice] : ''}
+        </span>
+      </div>
+    </>
+  );
+};
+
+/** The head-picture panel: for the front and for the back of the head, choose a picture (a photo, or a drawing with transparency), drag and zoom it, save, replace or remove it. The figure shows the saved pictures in its heads. */
+const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
+  const { t } = useDashboardLang();
+  const p = t.gym.headPhoto;
+  const [slot, setSlot] = useState<Slot>('front');
+  const saved = photos.value?.find((photo) => photo.slot === slot) ?? null;
+  return (
     <section aria-labelledby="gym-photo-title" className={styles.panel}>
       <div className={styles.head}>
         <h2 id="gym-photo-title" className={styles.title}>
@@ -145,66 +240,14 @@ const GymHeadPhoto: React.FC<GymHeadPhotoProps> = ({ photos, onChanged }) => {
         {photos.status !== 'loading' && photos.status !== 'error' && (
           <>
             <p className={styles.meta}>{p.intro}</p>
-            {shown ? (
-              <div className={photoStyles.editor}>
-                <div
-                  className={photoStyles.stage}
-                  role="group"
-                  aria-label={p.place}
-                  aria-describedby="gym-photo-hint"
-                  tabIndex={0}
-                  onPointerDown={onPointerDown}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
-                  onKeyDown={onKeyDown}
-                >
-                  <svg viewBox={VIEW} className={photoStyles.svg} role="img" aria-label={p.preview}>
-                    <path d={HEAD_PATH} className={bodyStyles.cover} />
-                    <path d={HEAD_PATH} className={bodyStyles.cover} transform={MIRROR} />
-                    <HeadPhotoLayer url={shown.src} placement={shown.placement} />
-                  </svg>
-                </div>
-                <p id="gym-photo-hint" className={styles.meta}>
-                  {p.placeHint}
-                </p>
-                <label className={styles.field}>
-                  <span className={styles.label}>{p.zoom}</span>
-                  <input type="range" min={MIN_SCALE} max={MAX_SCALE} step={50} value={shown.placement.scale} onChange={(event) => place({ ...shown.placement, scale: Number(event.target.value) })} />
-                </label>
-              </div>
-            ) : (
-              <p className={styles.none}>{p.none}</p>
-            )}
-            <input ref={input} type="file" accept={ACCEPTED.join(',')} className={photoStyles.file} aria-label={shown ? p.replace : p.choose} onChange={(event) => void choose(event)} />
-            {problem && (
-              <p role="alert" className={styles.error}>
-                {p[problem]}
-              </p>
-            )}
-            <div className={styles.actions}>
-              <button type="button" className={changed || !shown ? styles.secondary : styles.primary} disabled={busy} onClick={() => input.current?.click()}>
-                {shown ? p.replace : p.choose}
-              </button>
-              {changed && (
-                <button type="button" className={styles.primary} disabled={busy} onClick={() => void save()}>
-                  {busy ? p.saving : p.save}
+            <div role="group" aria-label={p.slots} className={photoStyles.slots}>
+              {(['front', 'back'] as const).map((id) => (
+                <button key={id} type="button" className={`${photoStyles.slot} ${slot === id ? photoStyles.slotOn : ''}`} aria-pressed={slot === id} onClick={() => setSlot(id)}>
+                  {id === 'front' ? p.front : p.back}
                 </button>
-              )}
-              {changed && (
-                <button type="button" className={styles.ghost} disabled={busy} onClick={() => setDraft(null)}>
-                  {p.cancel}
-                </button>
-              )}
-              {saved && !changed && (
-                <button type="button" className={styles.ghost} disabled={busy} onClick={() => void remove()}>
-                  {p.remove}
-                </button>
-              )}
-              <span role="status" className={styles.ok}>
-                {notice ? p[notice] : ''}
-              </span>
+              ))}
             </div>
+            <SlotEditor key={slot} slot={slot} saved={saved} onChanged={onChanged} />
           </>
         )}
       </div>

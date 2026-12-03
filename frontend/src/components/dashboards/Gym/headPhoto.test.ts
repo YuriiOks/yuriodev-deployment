@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BODY_W } from './bodyPaths';
 import { headBox, HEAD_PATH } from './headPhoto';
-import { MAX_EDGE, targetSize } from './photoImage';
+import { hasTransparency, MAX_EDGE, targetSize } from './photoImage';
 
 describe('the head of the front figure', () => {
   it('has a box that is centred on the figure and about the size of a head', () => {
@@ -17,6 +17,16 @@ describe('the head of the front figure', () => {
 
   it('is measured from the numbers of its path', () => {
     expect(headBox('M90 10C95 12 99 20 100 30L90 40Z')).toEqual({ x: 90, y: 10, width: 20, height: 30 });
+  });
+});
+
+describe('telling a cut-out from a photo', () => {
+  it('is transparent when any pixel is not fully opaque', () => {
+    const opaque = new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 255]);
+    const see = new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 254]);
+    expect(hasTransparency(opaque)).toBe(false);
+    expect(hasTransparency(see)).toBe(true);
+    expect(hasTransparency(new Uint8ClampedArray(0))).toBe(false);
   });
 });
 

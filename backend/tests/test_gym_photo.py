@@ -40,7 +40,8 @@ GIF = b"GIF89a" + b"\x00" * 16
 
 async def put(client, slot, content, ctype=OCTET, **params):
     headers = {"Content-Type": ctype}
-    return await client.put(f"{URL}/{slot}", content=content, headers=headers, params=params)
+    query = {"width": 1, "height": 1, **params}
+    return await client.put(f"{URL}/{slot}", content=content, headers=headers, params=query)
 
 
 async def test_a_photo_is_saved_read_replaced_repositioned_and_deleted(db_url, make_dashboards_app):
@@ -93,9 +94,9 @@ async def test_only_a_small_jpeg_png_or_webp_is_accepted_by_its_bytes(db_url, ma
         big = await put(client, "front", png(b"\x00" * 1_000_000))
         nothing = await put(client, "front", b"")
         unknown = [
-            await put(client, "back", png()),
-            await client.get(f"{URL}/back"),
-            await client.delete(f"{URL}/back"),
+            await put(client, "left", png()),
+            await client.get(f"{URL}/left"),
+            await client.delete(f"{URL}/left"),
         ]
         placement = [
             await put(client, "front", png(), scale=999),
@@ -115,6 +116,37 @@ async def test_only_a_small_jpeg_png_or_webp_is_accepted_by_its_bytes(db_url, ma
     assert [r.status_code for r in unknown] == [404, 404, 404]
     assert [r.status_code for r in placement] == [422] * 4
     assert listed == {"photos": []}
+
+
+async def test_a_cutout_has_its_size_and_flag_and_the_back_of_the_head_is_a_slot(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        back = await put(client, "back", png(), width=1086, height=1448, cutout="true")
+        front = await put(client, "front", WEBP, width=640, height=480)
+        moved = await put(client, "back", b"", offset_y=-200, scale=1300, width=5, height=5)
+        listed = (await client.get(URL)).json()["photos"]
+        no_size = await client.put(f"{URL}/front", content=png(), headers={"Content-Type": OCTET})
+        jpeg = await put(client, "front", JPEG, cutout="true")
+        too_big = await put(client, "front", png(), width=5000)
+
+    shown = back.json()
+    assert (shown["slot"], shown["cutout"], shown["width"], shown["height"]) == (
+        "back",
+        True,
+        1086,
+        1448,
+    )
+    assert (front.json()["cutout"], front.json()["content_type"]) == (False, "image/webp")
+    # An empty body changes only the placement: the size and the flag stay.
+    kept = moved.json()
+    assert (kept["cutout"], kept["width"], kept["height"]) == (True, 1086, 1448)
+    assert (kept["offset_y"], kept["scale"]) == (-200, 1300)
+    assert [p["slot"] for p in listed] == ["back", "front"]
+    assert (no_size.status_code, no_size.json()["error"]) == (422, "size_required")
+    assert (jpeg.status_code, jpeg.json()["error"]) == (422, "cutout_needs_alpha")
+    assert too_big.status_code == 422
 
 
 async def test_the_photo_routes_are_behind_the_gate(db_url, make_dashboards_app):

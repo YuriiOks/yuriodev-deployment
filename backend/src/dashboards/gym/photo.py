@@ -16,7 +16,7 @@ from src.core.errors import AppError
 from src.dashboards.gym.models import ProfilePhoto
 from src.dashboards.service import guarded
 
-SLOTS = ("front", "side")
+SLOTS = ("front", "back", "side")
 MAX_BYTES = 1_000_000  # under nginx's own 1 MiB body limit
 
 
@@ -31,6 +31,9 @@ class PhotoOut(BaseModel):
     offset_x: int
     offset_y: int
     scale: int
+    width: int
+    height: int
+    cutout: bool
     updated_at: datetime
 
 
@@ -79,20 +82,32 @@ async def put_photo(
     offset_x: int,
     offset_y: int,
     scale: int,
+    width: int | None,
+    height: int | None,
+    cutout: bool,
     now: datetime,
 ) -> PhotoOut:
-    """Save the picture and its placement. An empty body keeps the saved picture and changes only
-    the placement (422 when there is no picture yet)."""
+    """Save the picture and its placement. An empty body keeps the saved picture (and its size and
+    cut-out flag) and changes only the placement (422 when there is no picture yet). A picture
+    needs its pixel size; a cut-out (a picture with transparency that replaces the drawn head,
+    which the browser decides from the pixels) cannot be a JPEG."""
     row = await session.get(ProfilePhoto, valid_slot(slot))
     if data:
         content_type = sniff(data)
         if content_type is None:
             raise AppError(415, "unsupported_image", "Send a JPEG, PNG or WebP image")
+        if width is None or height is None:
+            raise AppError(422, "size_required", "Send the width and height of the picture")
+        if cutout and content_type == "image/jpeg":
+            raise AppError(422, "cutout_needs_alpha", "A JPEG cannot be a cut-out")
         if row is None:
             row = ProfilePhoto(slot=slot)
             session.add(row)
         row.content_type = content_type
         row.data = data
+        row.width = width
+        row.height = height
+        row.cutout = cutout
     elif row is None:
         raise AppError(422, "empty_file", "Send the image as the request body")
     row.offset_x = offset_x
