@@ -269,7 +269,7 @@ describe('the Gym page: what it shows', () => {
       return renderAt(PATH);
     })();
     const map = await panel('Body map');
-    await map.findByRole('button', { name: /^Chest .+/ });
+    await map.findByRole('button', { name: /^Chest.+/ });
     // Several paths per muscle (parts and both sides), more than one per view for the big ones.
     expect(container.querySelectorAll('[data-muscle="quads"]').length).toBeGreaterThanOrEqual(8);
     expect(container.querySelectorAll('[data-muscle="traps"]').length).toBeGreaterThanOrEqual(8);
@@ -291,7 +291,7 @@ describe('the Gym page: what it shows', () => {
       return renderAt(PATH);
     })();
     const map = await panel('Body map');
-    await map.findByRole('button', { name: /^Chest .+/ });
+    await map.findByRole('button', { name: /^Chest.+/ });
     expect(container.querySelectorAll('[data-view="front"]').length).toBeGreaterThan(0);
     await user.click(within(map.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Back' }));
     expect(container.querySelector('div[data-view="front"]')).toBeNull();
@@ -324,7 +324,7 @@ describe('the Gym page: what it shows', () => {
       return renderAt(PATH);
     })();
     const map = await panel('Body map');
-    await map.findByRole('button', { name: /^Chest .+/ });
+    await map.findByRole('button', { name: /^Chest.+/ });
     expect(container.querySelectorAll('line').length).toBe(0);
     await user.click(map.getByRole('button', { name: 'Names' }));
     // One leader per muscle of each view.
@@ -392,12 +392,12 @@ describe('the Gym page: what it shows', () => {
     setup();
     const { container } = renderAt(PATH);
     const map = await panel('Body map');
-    await user.hover(await map.findByRole('button', { name: /^Chest .+/ }));
+    await user.hover(await map.findByRole('button', { name: /^Chest.+/ }));
     expect(container.querySelector('[data-muscle="chest"]')).toHaveAttribute('data-hot', 'true');
     // Name, the day it was last trained and the kind and title of that workout; no set counts.
     expect(map.getByText(/^Chest · .*20 Nov · Strength, Push day$/)).toBeInTheDocument();
     expect(map.queryByText(/^Chest · .*sets/)).toBeNull();
-    await user.unhover(map.getByRole('button', { name: /^Chest .+/ }));
+    await user.unhover(map.getByRole('button', { name: /^Chest.+/ }));
     expect(container.querySelector('[data-muscle="chest"]')).toHaveAttribute('data-hot', 'false');
     // A workout without a title says only its kind.
     await user.hover(map.getByRole('button', { name: /Abs/ }));

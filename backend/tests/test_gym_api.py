@@ -79,9 +79,7 @@ async def test_the_new_muscles_are_trained_by_the_remapped_and_added_catalogue(
     assert worked == set(MUSCLES)  # every muscle is trained by something in the catalogue
 
 
-async def test_the_new_muscles_are_accepted_and_listed_in_the_summary(
-    db_url, make_dashboards_app
-):
+async def test_the_new_muscles_are_accepted_and_listed_in_the_summary(db_url, make_dashboards_app):
     app = make_dashboards_app(db_url)
     new = ["upper_chest", "serratus", "neck", "traps", "rotator_cuff", "hip_flexors"]
     new += ["abductors", "shins"]
