@@ -224,6 +224,39 @@ RULE_CATEGORY = (
 Transaction.__mapper__.add_property("rule_category", column_property(RULE_CATEGORY))
 
 
+class MerchantVerdict(FinanceBase):
+    """What the language-model review decided about one payee (`finance/review.py`): asked once,
+    reused by every line of the payee. `category` is null when the model was unsure or answered
+    outside the fixed set: the payee is flagged for the owner and not asked again."""
+
+    __tablename__ = "merchant_verdict"
+
+    payee_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    category: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    confidence: Mapped[int] = mapped_column(SmallInteger, nullable=False)  # percent
+    source: Mapped[str] = mapped_column(String(8), nullable=False, server_default="ai")
+    model: Mapped[str] = mapped_column(String(60), nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# The review's category for a line's payee (null: none, or unsure), and whether the review was
+# unsure about it; each line carries both as `ai_category` and `ai_unsure`.
+AI_CATEGORY = (
+    select(MerchantVerdict.category)
+    .where(MerchantVerdict.payee_key == Transaction.payee_key)
+    .correlate(Transaction)
+    .scalar_subquery()
+)
+AI_UNSURE = (
+    select(MerchantVerdict.payee_key)
+    .where(MerchantVerdict.payee_key == Transaction.payee_key, MerchantVerdict.category.is_(None))
+    .correlate(Transaction)
+    .exists()
+)
+Transaction.__mapper__.add_property("ai_category", column_property(AI_CATEGORY))
+Transaction.__mapper__.add_property("ai_unsure", column_property(AI_UNSURE))
+
+
 class FxRate(FinanceBase):
     """The latest rate of a currency against hryvnia (`quote`): units of `quote` per one `base`.
     One row per currency, replaced on every refresh; `as_of` is the source's own time."""
