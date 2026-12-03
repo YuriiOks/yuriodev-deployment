@@ -217,7 +217,7 @@
   max-width: 7rem;
 }
 
-@media (max-width: 36rem) {
+@media (max-width: 29.99rem) {
   .headline {
     grid-template-columns: minmax(0, 1fr);
   }

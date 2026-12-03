@@ -47,7 +47,8 @@ def test_every_figure_has_a_range_and_the_migration_repeats_it():
     spec = importlib.util.spec_from_file_location(
         "composition_migration", VERSIONS / "dashboards_0040_gym_body_composition.py"
     )
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
 
