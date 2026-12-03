@@ -42,7 +42,7 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
   const bw = m.basis.borrowed;
   const lines =
     mode === 'base' && summary?.borrowed
-      ? [{ key: 'all', currency: summary.borrowed.currency, ...summary.borrowed }]
+      ? [{ key: 'all', ...summary.borrowed }]
       : (summary?.currencies ?? []).flatMap((item) => (item.borrowed ? [{ key: item.currency, currency: item.currency, ...item.borrowed }] : []));
 
   return (

@@ -249,8 +249,8 @@ async def test_old_derived_and_available_accounts_are_recomputed_at_startup_once
     async def then(http, collector, client, sessions, account):
         await execute(
             db_url,
-            "UPDATE finance.account SET balance_basis = derived, available_amount = 43703, "
-            "balance = -146297, overdraft_limit_override = 190000 WHERE provider = lloyds",
+            "UPDATE finance.account SET balance_basis = 'derived', available_amount = 43703, "
+            "balance = -146297, overdraft_limit_override = 190000 WHERE provider = 'lloyds'",
         )
         first = await repair_connector_balances(sessions)
         state = await scalar(db_url, STATE.format(p="lloyds"))
@@ -280,8 +280,9 @@ async def test_the_total_borrowed_counts_overdrafts_and_cards_with_the_known_lim
     async def then(http, collector, client, sessions, account):
         rows = (await http.get(ACCOUNTS_URL)).json()["accounts"]
         by = {row["provider"]: row for row in rows}
-        await http.patch(f"{ACCOUNTS_URL}/{by[lloyds][id]}", json={"overdraft_limit": 100_000})
-        await http.patch(f"{ACCOUNTS_URL}/{by[aqua][id]}", json={"credit_limit": 400_000})
+        lloyds, aqua = by["lloyds"]["id"], by["aqua"]["id"]
+        await http.patch(f"{ACCOUNTS_URL}/{lloyds}", json={"overdraft_limit": 100_000})
+        await http.patch(f"{ACCOUNTS_URL}/{aqua}", json={"credit_limit": 400_000})
         return (await http.get(SUMMARY_URL)).json()
 
     summary = await read(db_url, make_dashboards_app, clock, fake, then)
