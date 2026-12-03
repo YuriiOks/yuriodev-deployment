@@ -19,7 +19,7 @@
 }
 
 /* A phone: the week first (it is short), then the map, then the muscle. A tablet: the week across the top, the map and the muscle side by side.
-   A desktop: the three in a row. */
+   A desktop: the map as large as it can be on the left, the muscle and the week stacked beside it. */
 .overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -58,7 +58,9 @@
 
 @media (min-width: 64rem) {
   .overview {
-    grid-template-columns: minmax(0, 1.95fr) minmax(0, 1fr) minmax(0, 0.85fr);
-    grid-template-areas: "map detail week";
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr);
+    grid-template-areas:
+      "map detail"
+      "map week";
   }
 }

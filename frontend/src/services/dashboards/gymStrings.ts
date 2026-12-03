@@ -122,6 +122,15 @@ export interface GymStrings {
     readonly load: string;
     readonly recovery: string;
     readonly front: string;
+    readonly both: string;
+    readonly viewLabel: string;
+    readonly zoomIn: string;
+    readonly zoomOut: string;
+    readonly zoomReset: string;
+    readonly zoomLabel: string;
+    readonly labelsOn: string;
+    readonly groupsLabel: string;
+    readonly allGroups: string;
     readonly back: string;
     readonly hintLoad: string;
     readonly hintRecovery: string;
@@ -252,7 +261,7 @@ const MUSCLES_EN: GymStrings['muscles'] = {
   biceps: 'Biceps',
   forearms: 'Forearms',
   lats: 'Lats',
-  upper_back: 'Upper back',
+  upper_back: 'Mid back',
   lower_back: 'Lower back',
   abs: 'Abs',
   obliques: 'Obliques',
@@ -261,6 +270,14 @@ const MUSCLES_EN: GymStrings['muscles'] = {
   hamstrings: 'Hamstrings',
   calves: 'Calves',
   adductors: 'Adductors',
+  upper_chest: 'Upper chest',
+  rotator_cuff: 'Rotator cuff',
+  neck: 'Neck',
+  traps: 'Traps',
+  serratus: 'Serratus',
+  hip_flexors: 'Hip flexors',
+  abductors: 'Abductors',
+  shins: 'Shins',
 };
 
 const MUSCLES_RU: GymStrings['muscles'] = {
@@ -272,7 +289,7 @@ const MUSCLES_RU: GymStrings['muscles'] = {
   biceps: 'Бицепс',
   forearms: 'Предплечья',
   lats: 'Широчайшие',
-  upper_back: 'Верх спины',
+  upper_back: 'Середина спины',
   lower_back: 'Поясница',
   abs: 'Пресс',
   obliques: 'Косые мышцы',
@@ -281,6 +298,14 @@ const MUSCLES_RU: GymStrings['muscles'] = {
   hamstrings: 'Бицепс бедра',
   calves: 'Икры',
   adductors: 'Приводящие',
+  upper_chest: 'Верх груди',
+  rotator_cuff: 'Ротаторная манжета',
+  neck: 'Шея',
+  traps: 'Трапеции',
+  serratus: 'Зубчатые',
+  hip_flexors: 'Сгибатели бедра',
+  abductors: 'Отводящие',
+  shins: 'Голени',
 };
 
 export const GYM_EN: GymStrings = {
@@ -393,6 +418,15 @@ export const GYM_EN: GymStrings = {
     load: 'Load',
     recovery: 'Recovery',
     front: 'Front',
+    both: 'Both',
+    viewLabel: 'View',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomReset: 'Reset',
+    zoomLabel: 'Zoom',
+    labelsOn: 'Names',
+    groupsLabel: 'Muscle group',
+    allGroups: 'All',
     back: 'Back',
     hintLoad: 'Work sets this week; a secondary muscle counts half.',
     hintRecovery: 'Days since each muscle was last trained.',
@@ -606,6 +640,15 @@ export const GYM_RU: GymStrings = {
     load: 'Нагрузка',
     recovery: 'Восстановление',
     front: 'Спереди',
+    both: 'Обе',
+    viewLabel: 'Вид',
+    zoomIn: 'Приблизить',
+    zoomOut: 'Отдалить',
+    zoomReset: 'Сбросить',
+    zoomLabel: 'Масштаб',
+    labelsOn: 'Названия',
+    groupsLabel: 'Группа мышц',
+    allGroups: 'Все',
     back: 'Сзади',
     hintLoad: 'Рабочие подходы за эту неделю; дополнительная мышца считается вполовину.',
     hintRecovery: 'Сколько дней назад мышцу тренировали в последний раз.',

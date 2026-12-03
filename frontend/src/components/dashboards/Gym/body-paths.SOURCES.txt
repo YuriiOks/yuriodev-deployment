@@ -1,0 +1,23 @@
+Where the outlines in bodyPaths.ts come from
+============================================
+
+They were drawn for this repository, by hand, as control points: a neutral figure seen from the front and from the back, every muscle as its
+visible parts, the right-hand side of each view only (the other side is the same path mirrored). They are released under the licence of this
+repository. No outline, path or image of another project is in the file, and nothing is fetched at run time.
+
+What was looked at first, and why it was not used
+-------------------------------------------------
+
+1. @ebi-gene-expression-group/anatomogram 2.4.0, lib/svg/homo_sapiens.male.svg (npm; package.json says Apache-2.0, its README says "all images ...
+   are distributed under the Creative Commons Attribution 4.0 International license"; the SVG's own metadata names CC0). Read in full: the
+   file draws organs and tissues (brain, heart, lung, liver, bone, bone marrow, adipose tissue, breast, diaphragm, ...) keyed by UBERON and CL
+   ids. It has no individual skeletal muscles, so it cannot carry a muscle chart.
+
+2. "Male musculature" (OpenClipart, public domain / CC0 1.0, via freesvg.org). One front view only, drawn as flat merged shapes with no separate
+   muscles and no back view.
+
+3. Wikimedia Commons: the muscle plates found there are raster images (Gray's Anatomy, 1918, public domain) or labelled charts; none is an
+   SVG with one path per muscle.
+
+The previous map's outlines were derived from react-body-highlighter 2.0.5 (MIT, GV79). They are gone from the repository together with their
+licence text, which only had to stay beside the derived data.

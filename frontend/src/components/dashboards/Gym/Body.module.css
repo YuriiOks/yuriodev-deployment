@@ -77,11 +77,125 @@
   --heat-5: color-mix(in srgb, var(--dash-accent) var(--dash-heat-top), var(--dash-t1));
 }
 
+/* The stage holds the figure and what is laid over it (names, the tip); its aspect ratio is set from the view box, so percentages line up. */
+.stage {
+  position: relative;
+  width: 100%;
+  max-height: 80vh;
+  margin: 0 auto;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.stage[data-zoomed="true"] {
+  cursor: grab;
+  touch-action: none;
+}
+
 .svg {
   display: block;
   width: 100%;
-  height: auto;
-  max-height: 46rem;
+  height: 100%;
+}
+
+/* One view fills the panel; both sit side by side. */
+.figures[data-view="front"],
+.figures[data-view="back"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fibre {
+  fill: none;
+  stroke: var(--dash-heat-gap);
+  stroke-width: 0.35;
+  stroke-opacity: 0.5;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+g[data-dim="true"] {
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+/* Names beside the figure, each with a leader line to its muscle. */
+.leader line {
+  stroke: var(--dash-t3);
+  stroke-width: 0.4;
+}
+
+.leader circle {
+  fill: var(--dash-t1);
+}
+
+.leader[data-hot="true"] line {
+  stroke: var(--dash-t1);
+  stroke-width: 0.8;
+}
+
+.label {
+  position: absolute;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.label[data-side="left"] {
+  transform: translate(-100%, -50%);
+}
+
+.label[data-side="right"] {
+  transform: translate(0, -50%);
+}
+
+.label[data-hot="true"] {
+  color: var(--dash-t1);
+  font-weight: 700;
+}
+
+.label[data-dim="true"] {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* The tools above the figure: view, zoom, names, group chips. */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.groupChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chipButton {
+  composes: option from '../../../assets/styles/dashboard-controls.module.css';
+  border: 1px solid var(--dash-line);
+  border-radius: var(--radius-pill);
+}
+
+.chipOn {
+  composes: optionOn from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.names {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .names {
+    display: inline-flex;
+  }
+}
+
+.itemDim {
+  opacity: 0.4;
 }
 
 .caption {
@@ -94,21 +208,21 @@
 .edge {
   fill: var(--dash-heat-outline);
   stroke: var(--dash-heat-outline);
-  stroke-width: 3.8;
+  stroke-width: 2.4;
   stroke-linejoin: round;
 }
 
 .ground {
   fill: var(--dash-heat-gap);
   stroke: var(--dash-heat-gap);
-  stroke-width: 2.6;
+  stroke-width: 1;
   stroke-linejoin: round;
 }
 
 .part {
   fill: var(--dash-heat-none);
   stroke: var(--dash-heat-gap);
-  stroke-width: 0.6;
+  stroke-width: 0.7;
   stroke-linejoin: round;
 }
 
@@ -116,16 +230,13 @@
 .muscle {
   fill: var(--dash-heat-none);
   stroke: var(--dash-heat-dash);
-  stroke-width: 0.55;
-  stroke-dasharray: 1.6 1.2;
+  stroke-width: 0.5;
+  stroke-dasharray: 1.2 0.9;
   stroke-linejoin: round;
   cursor: pointer;
   transition:
     fill 120ms,
-    transform 120ms,
     filter 120ms;
-  transform-box: fill-box;
-  transform-origin: center;
 }
 
 .muscle:not([data-level="0"]) {
@@ -180,7 +291,6 @@
   stroke-width: 1.1;
   stroke-dasharray: none;
   filter: brightness(1.22) drop-shadow(0 0 1.2px var(--dash-t1));
-  transform: scale(1.035);
 }
 
 .muscle[data-selected="true"] {
@@ -188,7 +298,6 @@
   stroke-width: 1.7;
   stroke-dasharray: none;
   filter: drop-shadow(0 0 2.4px var(--dash-accent)) drop-shadow(0 0 0.8px var(--dash-accent));
-  transform: scale(1.03);
 }
 
 .muscle[data-selected="true"][data-hot="true"] {
@@ -217,6 +326,7 @@
   white-space: nowrap;
   pointer-events: none;
   transform: translate(-50%, -130%);
+  z-index: 1;
 }
 
 /* The legend: the steps in words beside their colours. */

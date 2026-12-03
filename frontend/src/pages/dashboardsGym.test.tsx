@@ -249,7 +249,7 @@ describe('the Gym page: what it shows', () => {
     expect(map.getByRole('button', { name: /Triceps.*1 sets/ })).toBeInTheDocument();
     expect(map.getByRole('button', { name: /Quads.*0 sets/ })).toBeInTheDocument();
     const shapes = Array.from(container.querySelectorAll('[data-muscle]'));
-    expect(new Set(shapes.map((shape) => shape.getAttribute('data-muscle'))).size).toBe(17);
+    expect(new Set(shapes.map((shape) => shape.getAttribute('data-muscle'))).size).toBe(25);
     expect(container.querySelectorAll('svg[aria-hidden="true"]').length).toBeGreaterThanOrEqual(2);
     // Chest: 5 half-sets is the first step of the load scale; quads: none, the calm neutral (level 0, no colour of its own on the element: the style gives it a dashed edge).
     expect(shapes.find((shape) => shape.getAttribute('data-muscle') === 'chest')).toHaveAttribute('data-level', '1');
@@ -260,6 +260,76 @@ describe('the Gym page: what it shows', () => {
     const legend = map.getByRole('list', { name: 'Scale' });
     expect(within(legend).getByText('none')).toBeInTheDocument();
     expect(within(legend).getByText('15+')).toBeInTheDocument();
+  });
+
+  it('draws a muscle as several parts on both sides, and every part of one muscle lights together', async () => {
+    const user = userEvent.setup();
+    const { container } = (() => {
+      setup();
+      return renderAt(PATH);
+    })();
+    const map = await panel('Body map');
+    await map.findByRole('button', { name: /Chest/ });
+    // Several paths per muscle (parts and both sides), more than one per view for the big ones.
+    expect(container.querySelectorAll('[data-muscle="quads"]').length).toBeGreaterThanOrEqual(8);
+    expect(container.querySelectorAll('[data-muscle="traps"]').length).toBeGreaterThanOrEqual(8);
+    expect(container.querySelectorAll('[data-muscle="upper_chest"]').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll('[data-muscle="shins"]').length).toBeGreaterThanOrEqual(2);
+    await user.hover(map.getByRole('button', { name: /Quads/ }));
+    const hot = Array.from(container.querySelectorAll('[data-muscle="quads"]'));
+    expect(hot.every((path) => path.getAttribute('data-hot') === 'true')).toBe(true);
+    // The new muscles are listed too.
+    for (const name of ['Upper chest', 'Rotator cuff', 'Neck', 'Traps', 'Serratus', 'Hip flexors', 'Abductors', 'Shins']) {
+      expect(map.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();
+    }
+  });
+
+  it('shows one view at a time, zooms, and dims the muscles outside a chosen group', async () => {
+    const user = userEvent.setup();
+    const { container } = (() => {
+      setup();
+      return renderAt(PATH);
+    })();
+    const map = await panel('Body map');
+    await map.findByRole('button', { name: /Chest/ });
+    expect(container.querySelectorAll('[data-view="front"]').length).toBeGreaterThan(0);
+    await user.click(within(map.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Back' }));
+    expect(container.querySelector('div[data-view="front"]')).toBeNull();
+    expect(container.querySelector('[data-muscle="rotator_cuff"]')).not.toBeNull();
+    expect(container.querySelector('[data-muscle="shins"]')).toBeNull();
+    await user.click(map.getByRole('button', { name: 'Front' }));
+    expect(container.querySelector('[data-muscle="shins"]')).not.toBeNull();
+    await user.click(map.getByRole('button', { name: 'Both' }));
+
+    const svg = () => container.querySelector('svg[viewBox]') as SVGSVGElement;
+    expect(svg().getAttribute('viewBox')).toBe('0.00 0.00 200.00 420.00');
+    await user.click(map.getByRole('button', { name: 'Zoom in' }));
+    expect(svg().getAttribute('viewBox')).toBe('33.33 70.00 133.33 280.00');
+    await user.click(map.getByRole('button', { name: 'Reset' }));
+    expect(svg().getAttribute('viewBox')).toBe('0.00 0.00 200.00 420.00');
+
+    const chips = map.getByRole('group', { name: 'Muscle group' });
+    await user.click(within(chips).getByRole('button', { name: 'Legs' }));
+    expect(within(chips).getByRole('button', { name: 'Legs' })).toHaveAttribute('aria-pressed', 'true');
+    expect((container.querySelector('[data-muscle="quads"]') as Element).parentElement).toHaveAttribute('data-dim', 'false');
+    expect((container.querySelector('[data-muscle="chest"]') as Element).parentElement).toHaveAttribute('data-dim', 'true');
+    await user.click(within(chips).getByRole('button', { name: 'All' }));
+    expect((container.querySelector('[data-muscle="chest"]') as Element).parentElement).toHaveAttribute('data-dim', 'false');
+  });
+
+  it('names the muscles beside the figure with leader lines when asked', async () => {
+    const user = userEvent.setup();
+    const { container } = (() => {
+      setup();
+      return renderAt(PATH);
+    })();
+    const map = await panel('Body map');
+    await map.findByRole('button', { name: /Chest/ });
+    expect(container.querySelectorAll('line').length).toBe(0);
+    await user.click(map.getByRole('button', { name: 'Names' }));
+    // One leader per muscle of each view.
+    expect(container.querySelectorAll('line').length).toBeGreaterThanOrEqual(25);
+    expect(container.querySelector('svg[viewBox]')?.getAttribute('viewBox')).toBe('-70.00 0.00 340.00 420.00');
   });
 
   it('switches to the days since each muscle was trained, with its own scale', async () => {
@@ -346,7 +416,7 @@ describe('the Gym page: what it shows', () => {
     expect(await week.findByText('workouts')).toBeInTheDocument();
     expect(tile(/^workouts$/)).toHaveTextContent('2');
     expect(tile(/^work sets$/)).toHaveTextContent('19');
-    expect(tile(/muscles hit of 17/)).toHaveTextContent('3');
+    expect(tile(/muscles hit of 25/)).toHaveTextContent('3');
     expect(tile(/neglected 7\+ days/)).toHaveTextContent('1');
     expect(week.getByText('Quads: never')).toBeInTheDocument();
     expect(week.getByText(/^\d+ \w+ - \d+ \w+$/)).toHaveTextContent('23 Nov - 29 Nov');
