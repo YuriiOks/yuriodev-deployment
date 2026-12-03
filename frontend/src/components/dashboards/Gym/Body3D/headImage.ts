@@ -16,6 +16,8 @@ export interface HeadImage extends PictureShape {
 
 /** What `loadHeadImage` needs from the browser: swapped for fakes in tests. */
 export interface HeadImageDeps {
+  /** Waits this many milliseconds (a retry's pause). */
+  readonly sleep?: (ms: number) => Promise<void>;
   readonly fetchImage: (url: string, signal?: AbortSignal) => Promise<Blob>;
   /** Draws the blob on a canvas no larger than `maxSide` and gives the canvas and its RGBA pixels. */
   readonly rasterise: (blob: Blob, maxSide: number) => Promise<{ readonly canvas: HTMLCanvasElement; readonly data: ArrayLike<number>; readonly width: number; readonly height: number }>;
@@ -48,6 +50,26 @@ async function rasterise(blob: Blob, maxSide: number) {
 }
 
 const DEFAULT_DEPS: HeadImageDeps = { fetchImage, rasterise };
+
+/** How long to wait before the one retry of a failed fetch or decode. */
+export const RETRY_PAUSE_MS = 1500;
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+/**
+ * `loadHeadImage`, retried once after a short pause when the fetch or the decoding fails (a busy server, a dropped connection); an abort
+ * is never retried. Rejects with the second failure.
+ */
+export async function loadHeadImageWithRetry(url: string, placement: Placement, shape: PictureShape, signal?: AbortSignal, deps: HeadImageDeps = DEFAULT_DEPS): Promise<HeadImage> {
+  try {
+    return await loadHeadImage(url, placement, shape, signal, deps);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    await (deps.sleep ?? pause)(RETRY_PAUSE_MS);
+    if (signal?.aborted) throw error;
+    return loadHeadImage(url, placement, shape, signal, deps);
+  }
+}
 
 /** Fetches and decodes one head picture. Rejects when the picture cannot be read: the caller then shows the model as it is. */
 export async function loadHeadImage(url: string, placement: Placement, shape: PictureShape, signal?: AbortSignal, deps: HeadImageDeps = DEFAULT_DEPS): Promise<HeadImage> {

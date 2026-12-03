@@ -47,9 +47,9 @@ export const HEAD_MAPPING = {
   cutoutView: { from: 0.94, to: 0.985 },
   /**
    * Where the surface turns away from a picture's axis (the dot product of its normal with the axis, from `from` to `to`) the picture
-   * gives way to the edge colour of the row, so its outline is not smeared across the sides of the dome.
+   * gives way to the edge colour of the row, so its outline is not smeared across the sides of the dome; while the camera looks along the axis (the dot product of the direction to the camera with it, from `viewFrom` to `viewTo`) the whole picture shows instead.
    */
-  graze: { from: 0.1, to: 0.35 },
+  graze: { from: 0.55, to: 0.85, viewFrom: 0.9, viewTo: 0.985 },
   /** Lighting of the flat illustration: the darkest and the brightest factor, by how much the surface faces the camera. */
   shade: { min: 0.78, max: 1 },
   /**
@@ -57,6 +57,13 @@ export const HEAD_MAPPING = {
    * skull (the chin) so the jaw bone does not poke out below the picture; an ellipsoid is rounder.
    */
   squareness: 2.6,
+  /**
+   * The edge colour of the head that fills the sides (row by row, bottom to top of the head) is taken from the hair and beard only:
+   * a pixel counts when its brightness is between `minLuma` and `maxLuma` (not a dark outline, not near-white) and within
+   * `maxDistance` (RGB) of the picture's dominant hair colour. The rows are then blurred vertically over `blur` of the head's height,
+   * so the side is one soft gradient, not bands.
+   */
+  rowFill: { minLuma: 45, maxLuma: 225, maxDistance: 110, blur: 0.15 },
   /** The longest side of the texture in pixels (a larger picture is scaled down before it goes to the GPU). */
   maxTexture: 1024,
 } as const;
@@ -233,11 +240,21 @@ export function opaqueBounds(data: ArrayLike<number>, width: number, height: num
 
 /**
  * The colour at the outer edge of the head in each row of a picture, bottom row first (a 1 x height RGBA strip, the order a
- * texture wants): the average of the opaque pixels in the outer quarter of the row's opaque span on each side (hair high,
- * beard or skin lower). A row with nothing opaque takes the nearest row above that has something, or `fallback`.
+ * texture wants), for filling the sides of the dome where no picture shows. Per row it is the average of the hair and beard
+ * pixels in the outer quarter of the row's opaque span on each side (see HEAD_MAPPING.rowFill: dark outlines, near-white and
+ * pixels far from the dominant hair colour `hair` are left out); a row with no such pixel takes the nearest row that has some,
+ * or `hair`. The rows are then blurred vertically over a fraction of the head's height, so the result is a soft gradient from
+ * hair to beard with no bands.
  */
-export function rowEdgeColours(data: ArrayLike<number>, width: number, height: number, fallback: Rgb): Uint8Array {
+export function rowEdgeColours(data: ArrayLike<number>, width: number, height: number, hair: Rgb): Uint8Array {
+  const f = HEAD_MAPPING.rowFill;
+  const near = (r: number, g: number, b: number): boolean => {
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    return luma >= f.minLuma && luma <= f.maxLuma && Math.hypot(r - hair[0], g - hair[1], b - hair[2]) <= f.maxDistance;
+  };
   const rows: (Rgb | null)[] = [];
+  let top = height;
+  let bottom = -1;
   for (let y = 0; y < height; y += 1) {
     let first = -1;
     let last = -1;
@@ -251,6 +268,8 @@ export function rowEdgeColours(data: ArrayLike<number>, width: number, height: n
       rows.push(null);
       continue;
     }
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
     const edge = Math.max(1, Math.round((last - first + 1) * 0.25));
     let r = 0;
     let g = 0;
@@ -259,7 +278,7 @@ export function rowEdgeColours(data: ArrayLike<number>, width: number, height: n
     for (let x = first; x <= last; x += 1) {
       if (x >= first + edge && x <= last - edge) continue;
       const at = (y * width + x) * 4;
-      if (data[at + 3] > 127) {
+      if (data[at + 3] > 127 && near(data[at], data[at + 1], data[at + 2])) {
         r += data[at];
         g += data[at + 1];
         b += data[at + 2];
@@ -268,16 +287,41 @@ export function rowEdgeColours(data: ArrayLike<number>, width: number, height: n
     }
     rows.push(n > 0 ? [r / n, g / n, b / n] : null);
   }
-  const out = new Uint8Array(height * 4);
-  let carry: Rgb = fallback;
+  // Rows with nothing usable take the nearest row above that has something, then the nearest below, then the hair colour.
+  const filled: Rgb[] = [];
   for (let y = 0; y < height; y += 1) {
-    const colour = rows[y] ?? carry;
-    carry = colour;
+    let found: Rgb | null = rows[y];
+    for (let d = 1; found === null && (y - d >= 0 || y + d < height); d += 1) found = rows[y - d] ?? rows[y + d] ?? null;
+    filled.push(found ?? hair);
+  }
+  // A box blur twice (a soft triangle) over a fraction of the head's height, the ends held at their own colour.
+  const span = bottom >= top ? bottom - top + 1 : height;
+  const radius = Math.max(0, Math.round((span * f.blur) / 4));
+  let current: Rgb[] = filled;
+  for (let pass = 0; pass < 2 && radius > 0; pass += 1) {
+    const source = current;
+    current = source.map((_, y) => {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      for (let k = -radius; k <= radius; k += 1) {
+        const c = source[Math.min(height - 1, Math.max(0, y + k))];
+        r += c[0];
+        g += c[1];
+        b += c[2];
+      }
+      const n = radius * 2 + 1;
+      return [r / n, g / n, b / n] as Rgb;
+    });
+  }
+  const out = new Uint8Array(height * 4);
+  for (let y = 0; y < height; y += 1) {
+    const colour = current[y];
     // Bottom row first.
     const at = (height - 1 - y) * 4;
-    out[at] = colour[0];
-    out[at + 1] = colour[1];
-    out[at + 2] = colour[2];
+    out[at] = Math.round(colour[0]);
+    out[at + 1] = Math.round(colour[1]);
+    out[at + 2] = Math.round(colour[2]);
     out[at + 3] = 255;
   }
   return out;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchImage, loadHeadImage, type HeadImageDeps } from './headImage';
+import { fetchImage, loadHeadImage, loadHeadImageWithRetry, RETRY_PAUSE_MS, type HeadImageDeps } from './headImage';
 
 // Invented: a 2 x 2 grid stands in for the picture, and the fetch and the decoding are fakes.
 
@@ -51,5 +51,38 @@ describe('fetchImage', () => {
   it('rejects on an HTTP error', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 }));
     await expect(fetchImage('/p')).rejects.toThrow('HTTP 404');
+  });
+});
+
+describe('loadHeadImageWithRetry', () => {
+  it('retries once after a pause when the fetch fails, and gives the picture from the second try', async () => {
+    let calls = 0;
+    const waits: number[] = [];
+    const image = await loadHeadImageWithRetry('/p', placement, shape, undefined, deps({ sleep: async (ms) => void waits.push(ms), fetchImage: async () => (++calls === 1 ? Promise.reject(new Error('busy')) : new Blob(['x'])) }));
+    expect(calls).toBe(2);
+    expect(waits).toEqual([RETRY_PAUSE_MS]);
+    expect(image.cutout).toBe(true);
+  });
+
+  it('retries a failed decode too', async () => {
+    let decodes = 0;
+    const ok = deps().rasterise;
+    await loadHeadImageWithRetry('/p', placement, shape, undefined, deps({ sleep: async () => {}, rasterise: async (blob, max) => (++decodes === 1 ? Promise.reject(new Error('bad')) : ok(blob, max)) }));
+    expect(decodes).toBe(2);
+  });
+
+  it('gives up after the one retry, with the second failure', async () => {
+    let calls = 0;
+    await expect(loadHeadImageWithRetry('/p', placement, shape, undefined, deps({ sleep: async () => {}, fetchImage: async () => Promise.reject(new Error(`down ${++calls}`)) }))).rejects.toThrow('down 2');
+    expect(calls).toBe(2);
+  });
+
+  it('never retries an abort', async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    await expect(
+      loadHeadImageWithRetry('/p', placement, shape, controller.signal, deps({ sleep: async () => {}, fetchImage: async () => { calls += 1; controller.abort(); return Promise.reject(new Error('aborted')); } })),
+    ).rejects.toThrow('aborted');
+    expect(calls).toBe(1);
   });
 });

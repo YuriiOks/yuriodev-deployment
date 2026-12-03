@@ -18,6 +18,8 @@ export interface GymBodyProps {
   readonly onSelect: (muscle: MuscleId) => void;
   /** The owner's pictures for the heads of the front and back figures (2D only); none keeps the drawn head. */
   readonly headPhotos?: HeadPhotos3D | null;
+  /** True while the page has not heard which head pictures exist (the 3D view keeps the head free of bone until it does). */
+  readonly headPending?: boolean;
 }
 
 const LEVELS = [1, 2, 3, 4, 5] as const;
@@ -31,7 +33,7 @@ const initialView = (): MapView => (typeof window !== 'undefined' && typeof wind
 const Body3D = lazy(() => import('./Body3D/Body3D'));
 
 /** The body map panel: front and back figures coloured by this week's load or by the days since, a switch between the two, the legend, and the same figures as a list (the keyboard's and the screen reader's way in). */
-const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhotos = null }) => {
+const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhotos = null, headPending = false }) => {
   const { t, lang } = useDashboardLang();
   const m = t.gym.map;
   const s3 = STRINGS_3D[lang];
@@ -139,7 +141,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
           <>
             {dim === '3d' ? (
               <Suspense fallback={<p className={styles.note}>{s3.loading}</p>}>
-                <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} group={group} headPhotos={headPhotos} onHover={setHovered} onSelect={onSelect} tip={tip} />
+                <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} group={group} headPhotos={headPhotos} headPending={headPending} onHover={setHovered} onSelect={onSelect} tip={tip} />
               </Suspense>
             ) : (
               <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} headPhotos={headPhotos} />

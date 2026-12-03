@@ -153,92 +153,71 @@ describe('hairColour', () => {
   });
 });
 
-describe('rowEdgeColours', () => {
-  // 8 wide, 4 tall: the rows are hair (dark) at the top, then a beard row, with a light face in the middle columns.
-  const data = grid(8, 4, (x, y) => {
-    const middle = x >= 2 && x <= 5;
-    if (y === 0) return [60, 40, 30, 255];
-    if (y === 3) return [0, 0, 0, 0];
-    return middle ? [240, 200, 160, 255] : y === 1 ? [60, 40, 30, 255] : [120, 80, 50, 255];
+describe('rowEdgeColours: a smooth fill from the hair only', () => {
+  const HAIR: [number, number, number] = [74, 52, 38];
+  /** A head 40 wide and 100 tall whose outer edge alternates, row by row, hair / dark outline / near-white / grey / skin ear (as a real illustration's edge does). */
+  const striped = grid(40, 100, (x, y) => {
+    const inside = x >= 4 && x < 36 && y >= 5 && y < 95;
+    if (!inside) return [0, 0, 0, 0];
+    const outer = x < 12 || x >= 28;
+    if (!outer) return [236, 190, 150, 255];
+    switch (y % 4) {
+      case 0:
+        return [74, 52, 38, 255];
+      case 1:
+        return [20, 14, 10, 255];
+      case 2:
+        return [250, 250, 250, 255];
+      default:
+        return [150, 150, 150, 255];
+    }
   });
-  const rows = rowEdgeColours(data, 8, 4, [1, 2, 3]);
+  const rows = rowEdgeColours(striped, 40, 100, HAIR);
+  const texel = (y: number) => Array.from(rows.slice((99 - y) * 4, (99 - y) * 4 + 3));
 
-  it('gives one RGBA texel per row, bottom row first', () => {
-    expect(rows.length).toBe(16);
-    // Picture row 0 (hair) is the last texel; picture row 2 (beard-coloured edge) is the second.
-    expect(Array.from(rows.slice(12, 16))).toEqual([60, 40, 30, 255]);
-    expect(Array.from(rows.slice(4, 8))).toEqual([120, 80, 50, 255]);
+  it('gives one RGBA texel per row, bottom row first, opaque', () => {
+    expect(rows.length).toBe(400);
+    expect(rows[3]).toBe(255);
   });
 
-  it('takes the colour of the head\'s outer edge, not of the face between', () => {
-    expect(Array.from(rows.slice(8, 12))).toEqual([60, 40, 30, 255]);
+  it('ignores outline, near-white and grey pixels, so every row is the hair colour', () => {
+    for (let y = 8; y < 92; y += 1) {
+      const [r, g, b] = texel(y);
+      expect(Math.abs(r - 74)).toBeLessThanOrEqual(3);
+      expect(Math.abs(g - 52)).toBeLessThanOrEqual(3);
+      expect(Math.abs(b - 38)).toBeLessThanOrEqual(3);
+    }
   });
 
-  it('gives an empty row the colour of the row above it', () => {
-    expect(Array.from(rows.slice(0, 4))).toEqual([120, 80, 50, 255]);
+  it('has no bands: neighbouring rows never differ by more than a few levels, whatever the picture does from row to row', () => {
+    const noisy = grid(40, 100, (x, y) => {
+      if (x < 4 || x >= 36 || y < 5 || y >= 95) return [0, 0, 0, 0];
+      if (!(x < 12 || x >= 28)) return [236, 190, 150, 255];
+      // Hair rows that really differ: brown, then a lighter brown, row by row.
+      return y % 2 === 0 ? [74, 52, 38, 255] : [110, 80, 60, 255];
+    });
+    const smooth = rowEdgeColours(noisy, 40, 100, HAIR);
+    let worst = 0;
+    for (let y = 1; y < 100; y += 1) worst = Math.max(worst, Math.abs(smooth[y * 4] - smooth[(y - 1) * 4]));
+    expect(worst).toBeLessThanOrEqual(3);
   });
 
-  it('falls back when nothing at all is opaque', () => {
+  it('blends a hair top into a beard bottom over the head\'s height instead of stepping', () => {
+    const beard = grid(40, 100, (x, y) => {
+      if (x < 4 || x >= 36 || y < 5 || y >= 95) return [0, 0, 0, 0];
+      if (!(x < 12 || x >= 28)) return [236, 190, 150, 255];
+      return y < 50 ? [74, 52, 38, 255] : [110, 80, 60, 255];
+    });
+    const smooth = rowEdgeColours(beard, 40, 100, HAIR);
+    const red = (y: number) => smooth[(99 - y) * 4];
+    expect(red(20)).toBeLessThan(red(80));
+    // The step is spread over several rows, not one.
+    expect(Math.abs(red(51) - red(48))).toBeLessThan(36 * 0.6);
+  });
+
+  it('falls back to the hair colour for a row with nothing usable, and when nothing at all is opaque', () => {
     expect(Array.from(rowEdgeColours(grid(2, 2, () => [9, 9, 9, 0]), 2, 2, [7, 8, 9]).slice(0, 4))).toEqual([7, 8, 9, 255]);
-  });
-});
-
-describe('pictureWeights: one picture at a time, by azimuth alone', () => {
-  const nonZero = (w: { front: number; side: number; back: number }) => [w.front, w.side, w.back].filter((x) => x > 1e-9).length;
-  const band = HEAD_MAPPING.azimuth.band / 2;
-
-  it('shows exactly one picture outside the bands, on both sides of the head (with a side picture)', () => {
-    const outside: [number, 'front' | 'side' | 'back'][] = [
-      [0, 'front'],
-      [20, 'front'],
-      [45 - band, 'front'],
-      [45 + band, 'side'],
-      [60, 'side'],
-      [90, 'side'],
-      [120, 'side'],
-      [135 - band, 'side'],
-      [135 + band, 'back'],
-      [160, 'back'],
-      [180, 'back'],
-    ];
-    for (const [azimuth, picture] of outside) {
-      for (const sign of [1, -1]) {
-        const w = pictureWeights(sign * azimuth, true);
-        expect(nonZero(w), `${sign * azimuth} degrees`).toBe(1);
-        expect(w[picture], `${sign * azimuth} degrees`).toBe(1);
-      }
-    }
-  });
-
-  it('gives the front picture until 90 degrees and the back one beyond, with no side picture, with one dissolve at 90', () => {
-    for (const sign of [1, -1]) {
-      expect(pictureWeights(sign * 0, false)).toEqual({ front: 1, side: 0, back: 0 });
-      expect(pictureWeights(sign * 60, false)).toEqual({ front: 1, side: 0, back: 0 });
-      expect(pictureWeights(sign * 90 + sign * band + 0.001, false).back).toBeCloseTo(1, 3);
-      expect(pictureWeights(sign * 135, false)).toEqual({ front: 0, side: 0, back: 1 });
-      expect(pictureWeights(sign * 180, false)).toEqual({ front: 0, side: 0, back: 1 });
-    }
-    const mid = pictureWeights(90, false);
-    expect(mid.front).toBeCloseTo(0.5, 9);
-    expect(mid.back).toBeCloseTo(0.5, 9);
-  });
-
-  it('dissolves across a boundary only inside its band, and the weights always add up to 1', () => {
-    expect(pictureWeights(45, true).front).toBeCloseTo(0.5, 9);
-    expect(pictureWeights(45, true).side).toBeCloseTo(0.5, 9);
-    expect(pictureWeights(135, true).side).toBeCloseTo(0.5, 9);
-    expect(pictureWeights(135, true).back).toBeCloseTo(0.5, 9);
-    for (let azimuth = -180; azimuth <= 180; azimuth += 3) {
-      for (const hasSide of [true, false]) {
-        const w = pictureWeights(azimuth, hasSide);
-        expect(w.front + w.side + w.back).toBeCloseTo(1, 9);
-        expect(nonZero(w)).toBeLessThanOrEqual(2);
-      }
-    }
-  });
-
-  it('is the same for a camera turned round the circle once more, and is symmetric', () => {
-    expect(pictureWeights(50 + 360, true)).toEqual(pictureWeights(50, true));
-    expect(pictureWeights(-50, true)).toEqual(pictureWeights(50, true));
+    const whiteOnly = grid(20, 10, () => [250, 250, 250, 255]);
+    expect(Array.from(rowEdgeColours(whiteOnly, 20, 10, HAIR).slice(0, 4))).toEqual([74, 52, 38, 255]);
   });
 });

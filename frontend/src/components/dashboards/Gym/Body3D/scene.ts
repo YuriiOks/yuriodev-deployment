@@ -39,6 +39,8 @@ export interface BodyScene {
   /** The muscle ids that stay in colour; every other muscle fades (the chosen group). Null: none fade. */
   /** Puts the owner's head pictures on the head, or takes them off (all null): the model is then as it was. The scene keeps the images only until the next call. */
   setHeadPictures(images: HeadImages): void;
+  /** While the pictures are expected: hides the skull and face muscles (and any dome) so no bare bone shows before they arrive. */
+  setHeadPending(pending: boolean): void;
   setFocus(ids: ReadonlySet<string> | null): void;
   setSelected(id: string | null): void;
   /** The muscle lit from outside the canvas (the list beside the map). The pointer's own hover is kept apart. */
@@ -472,6 +474,15 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       levels = nextLevels;
       mode = nextMode;
       applyLooks();
+    },
+    setHeadPending(pending) {
+      if (pending && head) {
+        scene.remove(head.mesh);
+        head.dispose();
+        head = null;
+      }
+      for (const mesh of meshes) if (isHeadNode(mesh.name)) mesh.visible = !pending;
+      requestRender();
     },
     setHeadPictures(images) {
       if (head) {
