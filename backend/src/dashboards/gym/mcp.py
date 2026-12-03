@@ -116,10 +116,11 @@ def register(server: MCPServer[Any], scope: Scope, zone: ZoneInfo) -> None:
     ) -> str:
         """Add an exercise to the catalogue. The id is made from the name. equipment is machine,
         dumbbell, barbell, cable, bodyweight or other; per_side is true when the weight is per
-        hand or side. primary and secondary list the muscles worked (chest, front_delts,
-        side_delts, rear_delts, triceps, biceps, forearms, lats, upper_back, lower_back, abs,
-        obliques, glutes, quads, hamstrings, calves, adductors). bar_kg is the bar's or lever's
-        own weight, added once to a per-side load. Fails when the id exists."""
+        hand or side. primary and secondary list the muscles worked (chest, upper_chest,
+        front_delts, side_delts, rear_delts, rotator_cuff, triceps, biceps, forearms, neck, traps,
+        lats, upper_back (rhomboids, mid back), lower_back, abs, serratus, obliques, hip_flexors,
+        glutes, abductors, quads, adductors, hamstrings, calves, shins). bar_kg is the bar's or
+        lever's own weight, added once to a per-side load. Fails when the id exists."""
         refs = [{"muscle": m, "role": "primary"} for m in primary or []]
         refs += [{"muscle": m, "role": "secondary"} for m in secondary or []]
         fields = {

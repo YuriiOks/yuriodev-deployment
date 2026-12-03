@@ -199,7 +199,7 @@ async def test_exercises_are_added_listed_and_archived_ones_hidden(db_url, make_
     assert {"chest-press-machine", "smith-machine-squat"} <= ids
     assert "smith-machine-squat" not in {e["id"] for e in hidden["exercises"]}
     assert "smith-machine-squat" in {e["id"] for e in shown["exercises"]}
-    assert len(before["muscles"]) == 17
+    assert len(before["muscles"]) == 25
     assert before["muscles"][0] == {"id": "chest", "group": "chest"}
 
 

@@ -31,10 +31,10 @@ async def test_the_starter_catalogue_comes_with_the_migration(db_url, make_dashb
         answer = (await client.get(f"{BASE}/exercises")).json()
 
     by_id = {e["id"]: e for e in answer["exercises"]}
-    assert len(by_id) == len(seed_ids()) >= 40
+    assert len(by_id) == len(seed_ids()) >= 51
     assert set(FIVE) <= set(by_id)
     assert [m["id"] for m in answer["muscles"]] == list(MUSCLES)
-    assert answer["muscles"][1] == {"id": "front_delts", "group": "shoulders"}
+    assert answer["muscles"][1] == {"id": "upper_chest", "group": "chest"}
     press = by_id["chest-press-machine"]
     assert (press["name"], press["equipment"], press["per_side"], press["archived"]) == (
         "Chest press machine",
@@ -51,6 +51,65 @@ async def test_the_starter_catalogue_comes_with_the_migration(db_url, make_dashb
     assert by_id["triceps-dips"]["equipment"] == "bodyweight"
     for exercise in answer["exercises"]:
         assert exercise["muscles"], exercise["id"]  # every starter exercise works something
+
+
+async def test_the_new_muscles_are_trained_by_the_remapped_and_added_catalogue(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as client:
+        answer = (await client.get(f"{BASE}/exercises")).json()
+
+    by_id = {e["id"]: e for e in answer["exercises"]}
+
+    def roles(slug):
+        return {(m["muscle"], m["role"]) for m in by_id[slug]["muscles"]}
+
+    assert ("upper_chest", "primary") in roles("incline-dumbbell-press")
+    assert ("chest", "secondary") in roles("incline-dumbbell-press")
+    assert ("rotator_cuff", "primary") in roles("face-pull")
+    assert ("hip_flexors", "primary") in roles("hanging-leg-raise")
+    assert ("traps", "secondary") in roles("deadlift")
+    assert ("serratus", "primary") in roles("push-up-plus")
+    assert ("shins", "primary") in roles("tibialis-raise")
+    assert ("neck", "primary") in roles("neck-curl-plate")
+    assert ("abductors", "primary") in roles("cable-hip-abduction")
+    assert ("chest", "primary") in roles("chest-press-machine")  # untouched
+    worked = {m["muscle"] for e in answer["exercises"] for m in e["muscles"]}
+    assert worked == set(MUSCLES)  # every muscle is trained by something in the catalogue
+
+
+async def test_the_new_muscles_are_accepted_and_listed_in_the_summary(
+    db_url, make_dashboards_app
+):
+    app = make_dashboards_app(db_url)
+    new = ["upper_chest", "serratus", "neck", "traps", "rotator_cuff", "hip_flexors"]
+    new += ["abductors", "shins"]
+    async with running(app, AUTH) as client:
+        made = await client.post(
+            f"{BASE}/exercises",
+            json={
+                "name": "All new muscles",
+                "muscles": [{"muscle": m, "role": "primary"} for m in new],
+            },
+        )
+        summary = (await client.get(f"{BASE}/summary")).json()
+        detail = await client.get(f"{BASE}/muscles/shins")
+
+    assert made.status_code == 201, made.text
+    listed = {m["id"]: m["group"] for m in summary["muscles"]}
+    assert {m: listed[m] for m in new} == {
+        "upper_chest": "chest",
+        "serratus": "core",
+        "neck": "back",
+        "traps": "back",
+        "rotator_cuff": "shoulders",
+        "hip_flexors": "legs",
+        "abductors": "legs",
+        "shins": "legs",
+    }
+    assert detail.status_code == 200
+    assert detail.json()["group"] == "legs"
 
 
 async def test_the_catalogue_can_grow_and_be_edited(db_url, make_dashboards_app):
