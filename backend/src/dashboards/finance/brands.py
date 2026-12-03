@@ -34,12 +34,12 @@ CARD_ONLY_ISSUERS = frozenset(
     {"aqua", "amex", "american-express", "barclaycard", "capital-one", "vanquis", "mbna"}
 )
 HEX = re.compile(r"#[0-9a-f]{6}")
+MIN_CONTRAST = 3.0
 
 
 def is_card_only(provider: str) -> bool:
     """True for a provider id of a card-only issuer (`aqua`, `capital-one`, `vanquis-bank`)."""
     return any(provider == name or provider.startswith(f"{name}-") for name in CARD_ONLY_ISSUERS)
-MIN_CONTRAST = 3.0
 
 
 @dataclass(frozen=True)
