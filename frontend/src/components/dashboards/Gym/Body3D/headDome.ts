@@ -1,10 +1,12 @@
 import { Color, DataTexture, CanvasTexture, LinearFilter, Mesh, SRGBColorSpace, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
 import type { Rgb } from './bodyColors';
 import type { HeadImage } from './headImage';
-import { HEAD_MAPPING, layoutHead, type Frame, type SkullBox } from './headMapping';
+import { HEAD_MAPPING, layoutHead, pictureWeights, type Frame, type SkullBox, type Vec3 } from './headMapping';
 
 // The head pictures on the model: a dome round the skull (a superellipsoid) that shows the front picture on its front, the back
-// picture on its rear and the side picture (a profile facing right) on both sides, each by planar projection along its axis and blended across the diagonals. The dome is sized from the silhouette of
+// picture on its rear and the side picture (a profile facing right) on both sides, each by planar projection along its axis. Exactly
+// one picture shows at a time, chosen by the camera's azimuth (pictureWeights: a short dissolve across each boundary), never blended
+// by position on the dome, so no second face appears beside the first. The dome is sized from the silhouette of
 // the front picture (see headMapping.ts), so the head has one height and width from every angle. Without a side picture the
 // sides take the colour of the head's outer edge in the same row of the front or back picture (hair high, beard lower). The
 // picture's own outline cuts the dome away only while the camera looks along that picture's axis, so it is a solid head from
@@ -13,6 +15,8 @@ import { HEAD_MAPPING, layoutHead, type Frame, type SkullBox } from './headMappi
 
 export interface HeadDome {
   readonly mesh: unknown;
+  /** Chooses the picture for a camera at `camera` (world position): call it before every render. Only the azimuth round the head matters. */
+  update(camera: Vec3): void;
   dispose(): void;
 }
 
@@ -55,7 +59,8 @@ uniform vec3 hairBack;
 uniform float hasFront;
 uniform float hasBack;
 uniform float hasSide;
-uniform float blendSharp;
+uniform vec3 uWeights;
+uniform vec2 uGraze;
 uniform vec2 shade;
 uniform vec2 cutoutView;
 varying vec3 vWorld;
@@ -85,13 +90,16 @@ void main() {
   vec3 fillF = hasFront > 0.5 ? texture2D(rowFront, vec2(0.5, clamp(vF, 0.0, 1.0))).rgb : hairFront;
   vec3 fillB = hasBack > 0.5 ? texture2D(rowBack, vec2(0.5, clamp(vB, 0.0, 1.0))).rgb : hairBack;
   vec3 fillZ = n.z >= 0.0 ? fillF : fillB;
-  vec3 cF = hasFront > 0.5 ? mix(fillF, tF.rgb, tF.a) : fillB;
-  vec3 cB = hasBack > 0.5 ? mix(fillB, tB.rgb, tB.a) : fillF;
-  vec3 cS = hasSide > 0.5 ? mix(fillZ, tS.rgb, tS.a) : fillZ;
-  float wf = pow(max(n.z, 0.0), blendSharp);
-  float wb = pow(max(-n.z, 0.0), blendSharp);
-  float ws = pow(abs(n.x), blendSharp);
-  vec3 colour = (wf * cF + wb * cB + ws * cS) / max(wf + wb + ws, 0.0001);
+  // Where the surface turns away from a picture's axis the picture would only smear (its outline stretched along the axis), so there
+  // the edge colour of the row shows instead.
+  float gF = smoothstep(uGraze.x, uGraze.y, max(n.z, 0.0));
+  float gB = smoothstep(uGraze.x, uGraze.y, max(-n.z, 0.0));
+  float gS = smoothstep(uGraze.x, uGraze.y, abs(n.x));
+  vec3 cF = hasFront > 0.5 ? mix(fillF, tF.rgb, tF.a * gF) : fillB;
+  vec3 cB = hasBack > 0.5 ? mix(fillB, tB.rgb, tB.a * gB) : fillF;
+  vec3 cS = hasSide > 0.5 ? mix(fillZ, tS.rgb, tS.a * gS) : fillZ;
+  // One picture at a time, chosen by the camera's azimuth (uWeights), each projected over the whole visible dome along its own axis.
+  vec3 colour = uWeights.x * cF + uWeights.y * cS + uWeights.z * cB;
 
   // The picture's outline cuts the dome away only while the camera looks along its axis.
   vec3 toCam = normalize(cameraPosition - vWorld);
@@ -162,7 +170,8 @@ export function createHeadDome(skull: SkullBox, images: HeadImages, maxAnisotrop
         hasFront: { value: images.front ? 1 : 0 },
         hasBack: { value: images.back ? 1 : 0 },
         hasSide: { value: images.side ? 1 : 0 },
-        blendSharp: { value: HEAD_MAPPING.blendSharp },
+        uWeights: { value: new Vector3(1, 0, 0) },
+        uGraze: { value: [HEAD_MAPPING.graze.from, HEAD_MAPPING.graze.to] },
         shade: { value: [HEAD_MAPPING.shade.min, HEAD_MAPPING.shade.max] },
         cutoutView: { value: [HEAD_MAPPING.cutoutView.from, HEAD_MAPPING.cutoutView.to] },
         uRadii: { value: new Vector3(dome.radii.x, dome.radii.y, dome.radii.z) },
@@ -187,8 +196,15 @@ export function createHeadDome(skull: SkullBox, images: HeadImages, maxAnisotrop
   const mesh = new Mesh(geometry, material);
   mesh.position.set(dome.centre.x, dome.centre.y, dome.centre.z);
   mesh.scale.set(dome.radii.x, dome.radii.y, dome.radii.z);
+  const weights = material.uniforms.uWeights.value;
+  const hasSide = images.side !== null;
   return {
     mesh,
+    update(camera) {
+      const azimuth = (Math.atan2(camera.x - dome.centre.x, camera.z - dome.centre.z) * 180) / Math.PI;
+      const w = pictureWeights(azimuth, hasSide);
+      weights.set(w.front, w.side, w.back);
+    },
     dispose() {
       for (const thing of owned) thing.dispose();
     },

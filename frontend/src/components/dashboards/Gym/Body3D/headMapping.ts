@@ -27,22 +27,29 @@ export const HEAD_MAPPING = {
   /** The dome never gets smaller than the skull times this (it must cover the skull and the face muscles). */
   coverage: 1.02,
   /**
-   * The dome's depth (front to back) is the skull's depth times this, so about 0.20 to 0.22 m, never more; a side picture may
-   * make it a little deeper, up to `maxDepthGrowth` times that.
+   * The dome's depth (front to back) is the skull's depth times this, so about 0.20 to 0.22 m, never more; a side picture is
+   * fitted to it.
    */
   depthFactor: 1.06,
-  maxDepthGrowth: 1.1,
   /**
-   * How sharply the three projections give way to each other, as the power of the surface normal's component along each axis.
-   * Higher is a narrower blend (at 45 degrees two neighbours weigh the same, whatever the power).
+   * Which picture is on the head is decided by the camera's azimuth round the vertical axis alone (looking from above or below
+   * changes nothing), never by the position on the dome: the front picture within `frontToSide` degrees of the front, the side
+   * picture between that and `sideToBack`, the back picture beyond. With no side picture the front gives way to the back at
+   * `frontToBack`. Across each boundary the incoming picture dissolves over the outgoing one inside a band `band` degrees wide,
+   * and outside the bands the other pictures leave no trace.
    */
-  blendSharp: 3,
+  azimuth: { frontToSide: 45, sideToBack: 135, frontToBack: 90, band: 10 },
   /**
    * The picture's own outline (its transparent parts cut the dome away) applies only while the camera looks along that picture's
    * axis: the dot product of the direction to the camera with the axis, from `from` (not at all) to `to` (fully). Turned away
    * from it the head is the solid dome, so it never gets holes from the side.
    */
   cutoutView: { from: 0.94, to: 0.985 },
+  /**
+   * Where the surface turns away from a picture's axis (the dot product of its normal with the axis, from `from` to `to`) the picture
+   * gives way to the edge colour of the row, so its outline is not smeared across the sides of the dome.
+   */
+  graze: { from: 0.1, to: 0.35 },
   /** Lighting of the flat illustration: the darkest and the brightest factor, by how much the surface faces the camera. */
   shade: { min: 0.78, max: 1 },
   /**
@@ -142,12 +149,14 @@ export function silhouetteBox(frame: Frame, bounds: Bounds | null): WorldBox {
   return { left: left + b.x0 * frame.width, right: left + b.x1 * frame.width, top: top - b.y0 * frame.height, bottom: top - b.y1 * frame.height };
 }
 
-/** A frame for a picture that is fitted to a given box: its silhouette gets the box's height and its centre. */
-function fittedFrame(shape: PictureShape, bounds: Bounds | null, target: WorldBox): Frame {
+/**
+ * A frame for a picture that is fitted to a given box: its silhouette gets exactly the box's height, width and centre, so the
+ * silhouette's edge lies on the dome's rim and the picture's own outline is never drawn across the dome.
+ */
+function fittedFrame(bounds: Bounds | null, target: WorldBox): Frame {
   const b = bounds ?? WHOLE;
-  const silhouetteFraction = Math.max(1e-3, b.y1 - b.y0);
-  const height = (target.top - target.bottom) / silhouetteFraction;
-  const width = shape.cutout ? (height * shape.width) / Math.max(1, shape.height) : (height * HEAD_MAPPING.ovalWidth) / HEAD_MAPPING.ovalHeight;
+  const height = (target.top - target.bottom) / Math.max(1e-3, b.y1 - b.y0);
+  const width = (target.right - target.left) / Math.max(1e-3, b.x1 - b.x0);
   const centreX = (target.left + target.right) / 2;
   const centreY = (target.top + target.bottom) / 2;
   return { cx: centreX - ((b.x0 + b.x1) / 2 - 0.5) * width, cy: centreY + ((b.y0 + b.y1) / 2 - 0.5) * height, width, height };
@@ -188,21 +197,17 @@ export function layoutHead(skull: SkullBox, pictures: HeadPictures): HeadLayout 
   const halfW = Math.max(box && !leadIsSide ? (box.right - box.left) / 2 : 0, skullHalf.x);
   const fit: WorldBox = { left: centreX - halfW, right: centreX + halfW, top: centreY + halfH, bottom: centreY - halfH };
 
-  const frameOf = (picture: PictureInfo | null, own: Frame | null, centreAcross: number): Frame | null => {
+  // The dome's depth is the skull's. Every other picture is fitted so its silhouette is exactly the dome's size (height, and width
+  // along its own axis: the dome's width for the back, its depth for the side), centred on the dome.
+  const halfD = skullHalf.z;
+  const frameOf = (picture: PictureInfo | null, own: Frame | null, centreAcross: number, halfAcross: number): Frame | null => {
     if (!picture) return null;
     if (own && picture === lead) return own;
-    return fittedFrame(picture, picture.bounds, { left: centreAcross, right: centreAcross, top: fit.top, bottom: fit.bottom });
+    return fittedFrame(picture.bounds, { left: centreAcross - halfAcross, right: centreAcross + halfAcross, top: fit.top, bottom: fit.bottom });
   };
-  const front = frameOf(pictures.front, leadFrame, centreX);
-  const back = frameOf(pictures.back, leadFrame, centreX);
-  const side = frameOf(pictures.side, leadFrame, skullCentreZ);
-
-  // The depth is the skull's; a side picture's own silhouette may make it a little deeper.
-  let halfD = skullHalf.z;
-  if (side) {
-    const sideBox = silhouetteBox(side, pictures.side?.bounds ?? null);
-    halfD = Math.min(skullHalf.z * m.maxDepthGrowth, Math.max(halfD, (sideBox.right - sideBox.left) / 2));
-  }
+  const front = frameOf(pictures.front, leadFrame, centreX, halfW);
+  const back = frameOf(pictures.back, leadFrame, centreX, halfW);
+  const side = frameOf(pictures.side, leadFrame, skullCentreZ, halfD);
   return { dome: { centre: { x: centreX, y: centreY, z: skullCentreZ }, radii: { x: halfW, y: halfH, z: halfD } }, front, back, side };
 }
 
@@ -311,4 +316,31 @@ export function hairColour(data: ArrayLike<number>, width: number, height: numbe
     }
   }
   return n === 0 ? null : [r / n, g / n, b / n];
+}
+
+export interface PictureWeights {
+  readonly front: number;
+  readonly side: number;
+  readonly back: number;
+}
+
+/**
+ * How much of each picture shows for a camera at `azimuthDegrees` round the head (0 in front of it, 90 at the person's left,
+ * -90 at the right, 180 behind): the weights are in 0..1 and add up to 1, and outside the narrow bands round the boundaries
+ * exactly one of them is not zero. The mirror image gives the same weights, so both sides of the head behave alike.
+ */
+export function pictureWeights(azimuthDegrees: number, hasSide: boolean): PictureWeights {
+  const m = HEAD_MAPPING.azimuth;
+  const a = Math.abs((((azimuthDegrees + 180) % 360) + 360) % 360 - 180);
+  const across = (edge: number): number => {
+    const t = Math.min(1, Math.max(0, (a - (edge - m.band / 2)) / m.band));
+    return t * t * (3 - 2 * t);
+  };
+  if (!hasSide) {
+    const back = across(m.frontToBack);
+    return { front: 1 - back, side: 0, back };
+  }
+  const toSide = across(m.frontToSide);
+  const toBack = across(m.sideToBack);
+  return { front: 1 - toSide, side: toSide * (1 - toBack), back: toBack };
 }
