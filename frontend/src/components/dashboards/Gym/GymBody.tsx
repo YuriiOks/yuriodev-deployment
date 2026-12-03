@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
@@ -9,6 +9,9 @@ import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
 import BodyMap from './BodyMap';
 import styles from './Body.module.css';
+
+/** three.js and the body mesh load only when the 3D view is opened. */
+const GymBody3D = lazy(() => import('./GymBody3D'));
 
 export interface GymBodyProps {
   readonly summary: Kept<GymSummary>;
@@ -23,6 +26,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
   const { t, lang } = useDashboardLang();
   const m = t.gym.map;
   const [mode, setMode] = useState<HeatMode>('load');
+  const [view, setView] = useState<'flat' | 'solid'>('flat');
   const [hovered, setHovered] = useState<MuscleId | null>(null);
   const muscles = summary.value?.muscles ?? [];
   const byId = new Map<MuscleId, MuscleSummary>(muscles.map((muscle) => [muscle.id, muscle]));
@@ -67,6 +71,14 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
             {m.recovery}
           </button>
         </div>
+        <div role="group" aria-label={m.viewLabel} className={styles.segment}>
+          <button type="button" className={`${styles.option} ${view === 'flat' ? styles.optionOn : ''}`} aria-pressed={view === 'flat'} onClick={() => setView('flat')}>
+            {m.flat}
+          </button>
+          <button type="button" className={`${styles.option} ${view === 'solid' ? styles.optionOn : ''}`} aria-pressed={view === 'solid'} onClick={() => setView('solid')}>
+            {m.solid}
+          </button>
+        </div>
         <span className={styles.note}>{mode === 'load' ? m.hintLoad : m.hintRecovery}</span>
       </div>
       <div className={styles.body}>
@@ -74,7 +86,13 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
         {summary.status === 'error' && <InlineError message={m.failed} onRetry={() => void summary.reload()} />}
         {summary.value && (
           <>
-            <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} frontLabel={m.front} backLabel={m.back} />
+            {view === 'flat' ? (
+              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} frontLabel={m.front} backLabel={m.back} />
+            ) : (
+              <Suspense fallback={<p className={styles.note}>{m.loading3d}</p>}>
+                <GymBody3D levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} />
+              </Suspense>
+            )}
             <ul className={styles.legend} aria-label={m.scale}>
               <li>
                 <span className={styles.swatch} data-level="0" aria-hidden="true" />

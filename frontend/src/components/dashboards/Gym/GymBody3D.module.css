@@ -1,0 +1,101 @@
+/* The 3D muscle map: one canvas the height of the 2D figures, the view buttons and a hint under it. The muscles' colours are read
+   at run time from the hidden probes below (the legend's own swatches and three tokens), so every colour here is still a token. */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  max-height: 46rem;
+  min-height: 20rem;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-r-surface);
+  background: var(--dash-well);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.tip {
+  composes: tip from './Body.module.css';
+  width: max-content;
+  max-width: 18rem;
+  white-space: normal;
+}
+
+.tip[data-edge='start'] {
+  transform: translate(-1rem, -130%);
+}
+
+.tip[data-edge='end'] {
+  transform: translate(calc(-100% + 1rem), -130%);
+}
+
+.failed {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-ui);
+  line-height: var(--dash-lh-ui);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.button {
+  composes: button buttonSecondary from '../../../assets/styles/dashboard-controls.module.css';
+}
+
+.hint {
+  flex: 1 1 14rem;
+  color: var(--dash-t3);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+/* Probes: never seen, only read with getComputedStyle. */
+.probes {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.probeAccent {
+  color: var(--dash-accent);
+}
+
+.probeInk {
+  color: var(--dash-t1);
+}
+
+.probeSkin {
+  color: var(--dash-heat-dash);
+}
+
+.probeGroove {
+  color: var(--dash-heat-gap);
+}

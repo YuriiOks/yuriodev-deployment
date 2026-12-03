@@ -1,0 +1,41 @@
+Licence of the 3D body mesh
+===========================
+
+bodyMesh.json in this folder is the skin the 3D muscle map is drawn inside. It comes from two sources:
+
+1. The MakeHuman base mesh (hm08), released as CC0 1.0 (public domain dedication) in September 2020.
+   Copyright holders at the point of the release to CC0: Data Collection AB, https://www.datacollection.se
+   CC0 text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+2. Its genderless, faceless "neutral" version (mesh/neutral.obj) from https://github.com/SauersML/body,
+   commit 426dc2ba2b03f7fe5470ce010299b0c8f61fcf21, published under the MIT licence copied below.
+
+What was changed here: only the body faces were kept and split into triangles; vertices outside the arms'
+and shoulders' area were left as they are, the shoulders and arms were moved 0.15 units outward and the
+upper chest made 0.08 units deeper (a male build), and the positions were quantised to 1/3000 of a unit
+and stored as base64 Int16 (positions) and Uint16 (triangle indices). The figure is 16.66 units tall,
+drawn as 186 cm (1 unit = 11.165 cm).
+
+----------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 SauersML
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

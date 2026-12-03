@@ -39,8 +39,8 @@ describe('dashboard strings', () => {
   it('the languages differ where they should (the words, not just the brand names)', () => {
     const same = leaves(STRINGS.ru).filter((key) => at(STRINGS.ru, key) === at(STRINGS.en, key));
     // Tool names (GitHub, Slack ...) are the same in both; the sentences are not.
-    // The assistant's date placeholder and its dash for "no value", and the name of a file format, carry no words.
-    const neutral = new Set(['assistant.confirm.dateTime', 'assistant.confirm.noValue', 'money.manual.layoutOfx', 'money.rec.dueRange']);
+    // The assistant's date placeholder and its dash for "no value", the name of a file format and the map's 2D/3D switch carry no words.
+    const neutral = new Set(['assistant.confirm.dateTime', 'assistant.confirm.noValue', 'money.manual.layoutOfx', 'money.rec.dueRange', 'gym.map.flat', 'gym.map.solid']);
     expect(same.filter((key) => !neutral.has(key)).every((key) => key.startsWith('tabs.'))).toBe(true);
     expect(STRINGS.ru.countdownMin).not.toBe(STRINGS.en.countdownMin);
   });

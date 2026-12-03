@@ -284,6 +284,22 @@ describe('the Gym page: what it shows', () => {
     expect(container.querySelector('[data-mode="recovery"]')).not.toBeNull();
   });
 
+  it('switches the map to 3D and back, keeping the list; without WebGL it says so and the list still chooses', async () => {
+    const user = userEvent.setup();
+    setup();
+    const { container } = renderAt(PATH);
+    const map = await panel('Body map');
+    await user.click(await map.findByRole('button', { name: '3D' }));
+    expect(map.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'true');
+    // jsdom has no WebGL: the lazy viewer loads, cannot draw and says why.
+    expect(await map.findByText(/needs WebGL/)).toBeInTheDocument();
+    expect(container.querySelector('[data-muscle]')).toBeNull();
+    await user.click(map.getByRole('button', { name: /Quads/ }));
+    expect(map.getByRole('button', { name: /Quads/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(map.getByRole('button', { name: '2D' }));
+    expect(container.querySelectorAll('[data-muscle]').length).toBeGreaterThan(0);
+  });
+
   it('starts the muscle panel on the muscle trained last and changes it when a muscle is clicked, on the figure or in the list', async () => {
     const user = userEvent.setup();
     const api = setup();

@@ -141,6 +141,14 @@ export interface GymStrings {
     /** '{n}' days. */
     readonly days: string;
     readonly never: string;
+    /** The flat/3D switch of the map and the 3D viewer's words. */
+    readonly viewLabel: string;
+    readonly flat: string;
+    readonly solid: string;
+    readonly loading3d: string;
+    readonly failed3d: string;
+    readonly hint3d: string;
+    readonly notTracked: string;
   };
   readonly detail: {
     readonly title: string;
@@ -408,6 +416,13 @@ export const GYM_EN: GymStrings = {
     oneDay: '1 day ago',
     days: '{n} days ago',
     never: 'never',
+    viewLabel: 'Map view',
+    flat: '2D',
+    solid: '3D',
+    loading3d: 'Loading the 3D figure…',
+    failed3d: 'The 3D view needs WebGL, which this browser does not offer. The 2D map and the list still work.',
+    hint3d: 'Drag to turn, pinch or scroll to zoom. Left and right are separate zones of one muscle.',
+    notTracked: 'not tracked in Gym',
   },
   detail: {
     title: 'Muscle',
@@ -621,6 +636,13 @@ export const GYM_RU: GymStrings = {
     oneDay: '1 день назад',
     days: '{n} дн. назад',
     never: 'никогда',
+    viewLabel: 'Вид карты',
+    flat: '2D',
+    solid: '3D',
+    loading3d: 'Загружаем 3D-фигуру…',
+    failed3d: 'Для 3D нужен WebGL, а этот браузер его не даёт. 2D-карта и список работают.',
+    hint3d: 'Тяните, чтобы повернуть; щипок или колесо меняют масштаб. Левая и правая стороны — отдельные зоны одной мышцы.',
+    notTracked: 'в Gym не учитывается',
   },
   detail: {
     title: 'Мышца',
