@@ -284,6 +284,7 @@ class TransactionOut(BaseModel):
     settled_at: datetime | None
     category: str  # the owner's override, else the normalised one (never null)
     category_overridden: bool
+    category_by_rule: bool  # the category comes from the owner's rule for this payee
     display_amount_minor: int | None  # at the latest rate, not the one of the day (yet)
     converted: bool
 
@@ -292,14 +293,17 @@ class TransactionOut(BaseModel):
         derived = (
             "category",
             "category_overridden",
+            "category_by_rule",
             "display_amount_minor",
             "converted",
             "internal_transfer_by_owner",
         )
         values = {name: getattr(row, name) for name in cls.model_fields if name not in derived}
         values["internal_transfer_by_owner"] = row.transfer_locked
-        values["category"] = row.category_override or row.category or "other"
+        by_rule = getattr(row, "rule_category", None)
+        values["category"] = row.category_override or by_rule or row.category or "other"
         values["category_overridden"] = row.category_override is not None
+        values["category_by_rule"] = row.category_override is None and by_rule is not None
         converted = display.convert(row.amount, row.currency) if display else None
         values["display_amount_minor"] = converted
         values["converted"] = bool(display and display.converted(row.currency))
@@ -417,6 +421,25 @@ class FinanceSummaryOut(BaseModel):
     as_of_oldest: datetime | None
     currencies: list[CurrencySummary]
     display: SummaryDisplay
+
+
+class CategoryRuleOut(BaseModel):
+    """The owner's category for every payment to one payee. `payee` is the payee as the rule
+    matches it (lower-case letters and digits); `payments` how many payments it covers now."""
+
+    model_config = _RESPONSE
+
+    id: UUID
+    payee: str
+    category: str
+    payments: int
+    created_at: datetime
+
+
+class CategoryRulesOut(BaseModel):
+    model_config = _RESPONSE
+
+    rules: list[CategoryRuleOut]
 
 
 class CategorySpend(BaseModel):

@@ -415,7 +415,8 @@ async def _untracked(
 
 
 def _category_of(line: Transaction) -> str:
-    return line.category_override or line.category or "other"
+    by_rule = getattr(line, "rule_category", None)
+    return line.category_override or by_rule or line.category or "other"
 
 
 @guarded

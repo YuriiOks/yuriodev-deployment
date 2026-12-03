@@ -15,7 +15,7 @@ pytestmark = pytest.mark.anyio
 BASE = "/api/dashboards/v1/finance"
 
 
-def test_the_set_is_the_agreed_fourteen():
+def test_the_set_is_the_agreed_sixteen():
     assert CATEGORIES == (
         "housing_utilities",
         "groceries",
@@ -30,6 +30,8 @@ def test_the_set_is_the_agreed_fourteen():
         "transfers",
         "transfers_out",
         "cash",
+        "fees",
+        "education",
         "other",
     )
 
@@ -88,7 +90,7 @@ def test_the_set_is_the_agreed_fourteen():
         ("7531", "transport"),
         ("7549", "transport"),
         ("6300", "housing_utilities"),
-        ("8220", "other"),
+        ("8220", "education"),
         ("7297", "health"),
         ("7273", "other"),  # dating services are not a beauty shop
         ("7276", "other"),
@@ -287,7 +289,7 @@ async def test_every_transaction_without_a_category_gets_one_at_startup(
     assert {row["category"] for row in shown.json()["transactions"]} == {"other"}  # never null
     assert (filled, again) == (8, 0)
     assert rows == (
-        "ext-1=other,ext-2=eating_out,ext-3=income,ext-4=other,ext-5=other,"
+        "ext-1=eating_out,ext-2=eating_out,ext-3=income,ext-4=other,ext-5=other,"
         "ext-6=other,ext-7=income,ext-8=transfers"
     )
 
@@ -321,7 +323,7 @@ async def test_the_tools(db_url, make_dashboards_app):
     [
         ("Clearpay", "debt"),
         ("CLEARPAY GBP", "debt"),
-        ("Klarna*Store Example", "debt"),
+        ("Klarna*Store Example", "shopping"),  # a merchant follows: goods, not a repayment
         ("Zilch Technology", "debt"),
         ("PAYPAL *PAYIN3", "debt"),
         ("PayPal Pay in 3", "debt"),
