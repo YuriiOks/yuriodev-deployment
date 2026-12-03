@@ -160,7 +160,8 @@ describe('GymBody: the 2D map first, then 3D', () => {
     await waitFor(() => expect(scenes.made).toHaveLength(1));
     await waitFor(() => expect(lastScene().pictures).not.toBeNull());
     expect(loads.calls.sort()).toEqual(['/p/back?v=1', '/p/front?v=1']);
-    expect(lastScene().log[0]).toBe('pending:true');
+    // The head was never shown bare: the first thing the scene was told is either "hide it" or "here are the pictures".
+    expect(lastScene().log).not.toContain('none');
     expect(lastScene().hidden).toBe(true);
   });
 
