@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useNarrow } from '../../../hooks/useNarrow';
 import { useDashboardLang } from '../../../context/useDashboardLang';
@@ -7,7 +7,7 @@ import type { FinanceAccount, FinanceAccounts, ProviderLogo } from '../../../ser
 import { APPROX, formatMinor } from '../../../services/dashboards/money';
 import { shownTotals, sortBanks } from '../../../services/dashboards/display';
 import type { MoneyDisplay } from '../../../services/dashboards/preferences';
-import { setConnectorKind } from '../../../services/dashboards/recurringApi';
+import { setConnectorKind, setFigureIncludesOverdraft } from '../../../services/dashboards/recurringApi';
 import { pluralOf } from '../../../services/dashboards/basisStrings';
 import { availableByCurrency, creditUse, groupBanks, isEmpty, isUnknown, potParts, sharedNames, splitBank, unknownOf, type Bank } from '../../../services/dashboards/wallet';
 import { cx } from '../../../utils/cx';
@@ -152,7 +152,9 @@ const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mod
   const connectorCard = connector && card;
   const [creditOpen, setCreditOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const limitAction = (unknown || account.derived) && !card;
+  const overdraftable = account.kind === 'current' || account.kind === 'business';
+  const limitAction = ((unknown || account.derived) && !card) || (connector && overdraftable);
+  const hintId = useId();
   const switchable = connector && (card || account.kind === 'current');
   const notes = [
     account.label ?? '',
@@ -216,10 +218,33 @@ const AccountCard: React.FC<{ account: FinanceAccount; distinguish: boolean; mod
           </span>
         </>
       )}
+      {connector && overdraftable && onChanged && (
+        <label className={styles.accountNote}>
+          <input
+            type="checkbox"
+            checked={account.figureIncludesOverdraft === true}
+            aria-describedby={hintId}
+            onChange={async (event) => {
+              try {
+                await setFigureIncludesOverdraft(account.id, event.target.checked);
+                onChanged();
+              } catch {
+                // the switch keeps its last saved state
+              }
+            }}
+          />{' '}
+          {b.figure.label}
+        </label>
+      )}
+      {connector && overdraftable && onChanged && (
+        <span id={hintId} className={styles.accountNote}>
+          {b.figure.hint}
+        </span>
+      )}
       {limitAction && onChanged && (
         <>
           <button type="button" className={styles.addButton} aria-expanded={limitOpen} onClick={() => setLimitOpen((open) => !open)}>
-            {unknown ? b.setLimit : b.changeLimit}
+            {unknown || account.overdraftLimit === null ? b.setLimit : b.changeLimit}
           </button>
           {limitOpen && (
             <LimitForm

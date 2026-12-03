@@ -78,6 +78,8 @@ class AccountPatch(ManualAccountPatch):
     card) limit."""
 
     overdraft_limit: OverdraftLimit | None = None
+    # A connector current account: the bank's figure already includes the overdraft limit.
+    figure_includes_overdraft: bool | None = None
 
 
 @router.patch("/accounts/{account_id}")
@@ -97,7 +99,13 @@ async def patch_account(
         raise AppError(422, "validation_error", "Nothing to change")
     # Both parts are applied in one transaction: a refused half changes nothing.
     card = {name: getattr(body, name) for name in changes & {"kind", "credit_limit"}}
-    if card and await service.is_connector_account(session, account_id):
+    figure = "figure_includes_overdraft" in changes
+    connector = bool(card or figure) and await service.is_connector_account(session, account_id)
+    if figure and not connector:
+        raise AppError(422, "validation_error", "Only a connector account has this switch")
+    if figure and body.figure_includes_overdraft is None:
+        raise AppError(422, "validation_error", "That field cannot be cleared")
+    if card and connector:
         # A connector account: the owner sets its kind and credit limit (the connector sends
         # neither); nothing else of a connector account may be changed.
         if changes & (MANUAL_FIELDS - {"kind", "credit_limit"}):
@@ -109,6 +117,10 @@ async def patch_account(
         await service.set_connector_card(session, account_id, card, commit=False)
     elif changes & MANUAL_FIELDS:
         await manual.update_account(session, account_id, body, clock(), commit=False)
+    if figure and body.figure_includes_overdraft is not None:
+        await service.set_figure_includes_overdraft(
+            session, account_id, body.figure_includes_overdraft, commit=False
+        )
     if "overdraft_limit" in changes:
         row, oldest = await service.set_overdraft(
             session, account_id, body.overdraft_limit, commit=False

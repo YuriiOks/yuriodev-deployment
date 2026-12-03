@@ -430,6 +430,11 @@ export async function setConnectorKind(accountId: string, kind: 'credit_card' | 
   await request(`/finance/accounts/${encodeURIComponent(accountId)}`, { method: 'PATCH', body: { kind } });
 }
 
+/** The owner's switch on a connector current account: the bank's figure already includes his overdraft (the server then takes the limit off it). */
+export async function setFigureIncludesOverdraft(accountId: string, value: boolean): Promise<void> {
+  await request(`/finance/accounts/${encodeURIComponent(accountId)}`, { method: 'PATCH', body: { figure_includes_overdraft: value } });
+}
+
 export async function dismissAttention(key: string): Promise<void> {
   await request('/finance/attention/dismiss', { method: 'POST', body: { key } });
 }

@@ -32,6 +32,7 @@ REFUSALS: dict[str, tuple[str | None, str]] = {
         "bad_counterpart",
     ),
     "Invalid overdraft limit": ("overdraft_limit", "out_of_range"),
+    "Only a connector account has this switch": ("figure_includes_overdraft", "not_allowed"),
     "Invalid credit limit": ("credit_limit", "out_of_range"),
     "A connector account is a credit card or a current account": ("kind", "unknown_value"),
     "Only a current or business account has an overdraft": (

@@ -20,6 +20,7 @@ from src.dashboards.finance.categories import CATEGORIES, REFUNDABLE, categorize
 from src.dashboards.finance.fx import Display, load_rates
 from src.dashboards.finance.models import OVERDRAFT_KINDS, Account, Connection, Transaction
 from src.dashboards.finance.schemas import (
+    Borrowed,
     CategoriesDisplay,
     CategoriesOut,
     CategorySpend,
@@ -28,7 +29,9 @@ from src.dashboards.finance.schemas import (
     DisplayCategory,
     FinanceSummaryOut,
     SummaryDisplay,
+    borrowed_by_currency,
     display_fields,
+    percent_of,
 )
 from src.dashboards.service import guarded
 
@@ -126,10 +129,7 @@ async def set_overdraft(
     if row.kind not in OVERDRAFT_KINDS and limit is not None:
         raise invalid("Only a current or business account has an overdraft")
     row.overdraft_limit_override = limit
-    if row.balance_basis != "ledger" and row.available_amount is not None:
-        # only an available figure is known: the ledger is it less the limit the owner now says
-        row.balance = row.available_amount - (limit or 0)
-        row.balance_basis = "available" if limit is None else "derived"
+    cards.rederive(row)  # a limit changes the balance only where the figure includes it
     if commit:
         await session.commit()
     oldest = await session.scalar(
@@ -149,6 +149,30 @@ async def is_connector_account(session: AsyncSession, account_id: uuid.UUID) -> 
         .where(Account.id == account_id)
     )
     return source == cards.SOURCE
+
+
+@guarded
+async def set_figure_includes_overdraft(
+    session: AsyncSession, account_id: uuid.UUID, value: bool, commit: bool = True
+) -> tuple[Account, datetime | None]:
+    """The owner's switch on a connector current account: does the bank's figure already include
+    his overdraft? False (the default) means it is his balance; true that the balance is the figure
+    less his overdraft limit. Nothing is sent to a bank, and no collector writes it."""
+    row = await session.get(Account, account_id, with_for_update=True)
+    if row is None:
+        raise AppError(404, "not_found", "Account not found")
+    if row.kind not in OVERDRAFT_KINDS:
+        raise invalid("Only a current or business account has an overdraft")
+    row.figure_includes_overdraft = value
+    cards.rederive(row)
+    if commit:
+        await session.commit()
+    oldest = await session.scalar(
+        select(func.min(Transaction.booked_at)).where(
+            Transaction.account_id == account_id, Transaction.declined.is_(False)
+        )
+    )
+    return row, oldest
 
 
 @guarded
@@ -177,9 +201,10 @@ async def set_connector_card(
                 row.kind = "current"
                 row.credit_limit = 0
                 row.balance = owed
-                if row.available_amount is not None:  # the next read tells the real basis
-                    row.balance_basis = "available"
+                if row.available_amount is not None:  # the bank's figure is the ledger again
+                    row.balance_basis = "ledger"
                     row.balance = row.available_amount
+                    cards.rederive(row)
         row.kind_override = kind
     if "credit_limit" in changes:
         limit = changes["credit_limit"]
@@ -375,10 +400,17 @@ async def summary(
     as_of_oldest = min((moment for moment, manual in moments if not manual), default=None)
     lines: list[CurrencySummary] = []
     totals = [0, 0, 0, 0]  # the converted parts that have a rate, added
+    open_rows = (await session.scalars(select(Account).where(Account.archived.is_(False)))).all()
+    used_by = borrowed_by_currency(open_rows)
+    drawn = [0, 0, 0, 0]  # overdrafts, cards, limits, used of limits: converted, added
     for currency, (n, balance, own, spent, got) in sorted(by_currency.items()):
         parts = [display.convert(figure, currency) for figure in (balance, own, spent, got)]
         for index, part in enumerate(parts):
             totals[index] += part or 0
+        over, owed, limits, used = used_by.get(currency, (0, 0, 0, 0))
+        moved = [display.convert(figure, currency) for figure in (over, owed, over + owed, limits)]
+        for index, figure in enumerate((over, owed, limits, used)):
+            drawn[index] += display.convert(figure, currency) or 0
         lines.append(
             CurrencySummary(
                 currency=currency,
@@ -388,6 +420,18 @@ async def summary(
                 spent=spent,
                 received=got,
                 balance_complete=not unknown.get(currency),
+                borrowed=Borrowed(
+                    overdrafts=over,
+                    cards=owed,
+                    total=over + owed,
+                    credit_limits=limits,
+                    used_of_limits=used,
+                    used_percent=percent_of(used, limits),
+                    display_overdrafts=moved[0],
+                    display_cards=moved[1],
+                    display_total=moved[2],
+                    display_credit_limits=moved[3],
+                ),
                 display_balance=parts[0],
                 display_own_balance=parts[1],
                 display_spent=parts[2],
@@ -409,6 +453,11 @@ async def summary(
             own_balance=totals[1],
             spent=totals[2],
             received=totals[3],
+            borrowed=drawn[0] + drawn[1],
+            borrowed_overdrafts=drawn[0],
+            borrowed_cards=drawn[1],
+            credit_limits=drawn[2],
+            borrowed_percent=percent_of(drawn[3], drawn[2]),
         ),
     )
 

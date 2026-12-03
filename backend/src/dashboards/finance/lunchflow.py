@@ -215,15 +215,23 @@ def has_typed_balance(body: Any, currency: str) -> bool:
     )
 
 
-def shown_balance(ledger: int | None, available: int, override: int | None) -> tuple[int, str]:
-    """(balance, basis). A booked balance is the ledger. With only an available figure the
-    ledger is derived as available minus the owner's overdraft limit when he has set one, else the
-    available figure stands and is marked so."""
+def shown_balance(
+    ledger: int | None, number: int, typed: bool, includes: bool, override: int | None
+) -> tuple[int, str]:
+    """(balance, basis) of a current account. A typed booked balance is the ledger. An UNTYPED
+    number is the ledger by default (nothing proves it includes an arranged overdraft); when the
+    owner says the bank's figure already includes his overdraft, the ledger is that figure less his
+    limit (`derived`). A typed available balance is the one case of known available funds: less the
+    owner's limit when he has set one (`derived`), else marked `available` (ledger unknown)."""
     if ledger is not None:
         return ledger, "ledger"
-    if override is not None:
-        return available - override, "derived"
-    return available, "available"
+    if typed:
+        if override is not None:
+            return number - override, "derived"
+        return number, "available"
+    if includes and override is not None:
+        return number - override, "derived"
+    return number, "ledger"
 
 
 def consent_ended(status: object) -> bool:
@@ -568,15 +576,16 @@ class LunchFlowCollector:
             kind_text = str(row.get("type", row.get("account_type", ""))).lower()
             external = f"lf-{safe_id(str(row.get('id')))}"
             await take_over_manual(session, provider, connection.id, now)
-            own_limit, kind_pick, card_limit = (
+            own_limit, kind_pick, card_limit, includes = (
                 await session.execute(
                     select(
                         Account.overdraft_limit_override,
                         Account.kind_override,
                         Account.credit_limit_override,
+                        Account.figure_includes_overdraft,
                     ).where(Account.provider == provider, Account.external_id == external)
                 )
-            ).one_or_none() or (None, None, None)
+            ).one_or_none() or (None, None, None, False)
             hinted = any(h in kind_text for h in CREDIT_HINTS) or is_card_only(provider)
             # The owner's own kind beats the collector's rule, on every read.
             kind = kind_pick or ("credit_card" if hinted else "current")
@@ -591,7 +600,7 @@ class LunchFlowCollector:
                 if own_limit is None:
                     carried = await carried_overdraft(session, connection.id, currency)
                 override = own_limit if own_limit is not None else carried
-                balance, basis = shown_balance(ledger, available, override)
+                balance, basis = shown_balance(ledger, available, typed, includes, override)
             values = {
                 "name": f"{shown} · {currency}",
                 "type": None,

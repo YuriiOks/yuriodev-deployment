@@ -407,15 +407,25 @@ async def test_a_booked_balance_that_includes_the_limit_is_not_a_ledger(
     assert await scalar(db_url, ACCOUNT_STATE) == "-150012:ledger:43703"  # the closing one
 
 
-async def test_only_an_available_figure_is_marked_available_and_not_called_the_balance(
+async def test_an_untyped_figure_is_the_ledger_balance_by_default(
     db_url, make_dashboards_app, clock
 ):
     shown = await read_once(db_url, make_dashboards_app, clock, only_lloyds())
+    assert await scalar(db_url, ACCOUNT_STATE) == "43703:ledger:43703"
+    assert (shown["balance_basis"], shown["available_minor"]) == ("ledger", 43703)
+    assert shown["figure_includes_overdraft"] is False
+
+
+async def test_only_a_typed_available_balance_is_marked_available(
+    db_url, make_dashboards_app, clock
+):
+    raw = gocardless(("interimAvailable", "437.03", True))
+    shown = await read_once(db_url, make_dashboards_app, clock, only_lloyds(raw))
     assert await scalar(db_url, ACCOUNT_STATE) == "43703:available:43703"
     assert (shown["balance_basis"], shown["available_minor"]) == ("available", 43703)
 
 
-async def test_with_an_owner_overdraft_limit_the_ledger_is_derived_at_once_and_at_each_read(
+async def test_an_overdraft_limit_changes_no_balance_unless_the_figure_includes_it(
     db_url, make_dashboards_app, clock
 ):
     fake = only_lloyds()
@@ -425,22 +435,26 @@ async def test_with_an_owner_overdraft_limit_the_ledger_is_derived_at_once_and_a
         finance = lunchflow_collector()
         await finance.collect(client, sessions, clock.now)
         account = (await http.get(ACCOUNTS_URL)).json()["accounts"][0]
-        patched = await http.patch(
-            f"{ACCOUNTS_URL}/{account['id']}", json={"overdraft_limit": 190_000}
-        )
+        target = f"{ACCOUNTS_URL}/{account['id']}"
+        patched = await http.patch(target, json={"overdraft_limit": 190_000})
+        plain = await scalar(db_url, ACCOUNT_STATE)
+        switched = await http.patch(target, json={"figure_includes_overdraft": True})
         first = await scalar(db_url, ACCOUNT_STATE)
         clock.now += timedelta(hours=7)
         await finance.collect(client, sessions, clock.now)
         again = await scalar(db_url, ACCOUNT_STATE)
-        target = f"{ACCOUNTS_URL}/{account['id']}"
-        cleared = await http.patch(target, json={"overdraft_limit": None})
+        off = await http.patch(target, json={"figure_includes_overdraft": False})
         last = await scalar(db_url, ACCOUNT_STATE)
+        refused = await http.patch(target, json={"figure_includes_overdraft": None})
 
     assert patched.status_code == 200
-    assert cleared.status_code == 200
-    assert first == again == "-146297:derived:43703"  # 437.03 available less a 1,900 limit
-    assert patched.json()["balance_basis"] == "derived"
-    assert last == "43703:available:43703"
+    assert plain == "43703:ledger:43703"  # a limit is a limit: the balance stays
+    assert patched.json()["available_minor"] == 43703 + 190_000
+    assert switched.json()["balance_basis"] == "derived"
+    assert first == again == "-146297:derived:43703"  # 437.03 less a 1,900 limit
+    assert off.json()["figure_includes_overdraft"] is False
+    assert last == "43703:ledger:43703"
+    assert refused.status_code == 422
 
 
 async def test_a_settled_line_with_a_new_id_takes_over_its_hold_and_the_rest_are_dropped(
@@ -628,7 +642,7 @@ async def test_a_big_answer_with_raw_is_not_refused_and_raw_is_read_for_mcc_and_
 async def test_an_unknown_ledger_is_left_out_of_totals_and_asks_for_the_limit(
     db_url, make_dashboards_app, clock
 ):
-    fake = only_lloyds()
+    fake = only_lloyds(gocardless(("interimAvailable", "437.03", True)))
     app = make_dashboards_app(db_url)
     async with running(app, AUTH) as http, client_for(fake) as client:
         sessions = app.state.dashboards.sessions
@@ -687,7 +701,7 @@ async def test_the_overdraft_limit_of_the_manual_account_is_carried_over_on_take
         "SELECT balance::text || ':' || balance_basis || ':' || overdraft_limit_override::text "
         "FROM finance.account WHERE external_id = 'lf-501'",
     )
-    assert state == "-146297:derived:190000"
+    assert state == "43703:ledger:190000"  # the limit is carried; the figure is the ledger
 
 
 async def test_a_skipped_row_names_its_field_and_json_type_but_never_a_value(
@@ -746,8 +760,11 @@ async def test_the_money_page_never_presents_available_funds_as_owned_money(
         lf_account(501, 77, "Lloyds Personal", "Account 1"),
         lf_account(601, 88, "Revolut", "Main"),
     ]
-    fake.balances["501"] = {"balance": {"amount": 437.03, "currency": "GBP"}}
-    fake.balances["601"] = {"balance": {"amount": 20.0, "currency": "GBP"}}
+    for key, amount in (("501", "437.03"), ("601", "20.00")):  # typed available funds only
+        fake.balances[key] = {
+            "balance": {"amount": float(amount), "currency": "GBP"},
+            "raw": gocardless(("interimAvailable", amount, True)),
+        }
     app = make_dashboards_app(db_url)
     async with running(app, AUTH) as http, client_for(fake) as client:
         sessions = app.state.dashboards.sessions
