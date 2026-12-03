@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { groupOfNode, isBoneNode, muscleOfNode, NEUTRAL_GROUP } from './bodyNodes';
+import { groupOfNode, isBoneNode, isHeadNode, muscleOfNode, NEUTRAL_GROUP } from './bodyNodes';
 
 // The 25 muscle ids the model is built for (shared with the 2D map and the backend taxonomy). A model node maps to one of
 // them or is neutral body; this list is only the test's reference for coverage, the page itself takes the ids it
@@ -47,6 +47,17 @@ describe('node names', () => {
     expect(isBoneNode('body__pelvis_r')).toBe(true);
     expect(isBoneNode('body__temporalis_l')).toBe(false);
     expect(isBoneNode('quads__rectus_femoris_r')).toBe(false);
+  });
+});
+
+describe('head nodes', () => {
+  it('are the skull and the face muscles, so a head picture can stand in for them', () => {
+    for (const name of ['body__skull', 'body__frontalis_l', 'body__temporalis_r', 'body__superficial_part_of_masseter_l', 'body__orbicularis_oris_l', 'body__orbital_part_of_orbicularis_oculi_l', 'body__zygomaticus_major_r']) {
+      expect(isHeadNode(name)).toBe(true);
+    }
+    expect(isHeadNode('body__spine')).toBe(false);
+    expect(isHeadNode('neck__sternocleidomastoid_l')).toBe(false);
+    expect(isHeadNode('body__ribcage')).toBe(false);
   });
 });
 

@@ -7,7 +7,8 @@ import { GROUP_OF, MUSCLE_GROUPS, MUSCLES, type GymSummary, type MuscleGroup, ty
 import { heatLevel, setsLabel, thisWeekHalfSets, type HeatLevel, type HeatMode } from '../../../services/dashboards/gymModel';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
-import BodyMap, { type HeadPhotos, MAX_ZOOM, MIN_ZOOM, type MapView } from './BodyMap';
+import BodyMap, { MAX_ZOOM, MIN_ZOOM, type MapView } from './BodyMap';
+import type { HeadPhotos3D } from './Body3D/Body3D';
 import { STRINGS_3D } from './Body3D/strings3d';
 import styles from './Body.module.css';
 
@@ -16,7 +17,7 @@ export interface GymBodyProps {
   readonly selected: MuscleId | null;
   readonly onSelect: (muscle: MuscleId) => void;
   /** The owner's pictures for the heads of the front and back figures (2D only); none keeps the drawn head. */
-  readonly headPhotos?: HeadPhotos | null;
+  readonly headPhotos?: HeadPhotos3D | null;
 }
 
 const LEVELS = [1, 2, 3, 4, 5] as const;

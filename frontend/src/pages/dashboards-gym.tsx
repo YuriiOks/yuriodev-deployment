@@ -50,9 +50,10 @@ const DashboardsGym = () => {
   const bodyWeights = useBodyWeights(live);
   const profile = useProfile(live);
   const photos = usePhotos(live);
-  const headPhotos: { front?: HeadPhotoView; back?: HeadPhotoView } = {};
+  // The side of the head is for the 3D view only; the 2D figure ignores it.
+  const headPhotos: { front?: HeadPhotoView; back?: HeadPhotoView; side?: HeadPhotoView } = {};
   for (const photo of photos.value ?? []) {
-    if (photo.slot !== 'side') headPhotos[photo.slot] = { url: photoUrl(photo.slot, photo.version), placement: photo, cutout: photo.cutout, width: photo.width, height: photo.height };
+    headPhotos[photo.slot] = { url: photoUrl(photo.slot, photo.version), placement: photo, cutout: photo.cutout, width: photo.width, height: photo.height };
   }
   // Until one is picked the panel shows the muscle trained last.
   const selected = picked ?? mostRecentMuscle(summary.value?.muscles ?? [])?.id ?? null;

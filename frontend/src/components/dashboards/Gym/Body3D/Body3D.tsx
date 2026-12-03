@@ -2,12 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDashboardLang } from '../../../../context/useDashboardLang';
 import { GROUP_OF, type MuscleGroup, type MuscleId } from '../../../../services/dashboards/gymApi';
 import type { HeatLevel, HeatMode } from '../../../../services/dashboards/gymModel';
-import type { HeadPhotos } from '../BodyMap';
+import type { HeadPhotos, HeadPhotoView } from '../BodyMap';
 import { readBodyPalette } from './bodyColors';
 import { loadHeadImage } from './headImage';
 import { createBodyScene, type BodyScene, type ViewPreset } from './scene';
 import { STRINGS_3D } from './strings3d';
 import styles from './Body3D.module.css';
+
+/** The head pictures the 3D view uses: the two of the 2D map and, for 3D only, the side of the head. */
+export type HeadPhotos3D = HeadPhotos & { readonly side?: HeadPhotoView };
 
 export interface Body3DProps {
   /** Level per muscle id, as the 2D map gets it. Only these ids can be hovered and picked; any other muscle of the model shows as untrained. */
@@ -17,7 +20,7 @@ export interface Body3DProps {
   /** The muscle under the pointer or on the keyboard's focus in the list. */
   readonly hovered: MuscleId | null;
   /** The owner's head pictures (the same ones the 2D map shows): put on the model's head when present. Without them the model is as it is. */
-  readonly headPhotos?: HeadPhotos | null;
+  readonly headPhotos?: HeadPhotos3D | null;
   /** The chosen muscle group: the muscles outside it fade, like the list's. Null: none fade. */
   readonly group: MuscleGroup | null;
   readonly onHover: (muscle: MuscleId | null) => void;
@@ -129,14 +132,14 @@ const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, group,
     const scene = sceneRef.current;
     const photos = photosRef.current;
     if (phase !== 'ready' || !scene) return;
-    if (!photos?.front && !photos?.back) {
-      scene.setHeadPictures(null, null);
+    if (!photos?.front && !photos?.back && !photos?.side) {
+      scene.setHeadPictures({ front: null, back: null, side: null });
       return;
     }
     const controller = new AbortController();
-    const load = (photo: HeadPhotos['front']) => (photo ? loadHeadImage(photo.url, photo.placement, photo, controller.signal).catch(() => null) : Promise.resolve(null));
-    void Promise.all([load(photos.front), load(photos.back)]).then(([front, back]) => {
-      if (!controller.signal.aborted) scene.setHeadPictures(front, back);
+    const load = (photo: HeadPhotoView | undefined) => (photo ? loadHeadImage(photo.url, photo.placement, photo, controller.signal).catch(() => null) : Promise.resolve(null));
+    void Promise.all([load(photos.front), load(photos.back), load(photos.side)]).then(([front, back, side]) => {
+      if (!controller.signal.aborted) scene.setHeadPictures({ front, back, side });
     });
     return () => controller.abort();
   }, [phase, photoKey]);

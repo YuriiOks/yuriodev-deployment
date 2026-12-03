@@ -1,6 +1,6 @@
 import type { PictureShape, Placement } from '../../../../services/dashboards/gymPhoto';
 import type { Rgb } from './bodyColors';
-import { HEAD_MAPPING, hairColour } from './headMapping';
+import { type Bounds, HEAD_MAPPING, hairColour, opaqueBounds, rowEdgeColours } from './headMapping';
 
 /** A head picture ready for the GPU: pixels on a canvas, its shape, where the owner placed it and its hair colour. */
 export interface HeadImage extends PictureShape {
@@ -8,6 +8,10 @@ export interface HeadImage extends PictureShape {
   readonly placement: Placement;
   /** Null when the picture has no opaque pixel. */
   readonly hair: Rgb | null;
+  /** The opaque area, as fractions of the picture; null when nothing is opaque. */
+  readonly bounds: Bounds | null;
+  /** The colour at the head's outer edge in each row, bottom row first (a 1 x height RGBA strip): hair high, beard lower. */
+  readonly rows: Uint8Array;
 }
 
 /** What `loadHeadImage` needs from the browser: swapped for fakes in tests. */
@@ -49,5 +53,15 @@ const DEFAULT_DEPS: HeadImageDeps = { fetchImage, rasterise };
 export async function loadHeadImage(url: string, placement: Placement, shape: PictureShape, signal?: AbortSignal, deps: HeadImageDeps = DEFAULT_DEPS): Promise<HeadImage> {
   const blob = await deps.fetchImage(url, signal);
   const raster = await deps.rasterise(blob, HEAD_MAPPING.maxTexture);
-  return { canvas: raster.canvas, cutout: shape.cutout, width: raster.width, height: raster.height, placement, hair: hairColour(raster.data, raster.width, raster.height) };
+  const hair = hairColour(raster.data, raster.width, raster.height);
+  return {
+    canvas: raster.canvas,
+    cutout: shape.cutout,
+    width: raster.width,
+    height: raster.height,
+    placement,
+    hair,
+    bounds: opaqueBounds(raster.data, raster.width, raster.height),
+    rows: rowEdgeColours(raster.data, raster.width, raster.height, hair ?? [90, 70, 55]),
+  };
 }
