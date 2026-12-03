@@ -81,11 +81,15 @@ def _like(text: str) -> str:
 
 
 def effective_category() -> Any:
-    """The category a page shows: the owner's override, else the normalised one, else other."""
+    """The category a page shows: the owner's override, else what a matched e-mail receipt says,
+    else the normalised one, else other."""
     # A literal, not a bound value: the same expression is selected and grouped by, and two bound
     # values would be two different parameters to the database.
     return func.coalesce(
-        Transaction.category_override, Transaction.category, literal_column("'other'")
+        Transaction.category_override,
+        Transaction.receipt_category,
+        Transaction.category,
+        literal_column("'other'"),
     )
 
 

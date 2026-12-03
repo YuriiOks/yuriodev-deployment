@@ -15,6 +15,7 @@ import { MONEY_VIEWS, type MoneyView } from '../components/dashboards/Money/mone
 import { orderedActive } from '../components/dashboards/Money/attentionModel';
 import MoneyCategories from '../components/dashboards/Money/MoneyCategories';
 import MoneyDebts from '../components/dashboards/Money/MoneyDebts';
+import MoneyReceipts from '../components/dashboards/Money/MoneyReceipts';
 import { debtsOf, endedOf, todayIso } from '../components/dashboards/Money/recurringLabels';
 import MoneyTotals from '../components/dashboards/Money/MoneyTotals';
 import MoneyTransactions from '../components/dashboards/Money/MoneyTransactions';
@@ -269,6 +270,7 @@ const DashboardsMoney = () => {
               </h2>
             </div>
             <MoneyTransactions presetCategory={presetCategory} month={view === 'transactions' ? month : null} onMonth={setMonth} bank={txBank} onBank={setTxBank} refresh={txKey} onCategoriesChanged={() => void spend.reload()} banks={banks} logos={logos} categories={spend.value?.currencies.flatMap((block) => block.categories.filter((row) => row.spent > 0).map((row) => row.category)) ?? []} mode={mode} enabled={live} />
+            <MoneyReceipts enabled={live} />
           </section>
   );
   // How fresh the data is, Refresh, and the pounds / account currency switch: quiet controls (Today's header row, and the other views' header).

@@ -54,7 +54,8 @@ async def test_the_finance_tools_only_read_but_one_notes_a_category(db_url, make
         "finance_set_manual_balance",
         "finance_update_manual_account",
     }  # banks entered by hand
-    assert finance == READ_ONLY | notes | recurring | manual
+    receipts = {"finance_receipts", "finance_payment_plans"}  # read from e-mail receipts
+    assert finance == READ_ONLY | notes | recurring | manual | receipts
 
 
 async def test_accounts_and_balances(db_url, make_dashboards_app):

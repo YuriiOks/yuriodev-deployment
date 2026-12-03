@@ -187,6 +187,9 @@ class Transaction(FinanceBase):
     # writes: what a page shows is the override, else the category, else "other".
     category: Mapped[str | None] = mapped_column(String(24), nullable=True)
     category_override: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # What a matched e-mail receipt says the line is (`receipts.match_receipts`): below the
+    # owner's override, above the bank's own code. No collector writes it.
+    receipt_category: Mapped[str | None] = mapped_column(String(24), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -386,6 +389,64 @@ class RecurringMatch(FinanceBase):
     due_date: Mapped[date] = mapped_column(Date, primary_key=True)
     transaction_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(f"{SCHEMA}.transaction.id", ondelete="CASCADE"), nullable=False
+    )
+
+
+class GmailToken(FinanceBase):
+    """The one Gmail consent (read-only scope): owned by the receipts reader, never selected by
+    the API. Stored as issued, like Monzo's pair (see deploy/README.md, "Receipts")."""
+
+    __tablename__ = "gmail_token"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_gmail_token_single"),)
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    access_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    refresh_token: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    synced_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class Receipt(FinanceBase):
+    """What was read out of one receipt e-mail: parsed fields and the message id, never the body.
+    `kind='ignored'` is a message of an allowed sender that is not a receipt (kept so it is not
+    fetched again). `transaction_id` is the bank line it was matched to, if any."""
+
+    __tablename__ = "receipt"
+    __table_args__ = (
+        UniqueConstraint("message_id", name="uq_receipt_message_id"),
+        UniqueConstraint("transaction_id", name="uq_receipt_transaction_id"),
+        CheckConstraint("source IN ('uber', 'amazon', 'klarna')", name="ck_receipt_source"),
+        CheckConstraint(
+            "kind IN ('trip', 'eats', 'order', 'plan', 'upcoming', 'payment', 'ignored')",
+            name="ck_receipt_kind",
+        ),
+        CheckConstraint("currency IS NULL OR currency ~ '^[A-Z]{3}$'", name="ck_receipt_currency"),
+        CheckConstraint("(amount IS NULL) = (currency IS NULL)", name="ck_receipt_amount_pair"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    message_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(8), nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # The day the money moves: the due date of an upcoming instalment, else the day received.
+    paid_on: Mapped[date] = mapped_column(Date, nullable=False)
+    merchant: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    amount: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    items: Mapped[str | None] = mapped_column(Text, nullable=True)  # one item title per line
+    transaction_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(f"{SCHEMA}.transaction.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
 

@@ -36,6 +36,7 @@ from src.dashboards import service, streak
 from src.dashboards import today as page_today
 from src.dashboards.catalog import SPACE_IDS, TaskStatus, TaskStatusFilter
 from src.dashboards.finance import mcp as finance_mcp
+from src.dashboards.finance import receipts
 from src.dashboards.gym import mcp as gym_mcp
 from src.dashboards.runtime import DashboardsRuntime, session_scope, unavailable
 from src.dashboards.schemas import (
@@ -311,6 +312,7 @@ def build_mcp_server(
             return _json({"deleted": id})
 
     finance_mcp.register(server, scope, zone, display_currency)
+    receipts.register_mcp(server, scope)
     gym_mcp.register(server, scope, zone)
 
     # The SDK builds its session manager together with the Starlette app. Only the manager is

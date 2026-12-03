@@ -29,6 +29,7 @@ FeedProviderName = Literal["fixture", "typefully"]
 # Spaces a collector may fill. `work-2` is deliberately absent: nothing may write there on its own.
 CollectorSpace = Literal["personal", "work-1"]
 MONZO_CALLBACK_PATH = "/api/dashboards/v1/finance/monzo/callback"
+GMAIL_CALLBACK_PATH = "/api/dashboards/v1/finance/gmail/callback"
 
 
 class Settings(BaseSettings):
@@ -178,6 +179,10 @@ class Settings(BaseSettings):
     # gets a refresh token). Both in the secrets file; unset means no Monzo.
     monzo_client_id: SecretStr | None = None
     monzo_client_secret: SecretStr | None = None
+    # Receipts: a Google OAuth client (type "Web application") allowed the one scope
+    # gmail.readonly. Both in the secrets file; unset means no receipt reading at all.
+    gmail_client_id: SecretStr | None = None
+    gmail_client_secret: SecretStr | None = None
     # The address this backend is reached at from a browser, for OAuth redirects, for example
     # https://dev.yuriodev.co.uk. Not secret. Kept as text and read through `public_base_url`: a
     # malformed value must never stop the app, it only leaves Monzo off.
@@ -301,7 +306,17 @@ class Settings(BaseSettings):
             self.lunchflow_api_key,
         )
         token_based = self.dashboards_enabled and any(token is not None for token in tokens)
-        return token_based or self.monzo_enabled
+        return token_based or self.monzo_enabled or self.gmail_enabled
+
+    @property
+    def gmail_redirect_uri(self) -> str | None:
+        base = self.public_base_url
+        return None if base is None else f"{base}{GMAIL_CALLBACK_PATH}"
+
+    @property
+    def gmail_enabled(self) -> bool:
+        credentials = self.gmail_client_id is not None and self.gmail_client_secret is not None
+        return self.dashboards_enabled and credentials and self.gmail_redirect_uri is not None
 
     @field_validator(
         "log_level",
@@ -351,6 +366,8 @@ class Settings(BaseSettings):
         "lunchflow_provider_map",
         "monzo_client_id",
         "monzo_client_secret",
+        "gmail_client_id",
+        "gmail_client_secret",
         mode="before",
     )
     @classmethod
