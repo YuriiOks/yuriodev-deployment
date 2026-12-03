@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SKULL, HEAD_MAPPING, hairColour, layoutHead, opaqueBounds, pictureFrame, rowEdgeColours, silhouetteBox, type PictureInfo } from './headMapping';
+import { DEFAULT_SKULL, HEAD_MAPPING, hairColour, layoutHead, opaqueBounds, pictureWeights, pictureFrame, rowEdgeColours, silhouetteBox, type PictureInfo } from './headMapping';
 
 // Everything here is invented: generated pixel grids and made-up placements, no picture of anyone.
 
@@ -120,10 +120,17 @@ describe('layoutHead: one head size from every angle', () => {
     expect(tiny.dome.radii.x).toBeGreaterThanOrEqual(((DEFAULT_SKULL.max.x - DEFAULT_SKULL.min.x) / 2) * HEAD_MAPPING.coverage - 1e-9);
   });
 
-  it('stays centred on the skull front to back, and lets a side picture deepen the dome only a little', () => {
+  it('stays centred on the skull front to back, with the skull\'s depth whatever a side picture says, and fits that picture to it', () => {
     const deep = layoutHead(DEFAULT_SKULL, { front: FRONT, back: null, side: info({ offsetX: 0, offsetY: 0, scale: 3000 }) });
     expect(deep.dome.centre.z).toBeCloseTo((DEFAULT_SKULL.min.z + DEFAULT_SKULL.max.z) / 2 + HEAD_MAPPING.centreShiftZ, 9);
-    expect(deep.dome.radii.z).toBeLessThanOrEqual(((DEFAULT_SKULL.max.z - DEFAULT_SKULL.min.z) / 2) * HEAD_MAPPING.depthFactor * HEAD_MAPPING.maxDepthGrowth + 1e-9);
+    expect(deep.dome.radii.z).toBeCloseTo(((DEFAULT_SKULL.max.z - DEFAULT_SKULL.min.z) / 2) * HEAD_MAPPING.depthFactor, 9);
+    const box = silhouetteBox(deep.side!, deep.side && info({ offsetX: 0, offsetY: 0, scale: 3000 }).bounds);
+    expect((box.right - box.left) / 2).toBeCloseTo(deep.dome.radii.z, 9);
+  });
+
+  it('fits the back picture to the dome\'s width too, so no outline is drawn across the dome', () => {
+    const box = silhouetteBox(layout.back!, BACK.bounds);
+    expect((box.right - box.left) / 2).toBeCloseTo(layout.dome.radii.x, 9);
   });
 
   it('works from a back picture alone, or a side picture alone', () => {
@@ -173,5 +180,65 @@ describe('rowEdgeColours', () => {
 
   it('falls back when nothing at all is opaque', () => {
     expect(Array.from(rowEdgeColours(grid(2, 2, () => [9, 9, 9, 0]), 2, 2, [7, 8, 9]).slice(0, 4))).toEqual([7, 8, 9, 255]);
+  });
+});
+
+describe('pictureWeights: one picture at a time, by azimuth alone', () => {
+  const nonZero = (w: { front: number; side: number; back: number }) => [w.front, w.side, w.back].filter((x) => x > 1e-9).length;
+  const band = HEAD_MAPPING.azimuth.band / 2;
+
+  it('shows exactly one picture outside the bands, on both sides of the head (with a side picture)', () => {
+    const outside: [number, 'front' | 'side' | 'back'][] = [
+      [0, 'front'],
+      [20, 'front'],
+      [45 - band, 'front'],
+      [45 + band, 'side'],
+      [60, 'side'],
+      [90, 'side'],
+      [120, 'side'],
+      [135 - band, 'side'],
+      [135 + band, 'back'],
+      [160, 'back'],
+      [180, 'back'],
+    ];
+    for (const [azimuth, picture] of outside) {
+      for (const sign of [1, -1]) {
+        const w = pictureWeights(sign * azimuth, true);
+        expect(nonZero(w), `${sign * azimuth} degrees`).toBe(1);
+        expect(w[picture], `${sign * azimuth} degrees`).toBe(1);
+      }
+    }
+  });
+
+  it('gives the front picture until 90 degrees and the back one beyond, with no side picture, with one dissolve at 90', () => {
+    for (const sign of [1, -1]) {
+      expect(pictureWeights(sign * 0, false)).toEqual({ front: 1, side: 0, back: 0 });
+      expect(pictureWeights(sign * 60, false)).toEqual({ front: 1, side: 0, back: 0 });
+      expect(pictureWeights(sign * 90 + sign * band + 0.001, false).back).toBeCloseTo(1, 3);
+      expect(pictureWeights(sign * 135, false)).toEqual({ front: 0, side: 0, back: 1 });
+      expect(pictureWeights(sign * 180, false)).toEqual({ front: 0, side: 0, back: 1 });
+    }
+    const mid = pictureWeights(90, false);
+    expect(mid.front).toBeCloseTo(0.5, 9);
+    expect(mid.back).toBeCloseTo(0.5, 9);
+  });
+
+  it('dissolves across a boundary only inside its band, and the weights always add up to 1', () => {
+    expect(pictureWeights(45, true).front).toBeCloseTo(0.5, 9);
+    expect(pictureWeights(45, true).side).toBeCloseTo(0.5, 9);
+    expect(pictureWeights(135, true).side).toBeCloseTo(0.5, 9);
+    expect(pictureWeights(135, true).back).toBeCloseTo(0.5, 9);
+    for (let azimuth = -180; azimuth <= 180; azimuth += 3) {
+      for (const hasSide of [true, false]) {
+        const w = pictureWeights(azimuth, hasSide);
+        expect(w.front + w.side + w.back).toBeCloseTo(1, 9);
+        expect(nonZero(w)).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it('is the same for a camera turned round the circle once more, and is symmetric', () => {
+    expect(pictureWeights(50 + 360, true)).toEqual(pictureWeights(50, true));
+    expect(pictureWeights(-50, true)).toEqual(pictureWeights(50, true));
   });
 });

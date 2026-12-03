@@ -325,6 +325,7 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       if (t >= 1) tween = null;
       else requestRender();
     }
+    head?.update(camera.position);
     const distance = camera.position.distanceTo(controls.target);
     selectOutline.uniforms.t.value = SELECT_OUTLINE_PX * worldPerPixel(VERTICAL_FOV, distance, size.y);
     hoverOutline.uniforms.t.value = HOVER_OUTLINE_PX * worldPerPixel(VERTICAL_FOV, distance, size.y);
