@@ -153,12 +153,11 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
 
   const materials = new Map<string, Material>();
   const bodyMaterial = (key: string): Material => {
-    let material = materials.get(key);
-    if (!material) {
-      material = new MeshStandardMaterial({ roughness: 0.58, metalness: 0.0, side: DoubleSide });
-      materials.set(key, material);
-    }
-    return material;
+    const existing = materials.get(key);
+    if (existing) return existing;
+    const created: Material = new MeshStandardMaterial({ roughness: 0.58, metalness: 0.0, side: DoubleSide });
+    materials.set(key, created);
+    return created;
   };
   const meshes: SceneNode[] = [];
   const byId = new Map<string, SceneNode[]>();
