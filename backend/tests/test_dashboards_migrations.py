@@ -61,7 +61,7 @@ async def test_an_empty_database_gets_the_schema_and_the_seed(empty_db_url):
     names = await scalar(empty_db_url, "SELECT name_en FROM area WHERE id = 'court-paperwork'")
 
     assert tables == len(TABLES)
-    assert version == "dashboards_0037"
+    assert version == "dashboards_0038"
     assert spaces == "personal,work-1,work-2"
     assert areas == 10
     assert sorts == "1,2,3,4,5,6,7,8,9,10"
@@ -245,8 +245,8 @@ async def test_finance_lives_in_its_own_schema_and_keeps_money_as_integers(empty
     )
 
     assert inside == (
-        "account,attention_state,category_rule,connection,fx_rate,gmail_token,monzo_oauth_state,"
-        "monzo_token,receipt,recurring,recurring_match,transaction"
+        "account,attention_state,category_rule,connection,fx_rate,gmail_token,merchant_verdict,"
+        "monzo_oauth_state,monzo_token,receipt,recurring,recurring_match,transaction"
     )
     assert outside == 0
     assert money == "bigint"
@@ -333,8 +333,8 @@ async def test_accounts_and_transactions_get_their_presentation_and_category_col
 
     assert columns == (
         "account.goal_amount,account.kind,account.label,account.overdraft_limit,"
-        "account.parent_account_id,category_rule.category,receipt.kind,recurring.category,"
-        "recurring.kind,transaction.category,transaction.category_override"
+        "account.parent_account_id,category_rule.category,merchant_verdict.category,receipt.kind,"
+        "recurring.category,recurring.kind,transaction.category,transaction.category_override"
     )
     assert kind == "current"
     assert category is True  # worked out at startup, not by the migration

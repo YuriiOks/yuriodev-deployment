@@ -20,6 +20,7 @@ from src.dashboards.finance.brands import Brand
 from src.dashboards.finance.categories import CATEGORIES, REFUNDABLE, categorize, merchant_name
 from src.dashboards.finance.fx import Display, load_rates
 from src.dashboards.finance.models import (
+    AI_CATEGORY,
     OVERDRAFT_KINDS,
     RULE_CATEGORY,
     Account,
@@ -94,11 +95,18 @@ def effective_category() -> Any:
     else what a matched e-mail receipt says, else the one the collector worked out, else other."""
     # A literal, not a bound value: the same expression is selected and grouped by, and two bound
     # values would be two different parameters to the database.
+    unsorted = or_(
+        Transaction.category.is_(None), Transaction.category == literal_column("'other'")
+    )
     return func.coalesce(
         Transaction.category_override,
         RULE_CATEGORY,
         Transaction.receipt_category,
-        Transaction.category,
+        # a line the rules left in `other` takes the language-model review's verdict, if any
+        case(
+            (unsorted, func.coalesce(AI_CATEGORY, Transaction.category)),
+            else_=Transaction.category,
+        ),
         literal_column("'other'"),
     )
 
