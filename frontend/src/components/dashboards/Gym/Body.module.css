@@ -215,8 +215,9 @@ g[data-dim="true"] {
   stroke-linejoin: round;
 }
 
+/* Body that carries no data (head, hands, feet, throat, kneecap, tendons): a tone between the untrained neutral and the dark ground, so it never reads as an untrained muscle. */
 .part {
-  fill: var(--dash-heat-none);
+  fill: color-mix(in srgb, var(--dash-heat-none) 78%, var(--dash-heat-gap));
   stroke: var(--dash-heat-gap);
   stroke-width: 0.7;
   stroke-linejoin: round;
