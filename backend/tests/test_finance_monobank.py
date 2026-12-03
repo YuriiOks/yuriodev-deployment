@@ -260,7 +260,7 @@ def test_a_card_payment_gets_its_category_from_the_merchant_code_and_keeps_the_c
     assert (shop.category, shop.category_code) == ("groceries", "5411")
     assert cafe.category == "eating_out"
     assert salary.category == "income"
-    assert unknown.category == "eating_out"  # an unknown code falls to the merchant tables
+    assert unknown.category == "other"
 
 
 def test_a_move_between_own_accounts_is_a_transfer_not_spending():

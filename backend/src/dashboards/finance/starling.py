@@ -41,7 +41,7 @@ from pydantic import SecretStr
 
 from src.core.http import UpstreamError
 from src.dashboards.finance.base import AccountData, ProviderDefaults, TransactionData
-from src.dashboards.finance.categories import categorize, merchant_name
+from src.dashboards.finance.categories import categorize, merchant_name, second_name
 from src.dashboards.finance.parsing import (
     bad,
     iso_code,
@@ -303,6 +303,11 @@ def parse_item(row: Any, account_currency: str) -> TransactionData:
         declined=declined,
         settled_at=settled if status in ("SETTLED", "REFUNDED") else None,
         category=categorize(
-            "starling", code, amount, internal, merchant_name(counterparty, description)
+            "starling",
+            code,
+            amount,
+            internal,
+            merchant_name(counterparty, description),
+            second_name(counterparty, description),
         ),
     )

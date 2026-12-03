@@ -17,7 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.errors import AppError
 from src.dashboards.finance import cards
 from src.dashboards.finance.brands import Brand
-from src.dashboards.finance.categories import CATEGORIES, REFUNDABLE, categorize, merchant_name
+from src.dashboards.finance.categories import (
+    CATEGORIES,
+    REFUNDABLE,
+    categorize,
+    merchant_name,
+    second_name,
+)
 from src.dashboards.finance.fx import Display, load_rates
 from src.dashboards.finance.models import (
     AI_CATEGORY,
@@ -695,6 +701,7 @@ async def set_internal_transfer(
                 line.amount,
                 False,
                 merchant_name(line.counterparty, line.description),
+                second_name(line.counterparty, line.description),
             )
     await session.commit()
     await session.refresh(row)  # the database computed its payee key

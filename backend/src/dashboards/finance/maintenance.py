@@ -9,6 +9,7 @@ override, and is a no-op once nothing changes. `pair_own_transfers` finds the
 two legs of a move between two accounts of the same owner at a provider that does not say so.
 """
 
+import logging
 import uuid
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
@@ -20,13 +21,15 @@ from sqlalchemy import and_, bindparam, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.dashboards.finance.brands import COLLECTOR_PROVIDERS, TOKEN_PROVIDERS
-from src.dashboards.finance.categories import categorize, merchant_name
+from src.dashboards.finance.categories import categorize, merchant_name, second_name
 from src.dashboards.finance.models import (
     Account,
     Connection,
     Transaction,
     subscription_match_ids,
 )
+
+logger = logging.getLogger("yuriodev.finance")
 
 BATCH = 1000
 # The codes (ISO 18245) a money transfer carries, the only lines that can be one leg of a move
@@ -65,6 +68,7 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
     owner's override keep it (it is another column); lines that carry no provider code (a
     statement's own category, an owner's choice made before) are left as they are."""
     changed = 0
+    looked = 0
     last: uuid.UUID | None = None
     statement = (
         update(Transaction)
@@ -109,8 +113,18 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
                 query = query.where(Transaction.id > last)
             rows = (await session.execute(query)).all()
             if not rows:
+                # one summary line, counts only: what was looked at and what moved
+                logger.info(
+                    "categories recomputed",
+                    extra={
+                        "event": "finance.recategorised",
+                        "looked_at": looked,
+                        "changed": changed,
+                    },
+                )
                 return changed
             last = rows[-1].id
+            looked += len(rows)
             changes: list[dict[str, object]] = []
             for row in rows:
                 if row.pays_subscription and not row.internal_transfer:
@@ -122,6 +136,7 @@ async def recompute_categories(sessions: async_sessionmaker[AsyncSession]) -> in
                         row.amount,
                         row.internal_transfer,
                         merchant_name(row.counterparty, row.description),
+                        second_name(row.counterparty, row.description),
                     )
                 if now != row.category:
                     changes.append({"row_id": row.id, "new_category": now})

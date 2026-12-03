@@ -217,6 +217,10 @@ MERCHANT_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "fees",
         (
             "overdraft interest",
+            "od interest",
+            "od int",
+            "od fee",
+            "od charge",
             "overdraft fee",
             "overdraft charge",
             "arranged overdraft",
@@ -491,13 +495,6 @@ EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "taco bell",
             "tortilla",
             "honest burgers",
-            "restaurant",
-            "cafe",
-            "coffee",
-            "bakery",
-            "takeaway",
-            "pizzeria",
-            "pub",
         ),
     ),
     (
@@ -519,10 +516,6 @@ EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "morrisons daily",
             "premier express",
             "food hall",
-            "supermarket",
-            "greengrocer",
-            "butcher",
-            "grocer",
         ),
     ),
     (
@@ -565,8 +558,6 @@ EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "congestion charge",
             "dart charge",
             "ulez",
-            "parking",
-            "petrol",
             "british airways",
             "virgin atlantic",
             "jet2",
@@ -590,8 +581,6 @@ EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "lebara",
             "smarty",
             "id mobile",
-            "council",
-            "broadband",
         ),
     ),
     (
@@ -612,7 +601,6 @@ EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "substack",
             "twitch",
             "dropbox",
-            "gym membership",
         ),
     ),
     (
@@ -628,16 +616,6 @@ EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "day lewis",
             "optical express",
             "vision express",
-            "physio",
-            "physiotherapy",
-            "osteopath",
-            "chiropractor",
-            "clinic",
-            "hospital",
-            "optician",
-            "opticians",
-            "barber",
-            "salon",
         ),
     ),
     (
@@ -648,7 +626,6 @@ EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "cineworld",
             "everyman",
             "picturehouse",
-            "cinema",
             "ticketmaster",
             "see tickets",
             "eventbrite",
@@ -668,10 +645,6 @@ EXTENDED_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "marriott",
             "hostelworld",
             "lastminute",
-            "theatre",
-            "museum",
-            "bowling",
-            "hotel",
         ),
     ),
     (
@@ -782,9 +755,21 @@ _OWN_NAMES: list[str] = []
 
 
 def set_owner_names(names: Sequence[str]) -> None:
-    """Install the owner's names (as `_words` reads them; one too short to be a name is dropped).
-    Called once at startup from the settings, and by tests."""
-    _OWN_NAMES[:] = [found for found in (_words(name) for name in names) if len(found.strip()) > 4]
+    """Install the owner's names and the ways a bank writes them (as `_words` reads them): the
+    full name, first initial and surname ("J EXAMPLE"), surname and initial, surname and first
+    name. A name of one word, or one too short to be a name, is dropped. Called once at startup
+    from the settings, and by tests."""
+    found: list[str] = []
+    for name in names:
+        words = re.findall(r"[a-z0-9]+", name.lower())
+        if len(words) < 2:
+            continue
+        first, last = words[0], words[-1]
+        for variant in (words, [first[0], last], [last, first[0]], [last, first]):
+            text = " " + " ".join(variant) + " "
+            if len(text.strip()) > 4 and text not in found:
+                found.append(text)
+    _OWN_NAMES[:] = found
 
 
 def is_own_name(*texts: str | None) -> bool:
@@ -831,19 +816,37 @@ def category_from_mcc(code: str | None) -> str | None:
     return None
 
 
+def second_name(counterparty: str | None, description: str | None) -> str | None:
+    """The text the rules read after `merchant_name`: the description, when there is a
+    counterparty and the two differ. An aggregator's "merchant" is often a cleaned or generic
+    label while the description holds the name that says what was paid, so both are read."""
+    return description if counterparty and description and description != counterparty else None
+
+
 def categorize(
-    provider: str, code: str | None, amount: int, internal: bool, merchant: str | None = None
+    provider: str,
+    code: str | None,
+    amount: int,
+    internal: bool,
+    merchant: str | None = None,
+    also: str | None = None,
 ) -> str:
     """The category of a transaction (see the module's rules). `code` is the provider's raw one:
     Monzo's category name, or a card payment's merchant category code; `merchant` is the name the
-    rules read (`merchant_name`). Only money going out is sorted by name."""
-    if internal or is_own_name(merchant):
+    rules read (`merchant_name`) and `also` a second text read after it (`second_name`). Only money
+    going out is sorted by name."""
+    names = [name for name in (merchant, also) if name]
+    if internal or is_own_name(*names):
         return "transfers"
-    if amount < 0 and (named := category_from_merchant(merchant)) is not None:
-        return named
+    if amount < 0:
+        for name in names:
+            if (named := category_from_merchant(name)) is not None:
+                return named
     found = category_from_provider(provider, code)
     if found is None or found == "other" or (found == "transfers_out" and amount > 0):
-        if amount < 0 and (broad := category_from_extended(merchant)) is not None:
-            return broad  # no usable bank code: the broader merchant table has the last word
+        if amount < 0:
+            for name in names:
+                if (broad := category_from_extended(name)) is not None:
+                    return broad  # no usable bank code: the broader table has the last word
         return "income" if amount > 0 else "other"
     return found
