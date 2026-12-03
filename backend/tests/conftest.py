@@ -148,6 +148,8 @@ def db_url(migrated_db_url: str) -> str:
         forget_added_exercises(),
         "UPDATE gym.exercise SET bar_g = NULL",
         "DELETE FROM gym.body_metric",
+        "DELETE FROM gym.body_composition",
+        "DELETE FROM gym.body_measurement",
         "DELETE FROM gym.profile",
         "DELETE FROM gym.profile_photo",
         "DELETE FROM finance.attention_state",

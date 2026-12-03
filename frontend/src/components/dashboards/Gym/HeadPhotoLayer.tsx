@@ -1,7 +1,7 @@
 import React, { useId, useMemo } from 'react';
 import { frameRect, type PictureShape, type Placement } from '../../../services/dashboards/gymPhoto';
 import { BODY_W } from './bodyPaths';
-import { headBox } from './headPhoto';
+import { headBox, placementBox } from './headPhoto';
 import styles from './Body.module.css';
 
 export interface HeadPhotoLayerProps extends PictureShape {
@@ -22,7 +22,7 @@ const MIRROR = `matrix(-1 0 0 1 ${BODY_W} 0)`;
  */
 const HeadPhotoLayer: React.FC<HeadPhotoLayerProps> = ({ url, placement, headPath, cutout, width, height }) => {
   const id = useId().replace(/:/g, '');
-  const box = useMemo(() => headBox(headPath), [headPath]);
+  const box = useMemo(() => placementBox(headBox(headPath)), [headPath]);
   const frame = frameRect(box, placement, { cutout, width, height });
   if (cutout) {
     return (

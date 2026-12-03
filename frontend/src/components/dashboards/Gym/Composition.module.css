@@ -1,0 +1,224 @@
+/* The body-composition panel: the latest measurement as figures, its change, two lines over time, the segments and a form in collapsible groups.
+   Numbers only: no colour says better or worse. Every colour is a token. */
+.panel {
+  composes: panel from './Gym.module.css';
+}
+
+.head {
+  composes: head from './Gym.module.css';
+  flex-wrap: wrap;
+}
+
+.title {
+  composes: title from './Gym.module.css';
+}
+
+.body {
+  composes: body from './Gym.module.css';
+}
+
+.none {
+  composes: none from './Gym.module.css';
+}
+
+.meta {
+  composes: meta from './Gym.module.css';
+}
+
+.num {
+  composes: num from './Gym.module.css';
+}
+
+.primary {
+  composes: primary from './Gym.module.css';
+}
+
+.secondary {
+  composes: secondary from './Gym.module.css';
+}
+
+.ghost {
+  composes: ghost from './Gym.module.css';
+}
+
+.error {
+  composes: error from './Gym.module.css';
+}
+
+.ok {
+  composes: ok from './Gym.module.css';
+}
+
+.field {
+  composes: field from './Gym.module.css';
+}
+
+.label {
+  composes: label from './Gym.module.css';
+}
+
+.input {
+  composes: input from './Gym.module.css';
+}
+
+.actions {
+  composes: actions from './Gym.module.css';
+}
+
+.scroll {
+  composes: scroll from './Gym.module.css';
+}
+
+.table {
+  composes: table from './Gym.module.css';
+}
+
+.right {
+  composes: right from './Gym.module.css';
+}
+
+.chartBox {
+  composes: chartBox from './Gym.module.css';
+}
+
+.charts {
+  composes: charts from './Gym.module.css';
+}
+
+.confirm {
+  composes: confirm from './Gym.module.css';
+}
+
+.rowButton {
+  composes: rowButton from './Gym.module.css';
+}
+
+.when {
+  margin-left: auto;
+  color: var(--dash-t3);
+}
+
+.headline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+  background: var(--dash-chip);
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-r-control);
+}
+
+.tileLabel {
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.tileValue {
+  composes: num;
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-stat);
+  font-weight: 700;
+  line-height: var(--dash-lh-stat);
+}
+
+.change {
+  composes: num;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--dash-line);
+}
+
+.cellLabel {
+  margin: 0;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.cellValue {
+  composes: num;
+  margin: 0;
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-ui);
+  font-weight: 700;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  font-weight: 700;
+}
+
+.fold {
+  min-width: 0;
+  border: 1px solid var(--dash-line);
+  border-radius: var(--dash-r-control);
+}
+
+.foldTitle {
+  padding: var(--space-2) var(--space-3);
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-ui);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.foldBody {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-2);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.dayRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.segField {
+  composes: input;
+  max-width: 7rem;
+}
+
+@media (max-width: 29.99rem) {
+  .headline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -11,7 +11,9 @@ from fastapi import APIRouter, Query, Request, Response
 
 from src.core.errors import AppError
 from src.dashboards.finance.rawbody import require_file_type
-from src.dashboards.gym import photo, service
+from src.dashboards.gym import composition, measurements, photo, service
+from src.dashboards.gym.composition import CompositionIn, CompositionOut, CompositionsOut
+from src.dashboards.gym.measurements import MeasurementIn, MeasurementOut, MeasurementsOut
 from src.dashboards.gym.schemas import (
     BodyWeightIn,
     BodyWeightOut,
@@ -231,4 +233,92 @@ async def put_body_weight(
 @router.delete("/body-weight/{day}", status_code=204)
 async def delete_body_weight(day: str, session: SessionDep) -> Response:
     await service.delete_body_weight(session, service.parse_day(day))
+    return Response(status_code=204)
+
+
+@router.get("/body-composition")
+async def list_body_compositions(
+    session: SessionDep,
+    zone: ZoneDep,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    limit: Annotated[int, Query()] = composition.DEFAULT_LIMIT,
+) -> CompositionsOut:
+    """Every scale measurement, newest first (several a day are kept)."""
+    rows = await composition.list_compositions(session, start, end, limit)
+    return CompositionsOut(measurements=[CompositionOut.from_row(row, zone) for row in rows])
+
+
+@router.get("/body-composition/latest")
+async def latest_body_composition(session: SessionDep, zone: ZoneDep) -> CompositionOut:
+    """The newest measurement (404 when there is none)."""
+    return CompositionOut.from_row(await composition.latest_composition(session), zone)
+
+
+@router.put("/body-composition/{day}/{clock}", status_code=201)
+async def put_body_composition(
+    day: str,
+    clock: str,
+    body: CompositionIn,
+    session: SessionDep,
+    now: ClockDep,
+    zone: ZoneDep,
+    response: Response,
+) -> CompositionOut:
+    """Set the measurement taken on a day at `HH:MM` (the owner's zone; it replaces that
+    measurement whole): 201 for a new one, 200 when it replaces one. A weight also sets the
+    day's body-weight entry when it is the day's latest measurement with a weight."""
+    row, created = await composition.put_composition(
+        session, composition.parse_day(day), composition.parse_time(clock), body, now(), zone
+    )
+    if not created:
+        response.status_code = 200
+    return CompositionOut.from_row(row, zone)
+
+
+@router.delete("/body-composition/{day}/{clock}", status_code=204)
+async def delete_body_composition(
+    day: str, clock: str, session: SessionDep, zone: ZoneDep
+) -> Response:
+    await composition.delete_composition(
+        session, composition.parse_day(day), composition.parse_time(clock), zone
+    )
+    return Response(status_code=204)
+
+
+@router.get("/body-measurements")
+async def list_body_measurements(
+    session: SessionDep,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    limit: Annotated[int, Query()] = measurements.DEFAULT_LIMIT,
+) -> MeasurementsOut:
+    """The tape measurements, newest day first."""
+    rows = await measurements.list_measurements(session, start, end, limit)
+    return MeasurementsOut(measurements=[MeasurementOut.from_row(row) for row in rows])
+
+
+@router.get("/body-measurements/latest")
+async def latest_body_measurement(session: SessionDep) -> MeasurementOut:
+    """The newest day's sizes (404 when there is none)."""
+    return MeasurementOut.from_row(await measurements.latest_measurement(session))
+
+
+@router.put("/body-measurements/{day}", status_code=201)
+async def put_body_measurement(
+    day: str, body: MeasurementIn, session: SessionDep, clock: ClockDep, response: Response
+) -> MeasurementOut:
+    """Set the sizes of a day (it replaces the day's whole row): 201 for a new day, 200 when
+    it replaces one."""
+    row, created = await measurements.put_measurement(
+        session, measurements.parse_day(day), body, clock()
+    )
+    if not created:
+        response.status_code = 200
+    return MeasurementOut.from_row(row)
+
+
+@router.delete("/body-measurements/{day}", status_code=204)
+async def delete_body_measurement(day: str, session: SessionDep) -> Response:
+    await measurements.delete_measurement(session, measurements.parse_day(day))
     return Response(status_code=204)

@@ -21,6 +21,7 @@ REFUSALS: dict[str, tuple[str | None, str]] = {
     # finance reads and the transaction patch
     "Invalid cursor": ("cursor", "bad_format"),
     "Invalid limit": ("limit", "out_of_range"),
+    "day out of range": ("day", "out_of_range"),  # a day in the address of a measurement
     "from must not be after to": ("from", "bad_range"),
     "Search text is too long": ("q", "too_long"),
     "Invalid category": ("category", "unknown_value"),

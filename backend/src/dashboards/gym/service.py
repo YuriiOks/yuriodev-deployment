@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.errors import AppError
 from src.dashboards.gym.models import (
+    BodyComposition,
     BodyMetric,
     Entry,
     Exercise,
@@ -481,6 +482,15 @@ async def put_body_weight(
     else:
         row.weight_g = body.weight_g
         row.updated_at = now
+    latest = await session.scalar(  # the day's latest measurement with a weight
+        select(BodyComposition)
+        .where(BodyComposition.day == body.day, BodyComposition.weight_g.is_not(None))
+        .order_by(BodyComposition.measured_at.desc())
+        .limit(1)
+    )
+    if latest is not None:
+        latest.weight_g = body.weight_g  # the two never disagree
+        latest.updated_at = now
     await session.commit()
     return row, created
 

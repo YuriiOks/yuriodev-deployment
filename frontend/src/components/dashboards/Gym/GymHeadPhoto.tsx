@@ -8,7 +8,7 @@ import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
 import { BACK_VIEW, BODY_W, FRONT_VIEW } from './bodyPaths';
 import HeadPhotoLayer from './HeadPhotoLayer';
-import { headBox } from './headPhoto';
+import { headBox, placementBox } from './headPhoto';
 import { ACCEPTED, prepareImage, toBuffer } from './photoImage';
 import styles from './Gym.module.css';
 import photoStyles from './HeadPhoto.module.css';
@@ -63,6 +63,8 @@ const SlotEditor: React.FC<EditorProps> = ({ slot, saved, onChanged }) => {
   const view = VIEWS[slot];
   const headPath = view.cover[0];
   const box = useMemo(() => headBox(headPath), [headPath]);
+  // Offsets and the scale are measured against the front head's size in every view (placementBox), so one scale is one size.
+  const sized = useMemo(() => placementBox(box), [box]);
   const stageTop = box.y - 14;
   const viewBox = `${STAGE_X} ${stageTop} ${STAGE_W} ${STAGE_BOTTOM - stageTop}`;
 
@@ -140,8 +142,8 @@ const SlotEditor: React.FC<EditorProps> = ({ slot, saved, onChanged }) => {
     if (!from || !shown || rect.width === 0) return;
     // Pixels to thousandths of the head's box: the stage shows STAGE_W units across.
     const unitsPerPixel = STAGE_W / rect.width;
-    const dx = ((event.clientX - from.x) * unitsPerPixel * 1000) / box.width;
-    const dy = ((event.clientY - from.y) * unitsPerPixel * 1000) / box.height;
+    const dx = ((event.clientX - from.x) * unitsPerPixel * 1000) / sized.width;
+    const dy = ((event.clientY - from.y) * unitsPerPixel * 1000) / sized.height;
     drag.current = { x: event.clientX, y: event.clientY };
     place({ ...shown.placement, offsetX: shown.placement.offsetX + dx, offsetY: shown.placement.offsetY + dy });
   };
