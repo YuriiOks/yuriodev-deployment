@@ -166,11 +166,16 @@ async def put_photo(
     offset_x: Annotated[int, Query(ge=-1000, le=1000)] = 0,
     offset_y: Annotated[int, Query(ge=-1000, le=1000)] = 0,
     scale: Annotated[int, Query(ge=1000, le=5000)] = 1000,
+    width: Annotated[int | None, Query(ge=1, le=4096)] = None,
+    height: Annotated[int | None, Query(ge=1, le=4096)] = None,
+    cutout: Annotated[bool, Query()] = False,
 ) -> photo.PhotoOut:
-    """Save the photo of a slot: the request body is the image (JPEG, PNG or WebP by its first
-    bytes, at most 1,000,000 bytes, re-encoded by the browser), the placement is `offset_x`,
-    `offset_y` (thousandths of the head's width and height) and `scale` (thousandths, 1000 covers
-    the head). An empty body keeps the saved picture and changes only the placement."""
+    """Save the picture of a slot (`front`, `back` or `side`): the request body is the image (JPEG,
+    PNG or WebP by its first bytes, at most 1,000,000 bytes, re-encoded by the browser) and
+    `width` and `height` are its size in pixels. The placement is `offset_x`, `offset_y`
+    (thousandths of the head's width and height) and `scale` (thousandths). `cutout` marks a
+    picture with transparency that replaces the drawn head (never a JPEG). An empty body keeps the
+    saved picture, its size and its cut-out flag, and changes only the placement."""
     photo.valid_slot(slot)
     require_file_type(request)
     data = bytearray()
@@ -178,7 +183,9 @@ async def put_photo(
         data.extend(chunk)
         if len(data) > photo.MAX_BYTES:
             raise AppError(413, "file_too_large", "The image is larger than 1,000,000 bytes")
-    return await photo.put_photo(session, slot, bytes(data), offset_x, offset_y, scale, clock())
+    return await photo.put_photo(
+        session, slot, bytes(data), offset_x, offset_y, scale, width, height, cutout, clock()
+    )
 
 
 @router.delete("/profile/photo/{slot}", status_code=204)

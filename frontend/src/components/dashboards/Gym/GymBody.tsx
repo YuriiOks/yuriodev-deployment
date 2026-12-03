@@ -7,7 +7,7 @@ import { GROUP_OF, MUSCLE_GROUPS, MUSCLES, type GymSummary, type MuscleGroup, ty
 import { heatLevel, setsLabel, thisWeekHalfSets, type HeatLevel, type HeatMode } from '../../../services/dashboards/gymModel';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
-import BodyMap, { type HeadPhotoView, MAX_ZOOM, MIN_ZOOM, type MapView } from './BodyMap';
+import BodyMap, { type HeadPhotos, MAX_ZOOM, MIN_ZOOM, type MapView } from './BodyMap';
 import { STRINGS_3D } from './Body3D/strings3d';
 import styles from './Body.module.css';
 
@@ -15,8 +15,8 @@ export interface GymBodyProps {
   readonly summary: Kept<GymSummary>;
   readonly selected: MuscleId | null;
   readonly onSelect: (muscle: MuscleId) => void;
-  /** The owner's photo for the front figure's head (2D only); none keeps the drawn head. */
-  readonly headPhoto?: HeadPhotoView | null;
+  /** The owner's pictures for the heads of the front and back figures (2D only); none keeps the drawn head. */
+  readonly headPhotos?: HeadPhotos | null;
 }
 
 const LEVELS = [1, 2, 3, 4, 5] as const;
@@ -30,7 +30,7 @@ const initialView = (): MapView => (typeof window !== 'undefined' && typeof wind
 const Body3D = lazy(() => import('./Body3D/Body3D'));
 
 /** The body map panel: front and back figures coloured by this week's load or by the days since, a switch between the two, the legend, and the same figures as a list (the keyboard's and the screen reader's way in). */
-const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhoto = null }) => {
+const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhotos = null }) => {
   const { t, lang } = useDashboardLang();
   const m = t.gym.map;
   const s3 = STRINGS_3D[lang];
@@ -141,7 +141,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
                 <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} group={group} onHover={setHovered} onSelect={onSelect} tip={tip} />
               </Suspense>
             ) : (
-              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} headPhoto={headPhoto} />
+              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} headPhotos={headPhotos} />
             )}
             <ul className={styles.legend} aria-label={m.scale}>
               <li>

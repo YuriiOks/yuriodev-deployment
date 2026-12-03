@@ -2,18 +2,20 @@ import React, { useMemo, useRef, useState } from 'react';
 import { GROUP_OF, type MuscleGroup, type MuscleId } from '../../../services/dashboards/gymApi';
 import type { HeatLevel, HeatMode } from '../../../services/dashboards/gymModel';
 import { layoutLabels, LABEL_MARGIN } from './bodyLabels';
-import type { Placement } from '../../../services/dashboards/gymPhoto';
+import type { PictureShape, Placement } from '../../../services/dashboards/gymPhoto';
 import HeadPhotoLayer from './HeadPhotoLayer';
 import { BACK_VIEW, BODY_H, BODY_W, FRONT_VIEW, type BodyView } from './bodyPaths';
 import styles from './Body.module.css';
 
 export type MapView = 'both' | 'front' | 'back';
 
-/** The owner's photo for the front figure's head. */
-export interface HeadPhotoView {
+/** The owner's picture for a figure's head (a photo clipped to the head, or a cut-out that replaces it). */
+export interface HeadPhotoView extends PictureShape {
   readonly url: string;
   readonly placement: Placement;
 }
+
+export type HeadPhotos = Readonly<Partial<Record<'front' | 'back', HeadPhotoView>>>;
 
 export interface BodyMapProps {
   readonly levels: Readonly<Record<MuscleId, HeatLevel>>;
@@ -37,8 +39,8 @@ export interface BodyMapProps {
   readonly labels: boolean;
   /** Muscles outside this group are dimmed. */
   readonly group: MuscleGroup | null;
-  /** The photo drawn in the front figure's head, over the head and under its outline; none keeps the drawn head. */
-  readonly headPhoto?: HeadPhotoView | null;
+  /** The pictures drawn in the heads of the front and the back figure; a view without one keeps the drawn head. */
+  readonly headPhotos?: HeadPhotos | null;
 }
 
 export const MIN_ZOOM = 1;
@@ -55,7 +57,7 @@ interface ViewProps extends BodyMapProps {
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
 /** One figure: the silhouette, the muscles on it (each part twice, the second mirrored, all of one muscle sharing its id), the fibre lines over them. Hidden from assistive technology: the list beside the map says the same in words. */
-const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hovered, onHover, onSelect, tip, name, zoom, onZoom, labels, group, headPhoto }) => {
+const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hovered, onHover, onSelect, tip, name, zoom, onZoom, labels, group, headPhotos }) => {
   const [centre, setCentre] = useState({ x: BODY_W / 2, y: BODY_H / 2 });
   const drag = useRef({ down: false, moved: 0 });
   const showLabels = labels && zoom === 1;
@@ -73,7 +75,10 @@ const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hove
   const dimmed = (muscle: MuscleId): boolean => group !== null && GROUP_OF[muscle] !== group;
 
   const sides = [false, true] as const;
-  const edge = [...data.ground, ...data.parts, ...data.cover];
+  const headPhoto = headPhotos?.[id] ?? null;
+  // A cut-out replaces the drawn head: its outline, fill and ears are not painted.
+  const cutout = headPhoto?.cutout === true;
+  const edge = [...data.ground, ...data.parts, ...(cutout ? [] : data.cover)];
 
   const onPointerDown = () => {
     drag.current = { down: true, moved: 0 };
@@ -153,14 +158,15 @@ const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hove
             )),
           )}
           {/* The head and ears are painted above every muscle, so no neck muscle can ever overlap the face. */}
-          {sides.map((mirrored) => (
-            <g key={`cover-${mirrored}`} transform={mirrored ? MIRROR : undefined} data-layer="cover">
-              {data.cover.map((d, index) => (
-                <path key={`cover-${index}`} d={d} className={styles.cover} />
-              ))}
-            </g>
-          ))}
-          {id === 'front' && headPhoto && <HeadPhotoLayer url={headPhoto.url} placement={headPhoto.placement} />}
+          {!cutout &&
+            sides.map((mirrored) => (
+              <g key={`cover-${mirrored}`} transform={mirrored ? MIRROR : undefined} data-layer="cover">
+                {data.cover.map((d, index) => (
+                  <path key={`cover-${index}`} d={d} className={styles.cover} />
+                ))}
+              </g>
+            ))}
+          {headPhoto && <HeadPhotoLayer url={headPhoto.url} placement={headPhoto.placement} headPath={data.cover[0]} cutout={headPhoto.cutout} width={headPhoto.width} height={headPhoto.height} />}
           {sides.map((mirrored) => (
             <g key={`marks-${mirrored}`} transform={mirrored ? MIRROR : undefined}>
               {data.marks.map((d, index) => (
