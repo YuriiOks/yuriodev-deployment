@@ -49,9 +49,7 @@ async def test_a_card_repayment_is_paired_once_and_an_ambiguous_one_is_left(
             (ACC_C, "rp-far-in", "2026-11-20", 90_003, "PAYMENT RECEIVED"),
         ]
         for acc, ext, day, amount, text in lines:
-            await execute(
-                db_url, ROW.format(acc=acc, ext=ext, day=day, amount=amount, text=text)
-            )
+            await execute(db_url, ROW.format(acc=acc, ext=ext, day=day, amount=amount, text=text))
         first = await pair_connector_repayments(app.state.dashboards.sessions, NOW)
         state = await scalar(db_url, STATE)
         again = await pair_connector_repayments(app.state.dashboards.sessions, NOW)
