@@ -89,12 +89,25 @@ async def patch_account(
     clock: ClockDep,
 ) -> AccountOut:
     """The owner's overdraft limit for one account, in minor units. It wins over a limit the bank
-    sends (`overdraft_limit_bank` keeps showing that one) and no collector overwrites it."""
+    sends (`overdraft_limit_bank` keeps showing that one) and no collector overwrites it. On a
+    connector (Lunch Flow) account `kind` (`credit_card` | `current`) and `credit_limit` (above 0;
+    null clears) are the owner's too, and kept on every later read."""
     changes = body.model_fields_set
     if not changes:
         raise AppError(422, "validation_error", "Nothing to change")
     # Both parts are applied in one transaction: a refused half changes nothing.
-    if changes & MANUAL_FIELDS:
+    card = {name: getattr(body, name) for name in changes & {"kind", "credit_limit"}}
+    if card and await service.is_connector_account(session, account_id):
+        # A connector account: the owner sets its kind and credit limit (the connector sends
+        # neither); nothing else of a connector account may be changed.
+        if changes & (MANUAL_FIELDS - {"kind", "credit_limit"}):
+            raise AppError(
+                422, "validation_error", "Only an account entered by hand can be changed this way"
+            )
+        if card.get("kind", "") is None:
+            raise AppError(422, "validation_error", "That field cannot be cleared")
+        await service.set_connector_card(session, account_id, card, commit=False)
+    elif changes & MANUAL_FIELDS:
         await manual.update_account(session, account_id, body, clock(), commit=False)
     if "overdraft_limit" in changes:
         row, oldest = await service.set_overdraft(
