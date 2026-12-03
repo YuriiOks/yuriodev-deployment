@@ -53,6 +53,7 @@ from src.dashboards.finance.base import TransactionData
 from src.dashboards.finance.brands import BRANDS, Brand, is_card_only
 from src.dashboards.finance.cards import card_balance
 from src.dashboards.finance.categories import categorize, merchant_name, second_name
+from src.dashboards.finance.maintenance import pair_connector_repayments
 from src.dashboards.finance.models import Account, Connection, Transaction
 from src.dashboards.finance.parsing import bad, iso_code, last4, safe_id, text
 from src.dashboards.finance.readonly import LUNCHFLOW_HOST, bank_get
@@ -433,6 +434,13 @@ class LunchFlowCollector:
             if exc.kind == "auth":
                 await self._mark_all(sessions, now, "auth")
             raise
+        try:
+            await pair_connector_repayments(sessions, now)  # a card repayment is not spending
+        except Exception as exc:  # never let the pairing break a read
+            logger.warning(
+                "card repayments not paired",
+                extra={"event": "finance.pairing_failed", "error": type(exc).__name__},
+            )
         return counts
 
     async def _read(

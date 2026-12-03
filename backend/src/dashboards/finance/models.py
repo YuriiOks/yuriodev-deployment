@@ -196,6 +196,13 @@ class Transaction(FinanceBase):
     payee_key: Mapped[str | None] = mapped_column(
         Text, Computed("finance.payee_key(counterparty, description)", persisted=True)
     )
+    # The same reduction of the DESCRIPTION first (migration `dashboards_0039`): an aggregator's
+    # counterparty is often one generic label shared by hundreds of lines while the description
+    # names what was paid, so the AI review asks about this key, not about `payee_key`.
+    merchant_key: Mapped[str | None] = mapped_column(
+        Text,
+        Computed("finance.payee_key(NULLIF(description, ''), counterparty)", persisted=True),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -228,31 +235,37 @@ Transaction.__mapper__.add_property("rule_category", column_property(RULE_CATEGO
 
 
 class MerchantVerdict(FinanceBase):
-    """What the language-model review decided about one payee (`finance/review.py`): asked once,
-    reused by every line of the payee. `category` is null when the model was unsure or answered
-    outside the fixed set: the payee is flagged for the owner and not asked again."""
+    """What the language-model review decided about one merchant (`finance/review.py`, keyed by
+    `transaction.merchant_key`): reused by every line of it. `category` is null when the model was
+    unsure or answered outside the fixed set: the merchant is flagged for the owner. `version` is
+    the prompt and threshold the verdict was made with: a verdict of an older version is asked
+    again, and an unsure one is asked again after a while."""
 
     __tablename__ = "merchant_verdict"
 
-    payee_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    merchant_key: Mapped[str] = mapped_column(Text, primary_key=True)
     category: Mapped[str | None] = mapped_column(String(24), nullable=True)
     confidence: Mapped[int] = mapped_column(SmallInteger, nullable=False)  # percent
     source: Mapped[str] = mapped_column(String(8), nullable=False, server_default="ai")
     model: Mapped[str] = mapped_column(String(60), nullable=False)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
 
 
 # The review's category for a line's payee (null: none, or unsure), and whether the review was
 # unsure about it; each line carries both as `ai_category` and `ai_unsure`.
 AI_CATEGORY = (
     select(MerchantVerdict.category)
-    .where(MerchantVerdict.payee_key == Transaction.payee_key)
+    .where(MerchantVerdict.merchant_key == Transaction.merchant_key)
     .correlate(Transaction)
     .scalar_subquery()
 )
 AI_UNSURE = (
-    select(MerchantVerdict.payee_key)
-    .where(MerchantVerdict.payee_key == Transaction.payee_key, MerchantVerdict.category.is_(None))
+    select(MerchantVerdict.merchant_key)
+    .where(
+        MerchantVerdict.merchant_key == Transaction.merchant_key,
+        MerchantVerdict.category.is_(None),
+    )
     .correlate(Transaction)
     .exists()
 )
