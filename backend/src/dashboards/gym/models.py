@@ -71,7 +71,8 @@ class ExerciseMuscle(GymBase):
         CheckConstraint(
             "muscle IN ('chest', 'front_delts', 'side_delts', 'rear_delts', 'triceps', 'biceps', "
             "'forearms', 'lats', 'upper_back', 'lower_back', 'abs', 'obliques', 'glutes', "
-            "'quads', 'hamstrings', 'calves', 'adductors')",
+            "'quads', 'hamstrings', 'calves', 'adductors', 'upper_chest', 'serratus', 'neck', "
+            "'traps', 'rotator_cuff', 'hip_flexors', 'abductors', 'shins')",
             name="ck_exercise_muscle_muscle",
         ),
     )

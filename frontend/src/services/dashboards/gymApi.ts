@@ -5,7 +5,7 @@ import { request } from './liveApi';
  * exercise). Weights are whole grams. Every parser keeps only what it can use, so a wrong field drops a row and never breaks the page.
  */
 
-export const MUSCLES = ['chest', 'front_delts', 'side_delts', 'rear_delts', 'triceps', 'biceps', 'forearms', 'lats', 'upper_back', 'lower_back', 'abs', 'obliques', 'glutes', 'quads', 'hamstrings', 'calves', 'adductors'] as const;
+export const MUSCLES = ['chest', 'upper_chest', 'front_delts', 'side_delts', 'rear_delts', 'rotator_cuff', 'triceps', 'biceps', 'forearms', 'neck', 'traps', 'lats', 'upper_back', 'lower_back', 'abs', 'serratus', 'obliques', 'hip_flexors', 'glutes', 'abductors', 'quads', 'adductors', 'hamstrings', 'calves', 'shins'] as const;
 export type MuscleId = (typeof MUSCLES)[number];
 
 export const MUSCLE_GROUPS = ['chest', 'shoulders', 'arms', 'back', 'core', 'legs'] as const;
@@ -14,22 +14,30 @@ export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
 /** Which group each muscle belongs to (the server sends it too; this is the fallback and the order of the page). */
 export const GROUP_OF: Readonly<Record<MuscleId, MuscleGroup>> = {
   chest: 'chest',
+  upper_chest: 'chest',
   front_delts: 'shoulders',
   side_delts: 'shoulders',
   rear_delts: 'shoulders',
+  rotator_cuff: 'shoulders',
   triceps: 'arms',
   biceps: 'arms',
   forearms: 'arms',
+  neck: 'back',
+  traps: 'back',
   lats: 'back',
   upper_back: 'back',
   lower_back: 'back',
   abs: 'core',
+  serratus: 'core',
   obliques: 'core',
+  hip_flexors: 'legs',
   glutes: 'legs',
+  abductors: 'legs',
   quads: 'legs',
+  adductors: 'legs',
   hamstrings: 'legs',
   calves: 'legs',
-  adductors: 'legs',
+  shins: 'legs',
 };
 
 export const EQUIPMENT = ['machine', 'dumbbell', 'barbell', 'cable', 'bodyweight', 'other'] as const;

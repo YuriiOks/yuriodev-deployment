@@ -3,11 +3,11 @@ import { useDashboardLang } from '../../../context/useDashboardLang';
 import type { Kept } from '../../../hooks/useFinance';
 import { fill } from '../../../services/dashboards/calendarLabels';
 import { formatDate } from '../../../services/dashboards/dateFormat';
-import { MUSCLES, type GymSummary, type MuscleId, type MuscleSummary } from '../../../services/dashboards/gymApi';
+import { GROUP_OF, MUSCLE_GROUPS, MUSCLES, type GymSummary, type MuscleGroup, type MuscleId, type MuscleSummary } from '../../../services/dashboards/gymApi';
 import { heatLevel, setsLabel, thisWeekHalfSets, type HeatLevel, type HeatMode } from '../../../services/dashboards/gymModel';
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
-import BodyMap from './BodyMap';
+import BodyMap, { MAX_ZOOM, MIN_ZOOM, type MapView } from './BodyMap';
 import styles from './Body.module.css';
 
 export interface GymBodyProps {
@@ -17,6 +17,11 @@ export interface GymBodyProps {
 }
 
 const LEVELS = [1, 2, 3, 4, 5] as const;
+const VIEWS: readonly MapView[] = ['both', 'front', 'back'];
+const ZOOM_STEP = 0.5;
+
+/** A phone starts on one figure (it then fills the panel); a wide screen on both. */
+const initialView = (): MapView => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 40rem)').matches ? 'front' : 'both');
 
 /** The body map panel: front and back figures coloured by this week's load or by the days since, a switch between the two, the legend, and the same figures as a list (the keyboard's and the screen reader's way in). */
 const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
@@ -24,6 +29,10 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
   const m = t.gym.map;
   const [mode, setMode] = useState<HeatMode>('load');
   const [hovered, setHovered] = useState<MuscleId | null>(null);
+  const [view, setView] = useState<MapView>(initialView);
+  const [zoom, setZoom] = useState(1);
+  const [labels, setLabels] = useState(false);
+  const [group, setGroup] = useState<MuscleGroup | null>(null);
   const muscles = summary.value?.muscles ?? [];
   const byId = new Map<MuscleId, MuscleSummary>(muscles.map((muscle) => [muscle.id, muscle]));
   const levels = Object.fromEntries(MUSCLES.map((id) => [id, byId.has(id) ? heatLevel(byId.get(id) as MuscleSummary, mode) : 0])) as Record<MuscleId, HeatLevel>;
@@ -70,11 +79,46 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
         <span className={styles.note}>{mode === 'load' ? m.hintLoad : m.hintRecovery}</span>
       </div>
       <div className={styles.body}>
+        <div className={styles.tools}>
+          <div role="group" aria-label={m.viewLabel} className={styles.segment}>
+            {VIEWS.map((id) => (
+              <button key={id} type="button" className={`${styles.option} ${view === id ? styles.optionOn : ''}`} aria-pressed={view === id} onClick={() => setView(id)}>
+                {id === 'both' ? m.both : id === 'front' ? m.front : m.back}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label={m.zoomLabel} className={styles.segment}>
+            <button type="button" className={styles.option} aria-label={m.zoomOut} disabled={zoom <= MIN_ZOOM} onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - ZOOM_STEP))}>
+              -
+            </button>
+            <button type="button" className={styles.option} aria-label={m.zoomIn} disabled={zoom >= MAX_ZOOM} onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + ZOOM_STEP))}>
+              +
+            </button>
+            <button type="button" className={styles.option} disabled={zoom === 1} onClick={() => setZoom(1)}>
+              {m.zoomReset}
+            </button>
+          </div>
+          <span className={styles.names}>
+            <button type="button" className={`${styles.option} ${labels ? styles.optionOn : ''}`} aria-pressed={labels} onClick={() => setLabels((on) => !on)}>
+              {m.labelsOn}
+            </button>
+          </span>
+        </div>
+        <div role="group" aria-label={m.groupsLabel} className={styles.groupChips}>
+          <button type="button" className={`${styles.chipButton} ${group === null ? styles.chipOn : ''}`} aria-pressed={group === null} onClick={() => setGroup(null)}>
+            {m.allGroups}
+          </button>
+          {MUSCLE_GROUPS.map((id) => (
+            <button key={id} type="button" className={`${styles.chipButton} ${group === id ? styles.chipOn : ''}`} aria-pressed={group === id} onClick={() => setGroup(group === id ? null : id)}>
+              {t.gym.groups[id]}
+            </button>
+          ))}
+        </div>
         {summary.status === 'loading' && <LoadingBlock rows={6} />}
         {summary.status === 'error' && <InlineError message={m.failed} onRetry={() => void summary.reload()} />}
         {summary.value && (
           <>
-            <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} frontLabel={m.front} backLabel={m.back} />
+            <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} />
             <ul className={styles.legend} aria-label={m.scale}>
               <li>
                 <span className={styles.swatch} data-level="0" aria-hidden="true" />
@@ -92,7 +136,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect }) => {
                 <li key={id}>
                   <button
                     type="button"
-                    className={styles.item}
+                    className={`${styles.item} ${group !== null && GROUP_OF[id] !== group ? styles.itemDim : ''}`}
                     aria-pressed={selected === id}
                     onClick={() => onSelect(id)}
                     onPointerEnter={() => setHovered(id)}

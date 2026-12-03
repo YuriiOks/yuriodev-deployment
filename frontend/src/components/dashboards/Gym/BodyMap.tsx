@@ -1,8 +1,11 @@
-import React from 'react';
-import type { MuscleId } from '../../../services/dashboards/gymApi';
+import React, { useMemo, useRef, useState } from 'react';
+import { GROUP_OF, type MuscleGroup, type MuscleId } from '../../../services/dashboards/gymApi';
 import type { HeatLevel, HeatMode } from '../../../services/dashboards/gymModel';
-import { BACK_VIEW, BODY_VIEWBOX, FRONT_VIEW, type BodyView } from './bodyPaths';
+import { layoutLabels, LABEL_MARGIN } from './bodyLabels';
+import { BACK_VIEW, BODY_H, BODY_W, FRONT_VIEW, type BodyView } from './bodyPaths';
 import styles from './Body.module.css';
+
+export type MapView = 'both' | 'front' | 'back';
 
 export interface BodyMapProps {
   readonly levels: Readonly<Record<MuscleId, HeatLevel>>;
@@ -14,76 +17,174 @@ export interface BodyMapProps {
   readonly onSelect: (muscle: MuscleId) => void;
   /** The words of a muscle's tip: its name and its figure. */
   readonly tip: (muscle: MuscleId) => string;
+  /** A muscle's name, for the labels. */
+  readonly name: (muscle: MuscleId) => string;
   readonly frontLabel: string;
   readonly backLabel: string;
+  readonly view: MapView;
+  /** 1 is the whole figure; more zooms in (each figure pans on its own by dragging). */
+  readonly zoom: number;
+  readonly onZoom: (zoom: number) => void;
+  /** Names on the figure with a leader line each (only at zoom 1). */
+  readonly labels: boolean;
+  /** Muscles outside this group are dimmed. */
+  readonly group: MuscleGroup | null;
 }
 
-const VIEW_W = 110;
-const VIEW_H = 208;
-const VIEW_X = -5;
+export const MIN_ZOOM = 1;
+export const MAX_ZOOM = 4;
+
+const MIRROR = `matrix(-1 0 0 1 ${BODY_W} 0)`;
 
 interface ViewProps extends BodyMapProps {
   readonly id: 'front' | 'back';
-  readonly view: BodyView;
+  readonly data: BodyView;
   readonly caption: string;
 }
 
-/** One figure: the silhouette (a stroke round every outline, so the gaps between muscles are filled), the muscles on it, the abs lines over them. Hidden from assistive technology: the list beside the map says the same in words. */
-const Figure: React.FC<ViewProps> = ({ id, view, caption, levels, selected, hovered, onHover, onSelect, tip }) => {
-  // The selected muscle is drawn last, so its outline is not cut by its neighbours.
-  const ordered = [...view.shapes].sort((a, b) => Number(a.muscle === selected) - Number(b.muscle === selected));
-  const tipped = view.shapes.find((shape) => shape.muscle === hovered) ?? null;
-  const outlines = [...view.parts, ...view.shapes.map((shape) => shape.d)];
+const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
+
+/** One figure: the silhouette, the muscles on it (each part twice, the second mirrored, all of one muscle sharing its id), the fibre lines over them. Hidden from assistive technology: the list beside the map says the same in words. */
+const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hovered, onHover, onSelect, tip, name, zoom, onZoom, labels, group }) => {
+  const [centre, setCentre] = useState({ x: BODY_W / 2, y: BODY_H / 2 });
+  const drag = useRef({ down: false, moved: 0 });
+  const showLabels = labels && zoom === 1;
+  const margin = showLabels ? LABEL_MARGIN : 0;
+  const vbW = (BODY_W + 2 * margin) / zoom;
+  const vbH = BODY_H / zoom;
+  const vbX = showLabels ? -margin : clamp(centre.x - vbW / 2, 0, BODY_W - vbW);
+  const vbY = showLabels ? 0 : clamp(centre.y - vbH / 2, 0, BODY_H - vbH);
+  const laid = useMemo(() => (showLabels ? layoutLabels(data) : []), [showLabels, data]);
+
+  // The selected muscle, then the one under the pointer, are drawn last so their outlines are not cut by neighbours.
+  const rank = (muscle: MuscleId): number => (muscle === selected ? 2 : muscle === hovered ? 1 : 0);
+  const ordered = [...data.shapes].sort((a, b) => rank(a.muscle) - rank(b.muscle));
+  const tipped = data.shapes.find((shape) => shape.muscle === hovered) ?? null;
+  const dimmed = (muscle: MuscleId): boolean => group !== null && GROUP_OF[muscle] !== group;
+
+  const sides = [false, true] as const;
+  const edge = [...data.ground, ...data.parts];
+
+  const onPointerDown = () => {
+    drag.current = { down: true, moved: 0 };
+  };
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag.current.down || zoom === 1 || event.buttons !== 1) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width === 0) return;
+    drag.current.moved += Math.abs(event.movementX) + Math.abs(event.movementY);
+    setCentre((c) => ({ x: c.x - (event.movementX * vbW) / rect.width, y: c.y - (event.movementY * vbH) / rect.height }));
+  };
+  const endDrag = () => {
+    drag.current.down = false;
+  };
+  // A drag must not choose the muscle it ended on.
+  const onClickCapture = (event: React.MouseEvent) => {
+    if (drag.current.moved > 4) {
+      event.stopPropagation();
+      drag.current.moved = 0;
+    }
+  };
+  const onWheel = (event: React.WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    onZoom(clamp(zoom + (event.deltaY < 0 ? 0.5 : -0.5), MIN_ZOOM, MAX_ZOOM));
+  };
+
+  const pct = (value: number, from: number, size: number): string => `${(((value - from) / size) * 100).toFixed(2)}%`;
+  const tipX = tipped ? tipped.x : 0;
+  const tipVisible = tipped !== null && tipX >= vbX && tipX <= vbX + vbW && tipped.y >= vbY && tipped.y <= vbY + vbH;
+
   return (
     <div className={styles.view} data-view={id}>
-      <svg viewBox={BODY_VIEWBOX} className={styles.svg} aria-hidden="true" focusable="false">
-        {/* The whole body's outline, then the dark ground that shows between the muscles, then the parts that carry no data. */}
-        {outlines.map((d, index) => (
-          <path key={`edge-${index}`} d={d} className={styles.edge} />
-        ))}
-        {outlines.map((d, index) => (
-          <path key={`ground-${index}`} d={d} className={styles.ground} />
-        ))}
-        {view.parts.map((d, index) => (
-          <path key={`part-${index}`} d={d} className={styles.part} />
-        ))}
-        {ordered.map((shape) => (
-          <path
-            key={shape.muscle}
-            d={shape.d}
-            className={styles.muscle}
-            data-muscle={shape.muscle}
-            data-level={levels[shape.muscle]}
-            data-selected={shape.muscle === selected}
-            data-hot={shape.muscle === hovered}
-            onPointerEnter={() => onHover(shape.muscle)}
+      <div
+        className={styles.stage}
+        data-zoomed={zoom > 1}
+        style={{ aspectRatio: `${vbW} / ${vbH}` }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerLeave={endDrag}
+        onClickCapture={onClickCapture}
+        onWheel={onWheel}
+      >
+        <svg viewBox={`${vbX.toFixed(2)} ${vbY.toFixed(2)} ${vbW.toFixed(2)} ${vbH.toFixed(2)}`} className={styles.svg} aria-hidden="true" focusable="false">
+          {sides.map((mirrored) => (
+            <g key={`body-${mirrored}`} transform={mirrored ? MIRROR : undefined}>
+              {edge.map((d, index) => (
+                <path key={`edge-${index}`} d={d} className={styles.edge} />
+              ))}
+              {data.ground.map((d, index) => (
+                <path key={`ground-${index}`} d={d} className={styles.ground} />
+              ))}
+              {data.parts.map((d, index) => (
+                <path key={`part-${index}`} d={d} className={styles.part} />
+              ))}
+            </g>
+          ))}
+          {ordered.flatMap((shape, index) =>
+            sides.map((mirrored) => (
+              <g key={`${shape.muscle}-${index}-${mirrored}`} transform={mirrored ? MIRROR : undefined} data-dim={dimmed(shape.muscle)}>
+                <path
+                  d={shape.d}
+                  className={styles.muscle}
+                  data-muscle={shape.muscle}
+                  data-level={levels[shape.muscle]}
+                  data-selected={shape.muscle === selected}
+                  data-hot={shape.muscle === hovered}
+                  onPointerEnter={() => onHover(shape.muscle)}
+                  onPointerLeave={() => onHover(null)}
+                  onClick={() => onSelect(shape.muscle)}
+                />
+                {shape.fibres !== '' && <path d={shape.fibres} className={styles.fibre} />}
+              </g>
+            )),
+          )}
+          {sides.map((mirrored) => (
+            <g key={`marks-${mirrored}`} transform={mirrored ? MIRROR : undefined}>
+              {data.marks.map((d, index) => (
+                <path key={`mark-${index}`} d={d} className={styles.line} />
+              ))}
+            </g>
+          ))}
+          {laid.map((label) => (
+            <g key={`lead-${label.muscle}`} data-dim={dimmed(label.muscle)} data-hot={label.muscle === hovered} className={styles.leader}>
+              <line x1={label.side === 'left' ? -4 : BODY_W + 4} y1={label.ly} x2={label.ax} y2={label.ay} />
+              <circle cx={label.ax} cy={label.ay} r={1.6} />
+            </g>
+          ))}
+        </svg>
+        {laid.map((label) => (
+          <span
+            key={`name-${label.muscle}`}
+            className={styles.label}
+            data-side={label.side}
+            data-dim={dimmed(label.muscle)}
+            data-hot={label.muscle === hovered}
+            aria-hidden="true"
+            style={{ left: pct(label.side === 'left' ? -6 : BODY_W + 6, vbX, vbW), top: pct(label.ly, vbY, vbH) }}
+            onPointerEnter={() => onHover(label.muscle)}
             onPointerLeave={() => onHover(null)}
-            onClick={() => onSelect(shape.muscle)}
-          />
+            onClick={() => onSelect(label.muscle)}
+          >
+            {name(label.muscle)}
+          </span>
         ))}
-        {view.details.map((d, index) => (
-          <path key={`line-${index}`} d={d} className={styles.line} />
-        ))}
-      </svg>
-      {tipped && (
-        <span
-          className={styles.tip}
-          aria-hidden="true"
-          style={{ left: `${(((tipped.x - VIEW_X) / VIEW_W) * 100).toFixed(1)}%`, top: `${((tipped.y / VIEW_H) * 100).toFixed(1)}%` }}
-        >
-          {tip(tipped.muscle)}
-        </span>
-      )}
+        {tipped && tipVisible && (
+          <span className={styles.tip} aria-hidden="true" style={{ left: pct(tipX, vbX, vbW), top: pct(tipped.y, vbY, vbH) }}>
+            {tip(tipped.muscle)}
+          </span>
+        )}
+      </div>
       <span className={styles.caption}>{caption}</span>
     </div>
   );
 };
 
-/** Front and back of a neutral figure, every muscle one region (left and right together), coloured by its level on the scale of `mode`. */
+/** Front and back of a neutral figure, every muscle drawn as its visible parts (left and right apart, one id), coloured by its level on the scale of `mode`. */
 const BodyMap: React.FC<BodyMapProps> = (props) => (
-  <div className={styles.figures} data-mode={props.mode}>
-    <Figure {...props} id="front" view={FRONT_VIEW} caption={props.frontLabel} />
-    <Figure {...props} id="back" view={BACK_VIEW} caption={props.backLabel} />
+  <div className={styles.figures} data-mode={props.mode} data-view={props.view}>
+    {props.view !== 'back' && <Figure {...props} id="front" data={FRONT_VIEW} caption={props.frontLabel} />}
+    {props.view !== 'front' && <Figure {...props} id="back" data={BACK_VIEW} caption={props.backLabel} />}
   </div>
 );
 
