@@ -1,4 +1,4 @@
-import { Color, DataTexture, CanvasTexture, LinearFilter, Mesh, SRGBColorSpace, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
+import { Color, DataTexture, CanvasTexture, LinearFilter, Mesh, MeshStandardMaterial, SRGBColorSpace, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
 import type { Rgb } from './bodyColors';
 import type { HeadImage } from './headImage';
 import { HEAD_MAPPING, layoutHead, pictureWeights, type Frame, type SkullBox, type Vec3 } from './headMapping';
@@ -60,7 +60,10 @@ uniform float hasFront;
 uniform float hasBack;
 uniform float hasSide;
 uniform vec3 uWeights;
-uniform vec4 uGraze;
+uniform vec4 uEdge;
+uniform vec2 uBoundsFront;
+uniform vec2 uBoundsBack;
+uniform vec2 uBoundsSide;
 uniform vec2 shade;
 uniform vec2 cutoutView;
 varying vec3 vWorld;
@@ -90,15 +93,14 @@ void main() {
   vec3 fillF = hasFront > 0.5 ? texture2D(rowFront, vec2(0.5, clamp(vF, 0.0, 1.0))).rgb : hairFront;
   vec3 fillB = hasBack > 0.5 ? texture2D(rowBack, vec2(0.5, clamp(vB, 0.0, 1.0))).rgb : hairBack;
   vec3 fillZ = n.z >= 0.0 ? fillF : fillB;
-  // Where the surface turns away from a picture's axis the picture would only smear (its outline stretched along the axis), so there
-  // the edge colour of the row shows instead.
-  // While the camera looks along a picture's axis the whole picture shows, ears and outline included.
+  // The chosen picture keeps its full size over its own sector. Only the last few percent at each side of its silhouette give way to the
+  // fill (the stretched edge pixels would streak), and not at all while the camera looks along its axis.
   vec3 toCam = normalize(cameraPosition - vWorld);
-  float onZ = smoothstep(uGraze.z, uGraze.w, abs(toCam.z));
-  float onX = smoothstep(uGraze.z, uGraze.w, abs(toCam.x));
-  float gF = mix(smoothstep(uGraze.x, uGraze.y, max(n.z, 0.0)), 1.0, onZ);
-  float gB = mix(smoothstep(uGraze.x, uGraze.y, max(-n.z, 0.0)), 1.0, onZ);
-  float gS = mix(smoothstep(uGraze.x, uGraze.y, abs(n.x)), 1.0, onX);
+  float onZ = smoothstep(uEdge.z, uEdge.w, abs(toCam.z));
+  float onX = smoothstep(uEdge.z, uEdge.w, abs(toCam.x));
+  float gF = mix(smoothstep(0.0, uEdge.x, min(uF - uBoundsFront.x, uBoundsFront.y - uF) / max(uBoundsFront.y - uBoundsFront.x, 0.001)), 1.0, onZ);
+  float gB = mix(smoothstep(0.0, uEdge.x, min(uB - uBoundsBack.x, uBoundsBack.y - uB) / max(uBoundsBack.y - uBoundsBack.x, 0.001)), 1.0, onZ);
+  float gS = mix(smoothstep(0.0, uEdge.x, min(uS - uBoundsSide.x, uBoundsSide.y - uS) / max(uBoundsSide.y - uBoundsSide.x, 0.001)), 1.0, onX);
   vec3 cF = hasFront > 0.5 ? mix(fillF, tF.rgb, tF.a * gF) : fillB;
   vec3 cB = hasBack > 0.5 ? mix(fillB, tB.rgb, tB.a * gB) : fillF;
   vec3 cS = hasSide > 0.5 ? mix(fillZ, tS.rgb, tS.a * gS) : fillZ;
@@ -124,6 +126,53 @@ function linear(rgb: Rgb): { setRGB(r: number, g: number, b: number, space: stri
   const colour = new Color();
   colour.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGBColorSpace);
   return colour;
+}
+
+/** The unit superellipsoid |x|^p + |y|^p + |z|^p = 1 (the unit sphere's points pulled out to it): the dome's shape before it is scaled. */
+function superellipsoid(): { dispose(): void } {
+  const geometry = new SphereGeometry(1, 56, 40);
+  const position = geometry.attributes.position;
+  const p = HEAD_MAPPING.squareness;
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const norm = Math.pow(Math.abs(x) ** p + Math.abs(y) ** p + Math.abs(z) ** p, 1 / p);
+    position.setXYZ(i, x / norm, y / norm, z / norm);
+  }
+  position.needsUpdate = true;
+  return geometry;
+}
+
+export interface HeadPlaceholder {
+  readonly mesh: unknown;
+  setColour(rgb: Rgb): void;
+  dispose(): void;
+}
+
+/**
+ * A neutral dome the size of the skull, in the colour of an unworked muscle, lit like the model: what stands in the head's place while the
+ * pictures are on their way, so the neck never carries nothing.
+ */
+export function createHeadPlaceholder(skull: SkullBox, colour: Rgb): HeadPlaceholder {
+  const { dome } = layoutHead(skull, { front: null, back: null, side: null });
+  const geometry = superellipsoid();
+  const material = new MeshStandardMaterial({ roughness: 0.58, metalness: 0 });
+  const set = (rgb: Rgb): void => {
+    material.color.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGBColorSpace);
+  };
+  set(colour);
+  const mesh = new Mesh(geometry, material);
+  mesh.position.set(dome.centre.x, dome.centre.y, dome.centre.z);
+  mesh.scale.set(dome.radii.x, dome.radii.y, dome.radii.z);
+  return {
+    mesh,
+    setColour: set,
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
 }
 
 /** Builds the dome for the pictures present (at least one) on the skull `skull`. */
@@ -154,6 +203,8 @@ export function createHeadDome(skull: SkullBox, images: HeadImages, maxAnisotrop
   blank.needsUpdate = true;
   const pic = (image: HeadImage | null): unknown => (image ? pictureTexture(image) : blank);
   const rows = (image: HeadImage | null): unknown => (image ? rowTexture(image) : blank);
+  /** The silhouette's left and right edge in the picture's own u (0 to 1), the whole picture when it has none. */
+  const across = (image: HeadImage | null): number[] => (image?.bounds ? [image.bounds.x0, image.bounds.x1] : [0, 1]);
   const rect = (frame: Frame | null): unknown => new Vector4(frame?.cx ?? 0, frame?.cy ?? 0, frame?.width ?? 1, frame?.height ?? 1);
   const hairFront = images.front?.hair ?? images.back?.hair ?? images.side?.hair ?? NEUTRAL_HAIR;
   const hairBack = images.back?.hair ?? images.front?.hair ?? images.side?.hair ?? NEUTRAL_HAIR;
@@ -174,7 +225,10 @@ export function createHeadDome(skull: SkullBox, images: HeadImages, maxAnisotrop
         hasBack: { value: images.back ? 1 : 0 },
         hasSide: { value: images.side ? 1 : 0 },
         uWeights: { value: new Vector3(1, 0, 0) },
-        uGraze: { value: [HEAD_MAPPING.graze.from, HEAD_MAPPING.graze.to, HEAD_MAPPING.graze.viewFrom, HEAD_MAPPING.graze.viewTo] },
+        uEdge: { value: [HEAD_MAPPING.edgeFeather, 0, HEAD_MAPPING.edgeView.from, HEAD_MAPPING.edgeView.to] },
+        uBoundsFront: { value: across(images.front) },
+        uBoundsBack: { value: across(images.back) },
+        uBoundsSide: { value: across(images.side) },
         shade: { value: [HEAD_MAPPING.shade.min, HEAD_MAPPING.shade.max] },
         cutoutView: { value: [HEAD_MAPPING.cutoutView.from, HEAD_MAPPING.cutoutView.to] },
         uRadii: { value: new Vector3(dome.radii.x, dome.radii.y, dome.radii.z) },
@@ -184,18 +238,7 @@ export function createHeadDome(skull: SkullBox, images: HeadImages, maxAnisotrop
       fragmentShader: FRAGMENT,
     }),
   );
-  const geometry = own(new SphereGeometry(1, 56, 40));
-  // Pull the unit sphere's points out to the unit superellipsoid |x|^p + |y|^p + |z|^p = 1.
-  const position = geometry.attributes.position;
-  const p = HEAD_MAPPING.squareness;
-  for (let i = 0; i < position.count; i += 1) {
-    const x = position.getX(i);
-    const y = position.getY(i);
-    const z = position.getZ(i);
-    const norm = Math.pow(Math.abs(x) ** p + Math.abs(y) ** p + Math.abs(z) ** p, 1 / p);
-    position.setXYZ(i, x / norm, y / norm, z / norm);
-  }
-  position.needsUpdate = true;
+  const geometry = own(superellipsoid());
   const mesh = new Mesh(geometry, material);
   mesh.position.set(dome.centre.x, dome.centre.y, dome.centre.z);
   mesh.scale.set(dome.radii.x, dome.radii.y, dome.radii.z);

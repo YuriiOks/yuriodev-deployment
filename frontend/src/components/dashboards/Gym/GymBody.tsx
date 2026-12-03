@@ -8,6 +8,7 @@ import { heatLevel, setsLabel, thisWeekHalfSets, type HeatLevel, type HeatMode }
 import InlineError from '../InlineError/InlineError';
 import LoadingBlock from '../LoadingBlock/LoadingBlock';
 import BodyMap, { MAX_ZOOM, MIN_ZOOM, type MapView } from './BodyMap';
+import { usePhotoSources } from '../../../hooks/usePhotoSources';
 import type { HeadPhotos3D } from './Body3D/Body3D';
 import { STRINGS_3D } from './Body3D/strings3d';
 import styles from './Body.module.css';
@@ -37,6 +38,9 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
   const { t, lang } = useDashboardLang();
   const m = t.gym.map;
   const s3 = STRINGS_3D[lang];
+  // The 2D figure gets the pictures' own bytes from the shared cache (one download for the 2D figure, the editor and the 3D head, started as
+  // soon as the placement list is known); the 3D head asks the same cache by address.
+  const photos2d = usePhotoSources(headPhotos);
   const [dim, setDim] = useState<'2d' | '3d'>('2d');
   const [mode, setMode] = useState<HeatMode>('load');
   const [hovered, setHovered] = useState<MuscleId | null>(null);
@@ -144,7 +148,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
                 <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} group={group} headPhotos={headPhotos} headPending={headPending} onHover={setHovered} onSelect={onSelect} tip={tip} />
               </Suspense>
             ) : (
-              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} headPhotos={headPhotos} />
+              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} headPhotos={photos2d} />
             )}
             <ul className={styles.legend} aria-label={m.scale}>
               <li>

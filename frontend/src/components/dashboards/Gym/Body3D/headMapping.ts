@@ -46,12 +46,15 @@ export const HEAD_MAPPING = {
    */
   cutoutView: { from: 0.94, to: 0.985 },
   /**
-   * Where the surface turns away from a picture's axis (the dot product of its normal with the axis, from `from` to `to`) the picture
-   * gives way to the edge colour of the row, so its outline is not smeared across the sides of the dome; while the camera looks along the axis (the dot product of the direction to the camera with it, from `viewFrom` to `viewTo`) the whole picture shows instead.
+   * The chosen picture keeps its full size over its own sector: nothing fades it by the angle of the surface. Only the last `edgeFeather`
+   * (a fraction of the silhouette's width) at each side of its silhouette gives way to the fill, so the stretched edge pixels do not streak;
+   * while the camera looks along the picture's axis (the dot product of the direction to the camera with it, from `viewFrom` to `viewTo`)
+   * the whole picture shows, edge included.
    */
-  graze: { from: 0.55, to: 0.85, viewFrom: 0.9, viewTo: 0.985 },
+  edgeFeather: 0.06,
+  edgeView: { from: 0.9, to: 0.985 },
   /** Lighting of the flat illustration: the darkest and the brightest factor, by how much the surface faces the camera. */
-  shade: { min: 0.78, max: 1 },
+  shade: { min: 0.86, max: 1 },
   /**
    * The dome's shape: 2 is an ellipsoid, higher is squarer (a rounded box at about 4). A squarer dome reaches the corners of the
    * skull (the chin) so the jaw bone does not poke out below the picture; an ellipsoid is rounder.
@@ -61,9 +64,9 @@ export const HEAD_MAPPING = {
    * The edge colour of the head that fills the sides (row by row, bottom to top of the head) is taken from the hair and beard only:
    * a pixel counts when its brightness is between `minLuma` and `maxLuma` (not a dark outline, not near-white) and within
    * `maxDistance` (RGB) of the picture's dominant hair colour. The rows are then blurred vertically over `blur` of the head's height,
-   * so the side is one soft gradient, not bands.
+   * so the side is one soft gradient, not bands, and lightened by `lighten` (a multiplier) so the fill matches the hair as drawn instead of looking darker.
    */
-  rowFill: { minLuma: 45, maxLuma: 225, maxDistance: 110, blur: 0.15 },
+  rowFill: { minLuma: 45, maxLuma: 225, maxDistance: 110, blur: 0.15, lighten: 1.12 },
   /** The longest side of the texture in pixels (a larger picture is scaled down before it goes to the GPU). */
   maxTexture: 1024,
 } as const;
@@ -319,9 +322,9 @@ export function rowEdgeColours(data: ArrayLike<number>, width: number, height: n
     const colour = current[y];
     // Bottom row first.
     const at = (height - 1 - y) * 4;
-    out[at] = Math.round(colour[0]);
-    out[at + 1] = Math.round(colour[1]);
-    out[at + 2] = Math.round(colour[2]);
+    out[at] = Math.min(255, Math.round(colour[0] * f.lighten));
+    out[at + 1] = Math.min(255, Math.round(colour[1] * f.lighten));
+    out[at + 2] = Math.min(255, Math.round(colour[2] * f.lighten));
     out[at + 3] = 255;
   }
   return out;

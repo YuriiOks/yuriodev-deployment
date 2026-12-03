@@ -488,15 +488,43 @@ async function send(path: string, { method = 'GET', body, raw, signal, timeoutMs
 /** How long to wait before asking again for a binary GET that the CDN refused (429, when it names no Retry-After) or that failed to connect. */
 const BLOB_RETRY_MS = [1500, 4000] as const;
 
+/*
+ * A picture has a gate of its own, not the API's: it must not queue behind the page's other requests (a slow or hanging one holds an API
+ * slot for up to its timeout, and a head picture once waited ten seconds behind them). There are only ever a few pictures, so a small
+ * limit of their own keeps them from adding to a burst all the same.
+ */
+const BLOB_IN_FLIGHT = 3;
+let blobsInFlight = 0;
+const blobWaiting: (() => void)[] = [];
+
+function blobAcquire(): Promise<void> | null {
+  if (blobsInFlight < BLOB_IN_FLIGHT && blobWaiting.length === 0) {
+    blobsInFlight += 1;
+    return null;
+  }
+  return new Promise((resolve) => {
+    blobWaiting.push(() => {
+      blobsInFlight += 1;
+      resolve();
+    });
+  });
+}
+
+function blobRelease(): void {
+  blobsInFlight = Math.max(0, blobsInFlight - 1);
+  blobWaiting.shift()?.();
+}
+
 /**
- * A binary GET (a picture) through the same gate as `request`: at most MAX_IN_FLIGHT at once with every other call, so it cannot add to a burst
- * the CDN would refuse; a 429 is waited out (Retry-After when it says, else 1.5 s, then 4 s) and asked again, and a dropped connection is tried
- * once more. Rejects with an ApiError (`aborted` when the caller's signal fired).
+ * A binary GET (a picture) with a gate of its own (at most three at once, never behind the API's requests): a 429 is waited out (Retry-After
+ * when it says, else 1.5 s, then 4 s) and asked again, and a dropped connection is tried once more. Rejects with an ApiError (`aborted` when
+ * the caller's signal fired).
  */
 export async function requestBlob(url: string, signal?: AbortSignal): Promise<Blob> {
   let connectionRetried = false;
   for (let attempt = 0; ; attempt += 1) {
-    const turn = acquire(signal);
+    if (signal?.aborted) throw new ApiError('network', 0, 'aborted');
+    const turn = blobAcquire();
     if (turn) await turn;
     let wait: number;
     try {
@@ -517,7 +545,7 @@ export async function requestBlob(url: string, signal?: AbortSignal): Promise<Bl
         wait = error.retryAfterMs ?? BLOB_RETRY_MS[attempt];
       }
     } finally {
-      release();
+      blobRelease();
     }
     await pause(wait, signal);
   }
