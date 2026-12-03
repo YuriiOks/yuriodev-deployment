@@ -153,6 +153,8 @@ def db_url(migrated_db_url: str) -> str:
         "DELETE FROM finance.attention_state",
         "DELETE FROM finance.recurring",
         "DELETE FROM finance.transaction",
+        "DELETE FROM finance.category_rule",
+        "DELETE FROM finance.merchant_verdict",
         "DELETE FROM finance.account",
         "DELETE FROM finance.fx_rate",
         "DELETE FROM finance.monzo_token",
