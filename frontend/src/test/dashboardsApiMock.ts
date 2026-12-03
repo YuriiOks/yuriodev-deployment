@@ -27,6 +27,8 @@ export interface GymData {
   muscles?: Record<string, Record<string, unknown>>;
   /** The body-weight log, newest day first; POST sets a day, DELETE removes one. */
   bodyWeights?: Record<string, unknown>[];
+  /** The body-composition measurements, newest day first; PUT sets a day (and its body weight when it has one), DELETE removes one. */
+  compositions?: Record<string, unknown>[];
   /** GET|PUT /gym/profile: the whole profile (an empty one until a PUT). */
   profile?: Record<string, unknown>;
   /** GET /gym/profile/photo: the saved head photos (placements, no bytes); PUT and DELETE on a slot change the list. */
@@ -302,6 +304,29 @@ export function installFakeApi({ today = {}, enabled = true, tasks = sampleTasks
       }
       if (photoMatch && method === 'DELETE') {
         data.photos = (data.photos ?? []).filter((known) => known.slot !== photoMatch[1]);
+        return new Response(null, { status: 204 });
+      }
+      if (path === '/gym/body-composition' && method === 'GET') return json({ measurements: data.compositions ?? [] });
+      const compositionMatch = /^\/gym\/body-composition\/([\d-]+)$/.exec(path);
+      if (compositionMatch && method === 'PUT') {
+        const list = (data.compositions ??= []);
+        const stored: Record<string, unknown> = { day: compositionMatch[1], time: null, updated_at: '2026-11-23T10:00:00Z', ...body };
+        const at = list.findIndex((known) => known.day === stored.day);
+        if (at >= 0) list[at] = stored;
+        else list.push(stored);
+        list.sort((a, b) => String(b.day).localeCompare(String(a.day)));
+        // A weight also sets the day's body weight, as the server does.
+        if (typeof stored.weight_g === 'number') {
+          const weights = (data.bodyWeights ??= []);
+          const known = weights.findIndex((entry) => entry.day === stored.day);
+          if (known >= 0) weights[known] = { day: stored.day, weight_g: stored.weight_g };
+          else weights.push({ day: stored.day, weight_g: stored.weight_g });
+          weights.sort((a, b) => String(b.day).localeCompare(String(a.day)));
+        }
+        return json(stored, at >= 0 ? 200 : 201);
+      }
+      if (compositionMatch && method === 'DELETE') {
+        data.compositions = (data.compositions ?? []).filter((known) => known.day !== compositionMatch[1]);
         return new Response(null, { status: 204 });
       }
       if (path === '/gym/body-weight' && method === 'GET') return json({ weights: data.bodyWeights ?? [] });

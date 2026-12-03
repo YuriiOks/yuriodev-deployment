@@ -1,3 +1,4 @@
+import type { FigureKey, Segment } from './gymComposition';
 import type { Equipment, MuscleGroup, MuscleId, WorkoutKind } from './gymApi';
 
 /** The words of the Gym page (both languages). Every text differs between the two (strings.test.ts holds it). */
@@ -233,6 +234,46 @@ export interface GymStrings {
     /** '{what}', '{n}' entries, '{from}', '{to}', '{first}', '{last}'. */
     readonly chartLabel: string;
     readonly note: string;
+  };
+  readonly composition: {
+    readonly title: string;
+    readonly none: string;
+    readonly failed: string;
+    readonly add: string;
+    readonly addFirst: string;
+    /** '{day}' and '{time}' of the latest measurement. */
+    readonly measuredOn: string;
+    readonly measuredAt: string;
+    /** '{delta}' signed, '{day}' of the measurement compared with. */
+    readonly since: string;
+    readonly units: { readonly kg: string; readonly pct: string; readonly kcal: string; readonly years: string; readonly points: string };
+    readonly figures: Readonly<Record<FigureKey, string>>;
+    readonly segmentsTitle: string;
+    readonly segmentName: Readonly<Record<Segment, string>>;
+    readonly fat: string;
+    readonly muscle: string;
+    readonly trendTitle: string;
+    readonly chartLabel: string;
+    readonly allTitle: string;
+    readonly edit: string;
+    readonly delete: string;
+    readonly confirmDelete: string;
+    readonly formTitle: string;
+    readonly formTitleEdit: string;
+    readonly day: string;
+    readonly time: string;
+    readonly replaces: string;
+    readonly groups: { readonly main: string; readonly makeup: string; readonly other: string; readonly segments: string };
+    readonly hint: string;
+    readonly save: string;
+    readonly saving: string;
+    readonly cancel: string;
+    readonly saved: string;
+    readonly saveFailed: string;
+    readonly deleteFailed: string;
+    readonly badDay: string;
+    /** '{names}' of the figures that are not numbers or out of range. */
+    readonly badFigures: string;
   };
   readonly progress: {
     readonly title: string;
@@ -545,6 +586,70 @@ export const GYM_EN: GymStrings = {
     chartLabel: '{what}: {n} entries, from {from} to {to}, first {first}, last {last}',
     note: 'Bodyweight exercises count it as their load.',
   },
+  composition: {
+    title: 'Body composition',
+    none: 'No measurements yet. Add one from a smart-scale report.',
+    failed: 'Could not load the measurements.',
+    add: 'Add a measurement',
+    addFirst: 'Add the first measurement',
+    measuredOn: 'Measured on {day}',
+    measuredAt: 'Measured on {day} at {time}',
+    since: '{delta} since {day}',
+    units: { kg: 'kg', pct: '%', kcal: 'kcal', years: 'years', points: 'points' },
+    figures: {
+      weightG: 'Weight',
+      fatMassG: 'Body fat mass',
+      fatPm: 'Body fat',
+      skeletalMuscleG: 'Skeletal muscle mass',
+      muscleG: 'Muscle mass',
+      fatFreeG: 'Fat-free mass',
+      waterG: 'Body water',
+      proteinG: 'Protein mass',
+      boneG: 'Bone mass',
+      visceralFat: 'Visceral fat',
+      bmrKcal: 'BMR',
+      subcutaneousFatPm: 'Subcutaneous fat',
+      smiX100: 'SMI',
+      metabolicAge: 'Metabolic age',
+      whrX100: 'Waist-to-hip ratio',
+      score: 'Device body score',
+      leftArmFatG: 'Left arm fat',
+      leftArmMuscleG: 'Left arm muscle',
+      rightArmFatG: 'Right arm fat',
+      rightArmMuscleG: 'Right arm muscle',
+      trunkFatG: 'Trunk fat',
+      trunkMuscleG: 'Trunk muscle',
+      leftLegFatG: 'Left leg fat',
+      leftLegMuscleG: 'Left leg muscle',
+      rightLegFatG: 'Right leg fat',
+      rightLegMuscleG: 'Right leg muscle',
+    },
+    segmentsTitle: 'By segment',
+    segmentName: { leftArm: 'Left arm', rightArm: 'Right arm', trunk: 'Trunk', leftLeg: 'Left leg', rightLeg: 'Right leg' },
+    fat: 'Fat, kg',
+    muscle: 'Muscle, kg',
+    trendTitle: 'Over time',
+    chartLabel: '{what}: {n} measurements, from {from} to {to}, first {first}, last {last}',
+    allTitle: 'All measurements',
+    edit: 'Edit',
+    delete: 'Delete',
+    confirmDelete: 'Delete for sure',
+    formTitle: 'New measurement',
+    formTitleEdit: 'Edit the measurement',
+    day: 'Day',
+    time: 'Time',
+    replaces: 'A measurement of this day exists: saving replaces it whole.',
+    groups: { main: 'Main figures', makeup: 'Body make-up', other: 'Other figures', segments: 'Segments' },
+    hint: 'Every figure is optional. A weight also sets that day\'s body weight.',
+    save: 'Save the measurement',
+    saving: 'Saving ...',
+    cancel: 'Cancel',
+    saved: 'Saved.',
+    saveFailed: 'Could not save the measurement. Try again.',
+    deleteFailed: 'Could not delete the measurement. Try again.',
+    badDay: 'Pick the day.',
+    badFigures: 'Check these figures: {names}.',
+  },
   progress: {
     title: 'Progress',
     pick: 'Exercise',
@@ -795,6 +900,70 @@ export const GYM_RU: GymStrings = {
     chart: 'Вес тела по записям, кг',
     chartLabel: '{what}: записей {n}, с {from} по {to}, сначала {first}, в конце {last}',
     note: 'Упражнения со своим весом берут его как нагрузку.',
+  },
+  composition: {
+    title: 'Состав тела',
+    none: 'Замеров пока нет. Добавьте первый из отчёта умных весов.',
+    failed: 'Не удалось загрузить замеры.',
+    add: 'Добавить замер',
+    addFirst: 'Добавить первый замер',
+    measuredOn: 'Замер {day}',
+    measuredAt: 'Замер {day} в {time}',
+    since: '{delta} с {day}',
+    units: { kg: 'кг', pct: '%', kcal: 'ккал', years: 'лет', points: 'баллов' },
+    figures: {
+      weightG: 'Вес',
+      fatMassG: 'Масса жира',
+      fatPm: 'Жир',
+      skeletalMuscleG: 'Масса скелетных мышц',
+      muscleG: 'Мышечная масса',
+      fatFreeG: 'Безжировая масса',
+      waterG: 'Вода в теле',
+      proteinG: 'Масса белка',
+      boneG: 'Масса костей',
+      visceralFat: 'Висцеральный жир',
+      bmrKcal: 'Базовый обмен',
+      subcutaneousFatPm: 'Подкожный жир',
+      smiX100: 'Индекс скелетных мышц',
+      metabolicAge: 'Метаболический возраст',
+      whrX100: 'Талия к бёдрам',
+      score: 'Оценка весов',
+      leftArmFatG: 'Жир левой руки',
+      leftArmMuscleG: 'Мышцы левой руки',
+      rightArmFatG: 'Жир правой руки',
+      rightArmMuscleG: 'Мышцы правой руки',
+      trunkFatG: 'Жир туловища',
+      trunkMuscleG: 'Мышцы туловища',
+      leftLegFatG: 'Жир левой ноги',
+      leftLegMuscleG: 'Мышцы левой ноги',
+      rightLegFatG: 'Жир правой ноги',
+      rightLegMuscleG: 'Мышцы правой ноги',
+    },
+    segmentsTitle: 'По сегментам',
+    segmentName: { leftArm: 'Левая рука', rightArm: 'Правая рука', trunk: 'Туловище', leftLeg: 'Левая нога', rightLeg: 'Правая нога' },
+    fat: 'Жир, кг',
+    muscle: 'Мышцы, кг',
+    trendTitle: 'Динамика',
+    chartLabel: '{what}: замеров {n}, с {from} по {to}, сначала {first}, в конце {last}',
+    allTitle: 'Все замеры',
+    edit: 'Изменить',
+    delete: 'Удалить',
+    confirmDelete: 'Точно удалить',
+    formTitle: 'Новый замер',
+    formTitleEdit: 'Изменить замер',
+    day: 'День',
+    time: 'Время',
+    replaces: 'Замер этого дня уже есть: сохранение заменит его целиком.',
+    groups: { main: 'Главные показатели', makeup: 'Состав тела', other: 'Другие показатели', segments: 'Сегменты' },
+    hint: 'Любой показатель можно не заполнять. Вес также записывается как вес тела этого дня.',
+    save: 'Сохранить замер',
+    saving: 'Сохраняем ...',
+    cancel: 'Отмена',
+    saved: 'Сохранено.',
+    saveFailed: 'Не удалось сохранить замер. Повторите.',
+    deleteFailed: 'Не удалось удалить замер. Повторите.',
+    badDay: 'Выберите день.',
+    badFigures: 'Проверьте показатели: {names}.',
   },
   progress: {
     title: 'Прогресс',

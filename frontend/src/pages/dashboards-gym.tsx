@@ -4,6 +4,7 @@ import { useDashboardLang } from '../context/useDashboardLang';
 import { pagePath } from '../data/site';
 import GymBody from '../components/dashboards/Gym/GymBody';
 import type { HeadPhotoView } from '../components/dashboards/Gym/BodyMap';
+import GymComposition from '../components/dashboards/Gym/GymComposition';
 import GymHeadPhoto from '../components/dashboards/Gym/GymHeadPhoto';
 import GymHistory from '../components/dashboards/Gym/GymHistory';
 import GymLast from '../components/dashboards/Gym/GymLast';
@@ -15,7 +16,7 @@ import GymWeek from '../components/dashboards/Gym/GymWeek';
 import SourceTabs from '../components/dashboards/SourceTabs/SourceTabs';
 import SpaceHero from '../components/dashboards/SpaceHero/SpaceHero';
 import { useDashboardMode } from '../hooks/useDashboardMode';
-import { useBodyWeights, useExercises, useGymSummary, useMuscleDetail, usePhotos, useProfile, useWorkouts } from '../hooks/useGym';
+import { useBodyWeights, useCompositions, useExercises, useGymSummary, useMuscleDetail, usePhotos, useProfile, useWorkouts } from '../hooks/useGym';
 import { usePageTitle } from '../hooks/usePageTitle';
 import type { MuscleId, Workout } from '../services/dashboards/gymApi';
 import { mostRecentMuscle } from '../services/dashboards/gymModel';
@@ -48,6 +49,7 @@ const DashboardsGym = () => {
   const summary = useGymSummary(live);
   const workouts = useWorkouts(live);
   const bodyWeights = useBodyWeights(live);
+  const compositions = useCompositions(live);
   const profile = useProfile(live);
   const photos = usePhotos(live);
   // The side of the head is for the 3D view only; the 2D figure ignores it.
@@ -64,6 +66,11 @@ const DashboardsGym = () => {
   const changed = async () => {
     setVersion((n) => n + 1);
     await summary.reload();
+  };
+  // A measurement with a weight also sets that day's body weight, whose volumes the summary uses.
+  const compositionChanged = async () => {
+    setVersion((n) => n + 1);
+    await Promise.all([compositions.reload(), bodyWeights.reload(), summary.reload()]);
   };
   const profileSaved = async () => {
     await Promise.all([profile.reload(), summary.reload()]);
@@ -103,6 +110,7 @@ const DashboardsGym = () => {
               <GymWeek summary={summary} bodyWeights={bodyWeights} today={today} onWeightSaved={changed} />
             </div>
           </div>
+          <GymComposition compositions={compositions} today={today} onChanged={compositionChanged} />
           <GymLast workouts={workouts} exercises={exercises.value ?? []} onEdit={setEditing} />
           <GymLog exercises={exercises} workouts={workouts.workouts} limitations={profile.value?.limitations ?? null} editing={editing} today={today} onCancelEdit={() => setEditing(null)} onSaved={saved} onExerciseAdded={exercises.reload} />
           <GymProgress summary={summary} bodyWeights={bodyWeights} />

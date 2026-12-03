@@ -11,7 +11,8 @@ from fastapi import APIRouter, Query, Request, Response
 
 from src.core.errors import AppError
 from src.dashboards.finance.rawbody import require_file_type
-from src.dashboards.gym import photo, service
+from src.dashboards.gym import composition, photo, service
+from src.dashboards.gym.composition import CompositionIn, CompositionOut, CompositionsOut
 from src.dashboards.gym.schemas import (
     BodyWeightIn,
     BodyWeightOut,
@@ -231,4 +232,42 @@ async def put_body_weight(
 @router.delete("/body-weight/{day}", status_code=204)
 async def delete_body_weight(day: str, session: SessionDep) -> Response:
     await service.delete_body_weight(session, service.parse_day(day))
+    return Response(status_code=204)
+
+
+@router.get("/body-composition")
+async def list_body_compositions(
+    session: SessionDep,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    limit: Annotated[int, Query()] = composition.DEFAULT_LIMIT,
+) -> CompositionsOut:
+    """The scale measurements, newest day first."""
+    rows = await composition.list_compositions(session, start, end, limit)
+    return CompositionsOut(measurements=[CompositionOut.from_row(row) for row in rows])
+
+
+@router.get("/body-composition/latest")
+async def latest_body_composition(session: SessionDep) -> CompositionOut:
+    """The newest measurement (404 when there is none)."""
+    return CompositionOut.from_row(await composition.latest_composition(session))
+
+
+@router.put("/body-composition/{day}", status_code=201)
+async def put_body_composition(
+    day: str, body: CompositionIn, session: SessionDep, clock: ClockDep, response: Response
+) -> CompositionOut:
+    """Set the measurement of a day (it replaces the day's whole measurement): 201 for a new day,
+    200 when it replaces one. A weight also sets the day's body-weight entry."""
+    row, created = await composition.put_composition(
+        session, composition.parse_day(day), body, clock()
+    )
+    if not created:
+        response.status_code = 200
+    return CompositionOut.from_row(row)
+
+
+@router.delete("/body-composition/{day}", status_code=204)
+async def delete_body_composition(day: str, session: SessionDep) -> Response:
+    await composition.delete_composition(session, composition.parse_day(day))
     return Response(status_code=204)

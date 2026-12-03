@@ -7,7 +7,7 @@ the finance tables': keep this file and the migration in step by hand.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from sqlalchemy import (
     BigInteger,
@@ -23,11 +23,14 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    Time,
     Uuid,
     false,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from src.dashboards.gym.composition_fields import RANGES
 
 SCHEMA = "gym"
 
@@ -217,6 +220,49 @@ class BodyMetric(GymBase):
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     weight_g: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class BodyComposition(GymBase):
+    """One bioimpedance-scale measurement a day. Every figure is an integer (see
+    `composition_fields`) and optional; migration `dashboards_0040`."""
+
+    __tablename__ = "body_composition"
+    __table_args__ = tuple(
+        CheckConstraint(f"{name} BETWEEN {low} AND {high}", name=f"ck_body_composition_{name}")
+        for name, (low, high) in RANGES.items()
+    )
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    measured_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fat_mass_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fat_pm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    skeletal_muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fat_free_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    water_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    protein_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bone_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    visceral_fat: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bmr_kcal: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    subcutaneous_fat_pm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    smi_x100: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    metabolic_age: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    whr_x100: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    left_arm_fat_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    left_arm_muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    right_arm_fat_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    right_arm_muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    trunk_fat_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    trunk_muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    left_leg_fat_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    left_leg_muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    right_leg_fat_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    right_leg_muscle_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

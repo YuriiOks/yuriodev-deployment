@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BODY_W } from './bodyPaths';
-import { headBox, HEAD_PATH } from './headPhoto';
+import { headBox, HEAD_PATH, placementBox } from './headPhoto';
 import { hasTransparency, MAX_EDGE, targetSize } from './photoImage';
 
 describe('the head of the front figure', () => {
@@ -17,6 +17,19 @@ describe('the head of the front figure', () => {
 
   it('is measured from the numbers of its path', () => {
     expect(headBox('M90 10C95 12 99 20 100 30L90 40Z')).toEqual({ x: 90, y: 10, width: 20, height: 30 });
+  });
+});
+
+describe('measuring a placement against the same head in every view', () => {
+  it('gives the front head\'s size round the centre of any view\'s head, so one scale is one size', () => {
+    const front = headBox();
+    expect(placementBox(front)).toEqual(front);
+    const smaller = { x: 90, y: 10, width: 20, height: 30 };
+    const placed = placementBox(smaller);
+    expect(placed.width).toBe(front.width);
+    expect(placed.height).toBe(front.height);
+    expect(placed.x + placed.width / 2).toBeCloseTo(100, 5);
+    expect(placed.y + placed.height / 2).toBeCloseTo(25, 5);
   });
 });
 

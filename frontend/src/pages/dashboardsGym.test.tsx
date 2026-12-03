@@ -1121,7 +1121,7 @@ describe('the Gym page: without live data and for assistive technology', () => {
     renderAt(PATH);
     await panel('History');
     const headings = within(main()).getAllByRole('heading', { level: 2 });
-    const names = ['Body map', 'Muscle', 'This week', 'Last workout', 'Log a workout', 'Progress', 'History', 'Head picture', 'About you'];
+    const names = ['Body map', 'Muscle', 'This week', 'Body composition', 'Last workout', 'Log a workout', 'Progress', 'History', 'Head picture', 'About you'];
     expect(headings.map((heading) => heading.textContent)).toEqual(names);
     for (const name of names) {
       expect(within(main()).getByRole('region', { name })).toBeInTheDocument();
@@ -1318,4 +1318,147 @@ describe('the Gym page: the side of the head, for the 3D view only', () => {
     await user.click(await photo.findByRole('button', { name: 'Голова сбоку' }));
     expect(photo.getByText(/Её использует только 3D-вид/)).toBeInTheDocument();
   }, 20000);
+});
+
+const measurement = (day: string, extra: Record<string, unknown>) => ({ day, time: null, updated_at: `${day}T08:00:00Z`, ...extra });
+
+const LATEST = measurement('2026-11-20', {
+  time: '07:45',
+  weight_g: 81200,
+  fat_pm: 224,
+  skeletal_muscle_g: 36100,
+  visceral_fat: 8,
+  bmr_kcal: 1790,
+  smi_x100: 760,
+  left_arm_fat_g: 1500,
+  left_arm_muscle_g: 5200,
+  trunk_fat_g: 8100,
+  trunk_muscle_g: 28400,
+});
+const EARLIER = measurement('2026-11-10', { weight_g: 80400, fat_pm: 230, skeletal_muscle_g: 36500, visceral_fat: 8 });
+
+describe('the Gym page: body composition', () => {
+  it('says so when there is no measurement, and offers the first', async () => {
+    setup();
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    expect(await block.findByText('No measurements yet. Add one from a smart-scale report.')).toBeInTheDocument();
+    expect(block.getByRole('button', { name: 'Add the first measurement' })).toBeInTheDocument();
+    expect(block.queryByRole('img')).toBeNull();
+  });
+
+  it('shows the latest measurement, the change against the one before, two lines and the segments, as numbers only', async () => {
+    setup({ gym: { compositions: [LATEST, EARLIER] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    expect(await block.findByText('Measured on 20 Nov at 07:45')).toBeInTheDocument();
+    expect(block.getByText('+0.8 kg since 10 Nov')).toBeInTheDocument();
+    expect(block.getByText('-0.6% since 10 Nov')).toBeInTheDocument();
+    expect(block.getByText('-0.4 kg since 10 Nov')).toBeInTheDocument();
+    // The figures the report had are in the grid; the ones it did not have are not.
+    expect(block.getByText('Visceral fat')).toBeInTheDocument();
+    expect(block.getByText('1790 kcal')).toBeInTheDocument();
+    expect(block.getByText('7.60')).toBeInTheDocument();
+    expect(block.queryByText('Bone mass')).toBeNull();
+    const segments = within(block.getByRole('table', { name: 'By segment' }));
+    expect(segments.getByRole('row', { name: /Left arm 1\.5 5\.2/ })).toBeInTheDocument();
+    expect(segments.getByRole('row', { name: /Trunk 8\.1 28\.4/ })).toBeInTheDocument();
+    const charts = block.getAllByRole('img');
+    expect(charts.map((chart) => chart.getAttribute('aria-label'))).toEqual([
+      'Body fat, %: 2 measurements, from 10 Nov to 20 Nov, first 23.0, last 22.4',
+      'Skeletal muscle mass, kg: 2 measurements, from 10 Nov to 20 Nov, first 36.5, last 36.1',
+    ]);
+    // No verdicts or advice, only numbers.
+    expect(block.queryByText(/healthy|normal|optimal|good|bad|should/i)).toBeNull();
+  });
+
+  it('draws no line from a single measurement', async () => {
+    setup({ gym: { compositions: [LATEST] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    expect(await block.findByText('Measured on 20 Nov at 07:45')).toBeInTheDocument();
+    expect(block.queryByRole('img')).toBeNull();
+    expect(block.queryByText(/since/)).toBeNull();
+  });
+
+  it('saves a new measurement as exact integers, and the body weight follows', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    await user.click(await block.findByRole('button', { name: 'Add the first measurement' }));
+    await user.type(block.getByLabelText('Weight, kg'), '81,2');
+    await user.type(block.getByLabelText('Body fat, %'), '22.4');
+    await user.type(block.getByLabelText('Visceral fat'), '8');
+    await user.type(block.getByLabelText('Left arm fat'), '1.5');
+    await user.click(block.getByRole('button', { name: 'Save the measurement' }));
+    await waitFor(() => expect(api.callsTo('PUT', '/gym/body-composition/')).toHaveLength(1));
+    const put = api.callsTo('PUT', '/gym/body-composition/')[0];
+    expect(put.path).toMatch(/\/gym\/body-composition\/\d{4}-\d{2}-\d{2}$/);
+    expect(put.body).toEqual({ weight_g: 81200, fat_pm: 224, visceral_fat: 8, left_arm_fat_g: 1500 });
+    // The measurement is shown, and the body-weight log and the summary were asked for again.
+    expect((await block.findAllByText('81.2 kg')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(api.callsTo('GET', '/gym/body-weight').length).toBeGreaterThan(1));
+    expect(block.queryByRole('form')).toBeNull();
+  });
+
+  it('names the figures that are not numbers and sends nothing', async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    await user.click(await block.findByRole('button', { name: 'Add the first measurement' }));
+    await user.type(block.getByLabelText('Weight, kg'), 'heavy');
+    await user.type(block.getByLabelText('Body fat, %'), '101');
+    await user.click(block.getByRole('button', { name: 'Save the measurement' }));
+    expect(await block.findByRole('alert')).toHaveTextContent('Check these figures: Weight, Body fat.');
+    expect(api.callsTo('PUT', '/gym/body-composition/')).toHaveLength(0);
+  });
+
+  it('edits a measurement from the list, saving it back to its own day whole', async () => {
+    const user = userEvent.setup();
+    const api = setup({ gym: { compositions: [LATEST, EARLIER] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    await user.click(await block.findByRole('button', { name: 'Edit 2026-11-10' }));
+    const weight = block.getByLabelText('Weight, kg');
+    expect(weight).toHaveValue('80.4');
+    expect(block.getByLabelText('Time')).toHaveValue('');
+    await user.clear(weight);
+    await user.type(weight, '80.6');
+    await user.click(block.getByRole('button', { name: 'Save the measurement' }));
+    await waitFor(() => expect(api.callsTo('PUT', '/gym/body-composition/2026-11-10')).toHaveLength(1));
+    expect(api.callsTo('PUT', '/gym/body-composition/2026-11-10')[0].body).toEqual({ weight_g: 80600, fat_pm: 230, skeletal_muscle_g: 36500, visceral_fat: 8 });
+  });
+
+  it('says a day that has a measurement is replaced whole', async () => {
+    const user = userEvent.setup();
+    setup({ gym: { compositions: [LATEST] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    await user.click(await block.findByRole('button', { name: 'Add a measurement' }));
+    expect(block.queryByText('A measurement of this day exists: saving replaces it whole.')).toBeNull();
+    fireEvent.change(block.getByLabelText('Day'), { target: { value: '2026-11-20' } });
+    expect(block.getByText('A measurement of this day exists: saving replaces it whole.')).toBeInTheDocument();
+  });
+
+  it('deletes only after a second click on the same button', async () => {
+    const user = userEvent.setup();
+    const api = setup({ gym: { compositions: [LATEST, EARLIER] } as Partial<GymData> });
+    renderAt(PATH);
+    const block = await panel('Body composition');
+    await user.click(await block.findByRole('button', { name: 'Delete 2026-11-10' }));
+    expect(api.callsTo('DELETE', '/gym/body-composition/')).toHaveLength(0);
+    await user.click(block.getByRole('button', { name: 'Delete for sure 2026-11-10' }));
+    await waitFor(() => expect(api.callsTo('DELETE', '/gym/body-composition/2026-11-10')).toHaveLength(1));
+    await waitFor(() => expect(block.queryByRole('button', { name: 'Edit 2026-11-10' })).toBeNull());
+  });
+
+  it('speaks Russian when the language is Russian', async () => {
+    setup({ gym: { compositions: [LATEST] } as Partial<GymData> }, 'ru');
+    renderAt(PATH);
+    const block = await panel('Состав тела');
+    expect(await block.findByText(/^Замер .+ в 07:45$/)).toBeInTheDocument();
+    expect(block.getByText('1790 ккал')).toBeInTheDocument();
+  });
 });
