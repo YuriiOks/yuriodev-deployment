@@ -184,13 +184,9 @@ g[data-dim="true"] {
   composes: optionOn from '../../../assets/styles/dashboard-controls.module.css';
 }
 
-.names {
-  display: none;
-}
-
-@media (min-width: 48rem) {
+@media (max-width: 47.99rem) {
   .names {
-    display: inline-flex;
+    display: none;
   }
 }
 
