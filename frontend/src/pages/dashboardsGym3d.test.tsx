@@ -71,7 +71,7 @@ describe('the 3D body view', () => {
     expect(loaded.three).toBeGreaterThan(0);
     expect(map.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'true');
     // The keyboard and screen-reader path is the same list as ever, and the 2D figures are gone.
-    expect(map.getByRole('button', { name: /Chest/ })).toBeInTheDocument();
+    expect(map.getByRole('button', { name: /^Chest\b/ })).toBeInTheDocument();
     expect(document.querySelector('[data-muscle]')).toBeNull();
   });
 
