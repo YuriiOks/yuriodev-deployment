@@ -289,7 +289,7 @@ async def test_every_transaction_without_a_category_gets_one_at_startup(
     assert {row["category"] for row in shown.json()["transactions"]} == {"other"}  # never null
     assert (filled, again) == (8, 0)
     assert rows == (
-        "ext-1=other,ext-2=eating_out,ext-3=income,ext-4=other,ext-5=other,"
+        "ext-1=eating_out,ext-2=eating_out,ext-3=income,ext-4=other,ext-5=other,"
         "ext-6=other,ext-7=income,ext-8=transfers"
     )
 

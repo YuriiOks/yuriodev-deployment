@@ -688,6 +688,7 @@ async def set_internal_transfer(
                 merchant_name(line.counterparty, line.description),
             )
     await session.commit()
+    await session.refresh(row)  # the database computed its payee key
     return row
 
 
@@ -724,8 +725,8 @@ async def set_category(
     else:
         row.category_override = category
     await session.commit()
-    if apply_to_payee:
-        await session.refresh(row)  # the rule is part of the row's category now
+    # The row is read again: the database computed its payee key, and a rule may now cover it.
+    await session.refresh(row)
     return row
 
 
