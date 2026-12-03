@@ -101,9 +101,11 @@ async def patch_account(
         # A connector account: the owner sets its kind and credit limit (the connector sends
         # neither); nothing else of a connector account may be changed.
         if changes & (MANUAL_FIELDS - {"kind", "credit_limit"}):
-            raise AppError(422, "validation_error", "Only the kind and credit limit can change")
+            raise AppError(
+                422, "validation_error", "Only an account entered by hand can be changed this way"
+            )
         if card.get("kind", "") is None:
-            raise AppError(422, "validation_error", "The kind cannot be cleared")
+            raise AppError(422, "validation_error", "That field cannot be cleared")
         await service.set_connector_card(session, account_id, card, commit=False)
     elif changes & MANUAL_FIELDS:
         await manual.update_account(session, account_id, body, clock(), commit=False)
