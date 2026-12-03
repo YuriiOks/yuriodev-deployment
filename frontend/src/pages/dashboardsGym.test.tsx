@@ -1120,7 +1120,7 @@ describe('the Gym page: without live data and for assistive technology', () => {
     renderAt(PATH);
     await panel('History');
     const headings = within(main()).getAllByRole('heading', { level: 2 });
-    const names = ['Body map', 'Muscle', 'This week', 'Last workout', 'Log a workout', 'Progress', 'History', 'About you'];
+    const names = ['Body map', 'Muscle', 'This week', 'Last workout', 'Log a workout', 'Progress', 'History', 'Head photo', 'About you'];
     expect(headings.map((heading) => heading.textContent)).toEqual(names);
     for (const name of names) {
       expect(within(main()).getByRole('region', { name })).toBeInTheDocument();

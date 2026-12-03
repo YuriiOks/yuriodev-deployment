@@ -48,7 +48,8 @@ export function parsePhotos(body: unknown): HeadPhoto[] {
 export function clampPlacement(placement: Placement): Placement {
   const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(placement.scale)));
   const room = Math.floor((scale - MIN_SCALE) / 2);
-  const limit = (value: number): number => Math.min(room, Math.max(-room, Math.round(value)));
+  // `+ 0` turns a negative zero into a plain one.
+  const limit = (value: number): number => Math.min(room, Math.max(-room, Math.round(value))) + 0;
   return { offsetX: limit(placement.offsetX), offsetY: limit(placement.offsetY), scale };
 }
 

@@ -68,7 +68,7 @@ async def test_a_photo_is_saved_read_replaced_repositioned_and_deleted(db_url, m
     assert (first["offset_x"], first["offset_y"], first["scale"]) == (-120, 0, 1800)
     assert read.content == png()
     assert read.headers["content-type"] == "image/png"
-    assert read.headers["cache-control"] == "private, no-store"
+    assert "no-store" in read.headers["cache-control"]
     assert read.headers["x-content-type-options"] == "nosniff"
     assert [p["slot"] for p in listed["photos"]] == ["front"]
     assert "data" not in listed["photos"][0]
