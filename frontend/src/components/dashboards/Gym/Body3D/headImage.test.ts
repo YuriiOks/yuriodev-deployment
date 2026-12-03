@@ -40,15 +40,16 @@ describe('loadHeadImage', () => {
 
 describe('fetchImage', () => {
   it('sends the page\'s own credentials and gives back the bytes as a blob', async () => {
-    const fetchFake = vi.fn(async () => new Response(new Blob(['abc']), { status: 200 }));
+    const bytes = new Blob(['abc']);
+    const fetchFake = vi.fn(async () => ({ ok: true, status: 200, blob: async () => bytes }));
     vi.stubGlobal('fetch', fetchFake);
     const blob = await fetchImage('/api/dashboards/v1/gym/profile/photo/front?v=1');
     expect(fetchFake).toHaveBeenCalledWith('/api/dashboards/v1/gym/profile/photo/front?v=1', expect.objectContaining({ credentials: 'same-origin' }));
-    expect(await blob.text()).toBe('abc');
+    expect(blob).toBe(bytes);
   });
 
   it('rejects on an HTTP error', async () => {
-    vi.stubGlobal('fetch', async () => new Response('no', { status: 404 }));
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 }));
     await expect(fetchImage('/p')).rejects.toThrow('HTTP 404');
   });
 });
