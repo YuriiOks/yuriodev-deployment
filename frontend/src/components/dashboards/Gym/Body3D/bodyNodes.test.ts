@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { groupOfNode, isBoneNode, muscleOfNode, NEUTRAL_GROUP } from './bodyNodes';
 
@@ -14,7 +14,8 @@ const MODEL_IDS = [
 /** Ids that have no mesh on purpose (none: every id is modelled). */
 const INTENTIONALLY_ABSENT: readonly string[] = [];
 
-const GLB = fileURLToPath(new URL('../../../../../public/models/gym-body.glb', import.meta.url));
+// vitest runs from frontend/ (the package root).
+const GLB = resolve(process.cwd(), 'public/models/gym-body.glb');
 
 /** The node names of the committed GLB (its JSON chunk), and its size. */
 function readModel(): { names: string[]; bytes: number; required: string[] } {
