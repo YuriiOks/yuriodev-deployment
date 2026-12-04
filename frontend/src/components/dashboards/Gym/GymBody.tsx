@@ -41,6 +41,11 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
   // The 2D figure gets the pictures' own bytes from the shared cache (one download for the 2D figure, the editor and the 3D head, started as
   // soon as the placement list is known); the 3D head asks the same cache by address.
   const photos2d = usePhotoSources(headPhotos);
+  // A head waits (a faint outline) while the list of pictures is not known, or while a listed picture's bytes are not here yet.
+  const headWaiting = {
+    front: headPending || (headPhotos?.front !== undefined && photos2d?.front === undefined),
+    back: headPending || (headPhotos?.back !== undefined && photos2d?.back === undefined),
+  };
   const [dim, setDim] = useState<'2d' | '3d'>('2d');
   const [mode, setMode] = useState<HeatMode>('load');
   const [hovered, setHovered] = useState<MuscleId | null>(null);
@@ -147,7 +152,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
                 <Body3D levels={levels} mode={mode} selected={selected} hovered={hovered} group={group} headPhotos={headPhotos} headPending={headPending} onHover={setHovered} onSelect={onSelect} tip={tip} />
               </Suspense>
             ) : (
-              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} headPhotos={photos2d} />
+              <BodyMap levels={levels} mode={mode} selected={selected} hovered={hovered} onHover={setHovered} onSelect={onSelect} tip={tip} name={(id) => t.gym.muscles[id]} frontLabel={m.front} backLabel={m.back} view={view} zoom={zoom} onZoom={setZoom} labels={labels} group={group} headPhotos={photos2d} headWaiting={headWaiting} />
             )}
             <ul className={styles.legend} aria-label={m.scale}>
               <li>
