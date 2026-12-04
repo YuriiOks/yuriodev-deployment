@@ -36,7 +36,10 @@ function useLinkLine(bank: Bank): string {
   // A bank read through a connector says so, and that it is refreshed about daily (never "stale" before the server says it is).
   if (bank.connection?.source && status === 'ok') {
     const read = bank.connection.lastOkAt ? freshLabel(bank.connection.lastOkAt, lang) : '';
-    return read ? fill(m.basis.viaConnector, { when: read }) : m.linkOk;
+    const line = read ? fill(m.basis.viaConnector, { when: read }) : m.linkOk;
+    // Read without error, yet nothing new for days: the connector's own feed from the bank has likely stopped, so say since when.
+    const quiet = bank.connection.quietSince ? fill(m.basis.quietSince, { date: dayLabel(bank.connection.quietSince, lang) }) : '';
+    return quiet ? `${line} · ${quiet}` : line;
   }
   const label = status === 'ok' ? m.linkOk : status === 'needs_reconsent' ? m.linkNeedsReconsent : status === 'paused' ? m.linkPaused : m.linkNone;
   const when = bank.connection?.lastOkAt ? freshLabel(bank.connection.lastOkAt, lang) : '';

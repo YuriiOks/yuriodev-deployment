@@ -163,6 +163,20 @@ class ColorsOut(BaseModel):
 CONNECTOR_STALE_AFTER = timedelta(hours=30)  # a connector refreshes the bank about once a day
 API_STALE_AFTER = timedelta(hours=2)  # a bank's API not read for this long: its balances are old
 API_STALE_HIGH_AFTER = timedelta(hours=24)
+# A connector bank read without error that has sent no new line for this long: the connector's own
+# feed from the bank has likely stopped (seen 2026-12-04: a bank "active" upstream, no lines for 4
+# days). Long enough for a quiet weekend, short enough to explain a missing payment.
+CONNECTOR_QUIET_AFTER = timedelta(days=3)
+
+
+DERIVED_CONNECTION_FIELDS = (
+    "stale",
+    "stale_since",
+    "name",
+    "colors",
+    "newest_line_at",
+    "quiet_since",
+)
 
 
 class ConnectionOut(BaseModel):
@@ -189,16 +203,28 @@ class ConnectionOut(BaseModel):
     # balances are then as of `stale_since`, whatever `status` says.
     stale: bool
     stale_since: datetime | None
+    # The newest transaction of its open accounts (null: none, or not asked for). A connector bank
+    # read without error whose newest line is older than `CONNECTOR_QUIET_AFTER` has `quiet_since`
+    # set to it: the read worked, but the connector has had nothing new from the bank since.
+    newest_line_at: datetime | None = None
+    quiet_since: datetime | None = None
 
     @classmethod
-    def from_row(cls, row: Any, now: datetime) -> Self:
+    def from_row(cls, row: Any, now: datetime, newest_line_at: datetime | None = None) -> Self:
         since = row.last_ok_at or row.created_at
         limit = CONNECTOR_STALE_AFTER if row.source else API_STALE_AFTER
         stale = not row.manual and row.status == "ok" and now - since > limit
+        quiet = (
+            bool(row.source)
+            and not row.manual
+            and row.status == "ok"
+            and newest_line_at is not None
+            and now - newest_line_at > CONNECTOR_QUIET_AFTER
+        )
         values = {
             name: getattr(row, name)
             for name in cls.model_fields
-            if name not in ("stale", "stale_since", "name", "colors")
+            if name not in DERIVED_CONNECTION_FIELDS
         }
         brand = BRANDS.get(row.provider)
         pair = Brand("", row.brand_bg, row.brand_fg) if row.brand_bg and row.brand_fg else None
@@ -210,6 +236,8 @@ class ConnectionOut(BaseModel):
                 "colors": {"background": colors.background, "foreground": colors.foreground},
                 "stale": stale,
                 "stale_since": since if stale else None,
+                "newest_line_at": newest_line_at,
+                "quiet_since": newest_line_at if quiet else None,
             }
         )
 

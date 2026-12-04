@@ -282,6 +282,31 @@ async def test_a_connector_bank_is_not_stale_after_a_day_but_is_after_two(
     assert {c["stale"] for c in old["connections"]} == {True}
 
 
+async def test_a_connector_bank_read_fine_but_with_no_new_lines_says_since_when(
+    db_url, make_dashboards_app, clock
+):
+    """Seen 2026-12-04: the connector answered without error, but its feed from two banks had
+    stopped, so payments were missing with nothing on the page to say why."""
+    fake = sample()
+    app = make_dashboards_app(db_url)
+    async with running(app, AUTH) as http, client_for(fake) as client:
+        clock.now += timedelta(hours=1)  # Revolut's newest line is now 3 days 1 hour old
+        await lunchflow_collector().collect(client, app.state.dashboards.sessions, clock.now)
+        shown = (await http.get(ACCOUNTS_URL)).json()
+
+    links = {c["provider"]: c for c in shown["connections"]}
+    assert links["revolut"]["stale"] is False  # the read itself is fresh
+    assert links["revolut"]["newest_line_at"] == "2026-11-19T12:00:00Z"
+    assert links["revolut"]["quiet_since"] == "2026-11-19T12:00:00Z"
+    assert links["lloyds"]["newest_line_at"] == "2026-11-21T12:00:00Z"
+    assert links["lloyds"]["quiet_since"] is None
+    await execute(db_url, "UPDATE finance.connection SET status = 'needs_reconsent'")
+    async with running(make_dashboards_app(db_url), AUTH) as http:
+        ended = (await http.get(ACCOUNTS_URL)).json()
+    # a bank that needs consent already says so: no second, quieter reason
+    assert {c["quiet_since"] for c in ended["connections"]} == {None}
+
+
 async def test_the_owners_own_map_and_unknown_banks(db_url, make_dashboards_app, clock):
     fake = sample()
     app = make_dashboards_app(db_url)

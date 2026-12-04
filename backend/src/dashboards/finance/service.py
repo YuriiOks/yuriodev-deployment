@@ -143,6 +143,20 @@ async def list_accounts(
     return accounts, connections, {account_id: moment for account_id, moment in oldest}
 
 
+async def newest_lines(session: AsyncSession) -> dict[uuid.UUID, datetime]:
+    """The newest transaction of each connection's open accounts (declined ones left out), so a
+    bank whose feed stopped can say since when it has sent nothing."""
+    rows = (
+        await session.execute(
+            select(Account.connection_id, func.max(Transaction.booked_at))
+            .join(Transaction, Transaction.account_id == Account.id)
+            .where(Account.archived.is_(False), Transaction.declined.is_(False))
+            .group_by(Account.connection_id)
+        )
+    ).all()
+    return {connection_id: moment for connection_id, moment in rows}
+
+
 @guarded
 async def set_overdraft(
     session: AsyncSession, account_id: uuid.UUID, limit: int | None, commit: bool = True

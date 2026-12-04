@@ -144,6 +144,8 @@ export interface FinanceConnection {
   /** An API bank whose balances have not been read for a long time: they are as of `staleSince`, whatever its status says. */
   readonly stale: boolean;
   readonly staleSince: string | null;
+  /** A connector bank read without error that has sent no new transaction for days: its newest line is from `quietSince` (the connector's own feed from the bank has likely stopped). */
+  readonly quietSince: string | null;
   /** The connector the bank is read through ("lunchflow": refreshed about once a day); null when its own API or hand entry serves it. */
   readonly source: string | null;
 }
@@ -349,7 +351,7 @@ export function parseAccounts(body: unknown): FinanceAccounts | null {
     if (!isObject(raw)) return [];
     const provider = text(raw.provider);
     const status = STATUSES.find((candidate) => candidate === raw.status);
-    return provider && status ? [{ id: text(raw.id), provider, status, lastOkAt: text(raw.last_ok_at), manual: raw.manual === true, displayName: text(raw.display_name), lastError: text(raw.last_error), stale: raw.stale === true, staleSince: text(raw.stale_since), source: text(raw.source) }] : [];
+    return provider && status ? [{ id: text(raw.id), provider, status, lastOkAt: text(raw.last_ok_at), manual: raw.manual === true, displayName: text(raw.display_name), lastError: text(raw.last_error), stale: raw.stale === true, staleSince: text(raw.stale_since), quietSince: text(raw.quiet_since), source: text(raw.source) }] : [];
   });
   return { accounts, connections, display };
 }
