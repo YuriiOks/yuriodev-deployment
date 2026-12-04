@@ -1074,38 +1074,80 @@
   border-top: 1px solid var(--dash-line);
 }
 
-.scaleHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-4);
+/* Three equal blocks over the bar, each in the order of its part of the bar: the label (with the part's dot) above the figure, a note under it. */
+.scaleBlocks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
 }
 
-.scaleFigures {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-5);
-  margin: 0;
+@media (max-width: 47.99rem) {
+  .scaleBlocks {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-.scaleFigure {
+.scaleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.scaleKey {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
+  color: var(--dash-t2);
+  font-size: var(--dash-fs-meta);
+  font-weight: 600;
+  line-height: var(--dash-lh-meta);
+}
+
+.scaleKey > .scaleDot {
+  margin-right: 0;
+}
+
+.scaleValue {
+  composes: dashNum from '../../../assets/styles/dashboard-type.module.css';
+  color: var(--dash-t1);
+  font-size: var(--dash-fs-page);
+  font-weight: 700;
+  line-height: var(--dash-lh-page);
+}
+
+.scaleApprox {
+  margin-right: var(--space-1);
+  color: var(--dash-t3);
+  font-size: 0.75em;
+  font-weight: 400;
 }
 
 .scaleDebt {
   color: var(--dash-danger);
 }
 
-.scaleSide {
-  display: inline-flex;
+.scaleQuiet {
+  color: var(--dash-t2);
+}
+
+.scaleSub {
+  color: var(--dash-t3);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.scaleSub:empty {
+  display: none;
+}
+
+.scaleFoot {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1) var(--space-3);
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
 }
 
 .scaleToggle {
@@ -1148,22 +1190,6 @@
 .scaleFree {
   background: transparent;
   border: 1px dashed var(--dash-edge);
-}
-
-.scaleLegend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
-  padding: 0;
-  color: var(--dash-t2);
-  font-size: var(--dash-fs-meta);
-  line-height: var(--dash-lh-meta);
-  list-style: none;
-}
-
-.scaleLegend:empty {
-  display: none;
 }
 
 .scaleDot {

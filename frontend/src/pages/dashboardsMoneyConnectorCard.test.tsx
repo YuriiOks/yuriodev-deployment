@@ -172,10 +172,9 @@ describe('the Money page: a credit card read through a connector', () => {
     await banksReady();
     const zone = within(main()).getByRole('region', { name: 'Own money and debt' });
     const line = within(zone).getByRole('group', { name: 'GBP' });
-    expect(line).toHaveTextContent(/Own.*Debt£500\.0010% of limits/);
+    expect(line).toHaveTextContent(/Own money.*Debt£500\.00overdrafts £300\.00, cards £200\.00 · 10% of limits/);
     expect(within(line).getByText('£500.00').closest('[title]')).toHaveAttribute('title', 'Loans and recurring debts are not included.');
-    expect(line).toHaveTextContent('overdrafts £300.00, cards £200.00');
-    expect(line).toHaveTextContent('unused credit £4,500.00: a limit, not money');
+    expect(line).toHaveTextContent('Unused credit£4,500.00a limit, not money');
     expect(zone).toHaveTextContent('Loans and recurring debts are not included.');
   });
 
@@ -187,6 +186,6 @@ describe('the Money page: a credit card read through a connector', () => {
     const line = within(within(main()).getByRole('region', { name: 'Own money and debt' })).getByRole('group', { name: 'GBP' });
     expect(line).toHaveTextContent('Debt£0.00');
     expect(line).not.toHaveTextContent('%');
-    expect(line).not.toHaveTextContent('unused credit');
+    expect(line).not.toHaveTextContent('Unused credit');
   });
 });
