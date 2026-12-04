@@ -421,7 +421,7 @@ g[data-dim="true"] {
 /* The same data as a list: the keyboard's and the screen reader's way to the muscles. */
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
   gap: var(--space-1) var(--space-2);
   margin: 0;
   padding: 0;
@@ -451,9 +451,20 @@ g[data-dim="true"] {
   box-shadow: inset 0 0 0 1px var(--dash-accent);
 }
 
+.itemName {
+  min-width: 0;
+  line-height: 1.2;
+}
+
 .itemValue {
+  flex: none;
   margin-left: auto;
   color: var(--dash-t2);
+  white-space: nowrap;
+}
+
+.itemValue[data-zero="true"] {
+  color: var(--dash-t3);
 }
 
 /* The chosen muscle. */
@@ -523,6 +534,10 @@ g[data-dim="true"] {
   min-height: 0.125rem;
   background: var(--heat-3);
   border-radius: var(--dash-r-tag);
+}
+
+.bar[data-zero="true"] {
+  color: var(--dash-t3);
 }
 
 .bar[data-now="true"] .barFill {
@@ -634,6 +649,19 @@ g[data-dim="true"] {
   line-height: 1.125rem;
 }
 
+/* The neglected muscles: one plain line per kind (never, over a week ago), the names in the warning tone. */
+.lateLine {
+  margin: 0;
+  color: var(--dash-warn);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+.lateLead {
+  color: var(--dash-t2);
+  font-weight: 700;
+}
+
 .planItem {
   composes: lateItem;
   color: var(--dash-t1);
@@ -651,7 +679,7 @@ g[data-dim="true"] {
   flex: 1 1 6rem;
 }
 
-.label {
+.weightLabel {
   composes: label from '../../../assets/styles/dashboard-forms.module.css';
 }
 
@@ -670,5 +698,28 @@ g[data-dim="true"] {
 @media (min-width: 48rem) and (max-width: 63.99rem) {
   .tiles {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* What the colours count, under the legend. */
+.hint {
+  margin: 0;
+  color: var(--dash-t3);
+  font-size: var(--dash-fs-meta);
+  line-height: var(--dash-lh-meta);
+}
+
+/* A phone keeps the group chips on one line that scrolls sideways, so the figure starts higher. */
+@media (max-width: 47.99rem) {
+  .groupChips {
+    flex-wrap: nowrap;
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-3);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .chipButton {
+    flex: none;
   }
 }
