@@ -58,6 +58,7 @@ def register(
         async with scope("finance_accounts") as (session, now):
             display = await service.display_for(session, display_currency, now)
             accounts, links, oldest = await service.list_accounts(session)
+            newest = await service.newest_lines(session)
             shown = DisplayOut(**display_fields(display, {a.currency for a in accounts}))
             shown_accounts = [AccountOut.from_row(a, oldest.get(a.id), display) for a in accounts]
             return _json(
@@ -65,7 +66,8 @@ def register(
                     "display": shown.model_dump(mode="json"),
                     "accounts": [a.model_dump(mode="json") for a in shown_accounts],
                     "connections": [
-                        ConnectionOut.from_row(c, now).model_dump(mode="json") for c in links
+                        ConnectionOut.from_row(c, now, newest.get(c.id)).model_dump(mode="json")
+                        for c in links
                     ],
                     "providers": [
                         t.model_dump(mode="json") for t in provider_totals(shown_accounts)

@@ -270,6 +270,14 @@ describe('the Money page: banks read through a connector', () => {
     expect(opened().queryByText(/^connected/)).toBeNull();
   });
 
+  it('says since when a connector bank has sent nothing new, when the server says so', async () => {
+    const accounts = [acct('lf-main', 'Everyday', 43700, { balance_basis: 'ledger' })];
+    setup({ finance: { accounts, connections: [link({ quiet_since: '2026-11-30T12:00:00Z' })] } });
+    renderAt(ALL);
+    await banksReady();
+    expect(opened().getByText(/^via connector · updated .* · no new transactions since 30 Nov 2026$/)).toBeInTheDocument();
+  });
+
   it('gives no stale warning for a day-old connector read, until the server says stale', async () => {
     const old = new Date(Date.now() - 20 * 3600 * 1000).toISOString();
     const summary = { month: '2026-11', as_of: old, as_of_newest: old, as_of_oldest: old, currencies: [{ currency: 'GBP', accounts: 1, balance: 43700, own_balance: 43700, spent: 0, received: 0 }] };

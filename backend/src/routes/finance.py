@@ -61,11 +61,12 @@ async def accounts(session: SessionDep, settings: SettingsDep, clock: ClockDep) 
     the latest rate, and the state of each bank link."""
     display = await service.display_for(session, settings.finance_display_currency, clock())
     found, links, oldest = await service.list_accounts(session)
+    newest = await service.newest_lines(session)
     listed = [AccountOut.from_row(item, oldest.get(item.id), display) for item in found]
     return AccountsOut(
         accounts=listed,
         providers=provider_totals(listed),
-        connections=[ConnectionOut.from_row(item, clock()) for item in links],
+        connections=[ConnectionOut.from_row(item, clock(), newest.get(item.id)) for item in links],
         display=DisplayOut(**display_fields(display, {item.currency for item in found})),
     )
 

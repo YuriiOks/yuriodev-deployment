@@ -34,7 +34,7 @@ describe('finance parsers', () => {
     const parsed = parseAccounts({
       accounts: [],
       connections: [
-        { provider: 'acme-bank', status: 'ok', last_ok_at: '2026-11-23T09:00:00Z', last_error: 'timeout', stale: true, stale_since: '2026-11-22T09:00:00Z' },
+        { provider: 'acme-bank', status: 'ok', last_ok_at: '2026-11-23T09:00:00Z', last_error: 'timeout', stale: true, stale_since: '2026-11-22T09:00:00Z', quiet_since: '2026-11-19T12:00:00Z' },
         { provider: 'globex-bank', status: 'needs_reconsent', last_ok_at: null },
         { id: 'c-9', provider: 'hand-bank', status: 'ok', last_ok_at: '2026-11-01T00:00:00Z', manual: true, display_name: 'Hand Bank' },
         { provider: 'x', status: 'on fire' },
@@ -42,9 +42,9 @@ describe('finance parsers', () => {
       ],
     });
     expect(parsed?.connections).toEqual([
-      { id: null, provider: 'acme-bank', status: 'ok', lastOkAt: '2026-11-23T09:00:00Z', manual: false, displayName: null, lastError: 'timeout', stale: true, staleSince: '2026-11-22T09:00:00Z', source: null },
-      { id: null, provider: 'globex-bank', status: 'needs_reconsent', lastOkAt: null, manual: false, displayName: null, lastError: null, stale: false, staleSince: null, source: null },
-      { id: 'c-9', provider: 'hand-bank', status: 'ok', lastOkAt: '2026-11-01T00:00:00Z', manual: true, displayName: 'Hand Bank', lastError: null, stale: false, staleSince: null, source: null },
+      { id: null, provider: 'acme-bank', status: 'ok', lastOkAt: '2026-11-23T09:00:00Z', manual: false, displayName: null, lastError: 'timeout', stale: true, staleSince: '2026-11-22T09:00:00Z', quietSince: '2026-11-19T12:00:00Z', source: null },
+      { id: null, provider: 'globex-bank', status: 'needs_reconsent', lastOkAt: null, manual: false, displayName: null, lastError: null, stale: false, staleSince: null, quietSince: null, source: null },
+      { id: 'c-9', provider: 'hand-bank', status: 'ok', lastOkAt: '2026-11-01T00:00:00Z', manual: true, displayName: 'Hand Bank', lastError: null, stale: false, staleSince: null, quietSince: null, source: null },
     ]);
     expect(parseAccounts({ nope: [] })).toBeNull();
     expect(parseAccounts(null)).toBeNull();
