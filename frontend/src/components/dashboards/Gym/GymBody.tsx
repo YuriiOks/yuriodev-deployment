@@ -99,7 +99,6 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
             {s3.view3d}
           </button>
         </div>
-        <span className={styles.note}>{mode === 'load' ? m.hintLoad : m.hintRecovery}</span>
       </div>
       <div className={styles.body}>
         {dim === '2d' && (
@@ -162,6 +161,7 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
                 </li>
               ))}
             </ul>
+            <p className={styles.hint}>{mode === 'load' ? m.hintLoad : m.hintRecovery}</p>
             <ul className={styles.list} aria-label={m.list}>
               {MUSCLES.map((id) => (
                 <li key={id}>
@@ -176,8 +176,10 @@ const GymBody: React.FC<GymBodyProps> = ({ summary, selected, onSelect, headPhot
                     onBlur={() => setHovered(null)}
                   >
                     <span className={styles.swatch} data-scale={mode} data-level={levels[id]} aria-hidden="true" />
-                    <span>{t.gym.muscles[id]}</span>
-                    <span className={`${styles.itemValue} ${styles.num}`}>{valueText(id)}</span>
+                    <span className={styles.itemName}>{t.gym.muscles[id]}</span>
+                    <span className={`${styles.itemValue} ${styles.num}`} data-zero={levels[id] === 0}>
+                      {valueText(id)}
+                    </span>
                   </button>
                 </li>
               ))}

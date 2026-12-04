@@ -29,7 +29,7 @@ describe('promptPlace', () => {
   });
 
   it('runs the Gym page under the personal space too', () => {
-    expect(promptPlace('/dashboards/personal/gym', names)).toBe('dashboards/personal/gym');
+    expect(promptPlace('/dashboards/personal/health', names)).toBe('dashboards/personal/health');
   });
 
   it('uses the server\'s name for a space when it renames it, and the route slug otherwise', () => {

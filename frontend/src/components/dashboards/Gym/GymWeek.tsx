@@ -110,13 +110,17 @@ const GymWeek: React.FC<GymWeekProps> = ({ summary, bodyWeights, today, onWeight
           ) : (
             <>
               <span className={styles.tileLabel}>{w.neglectedList}</span>
-              <ul className={styles.late}>
-                {neglected.map((muscle) => (
-                  <li key={muscle.id} className={styles.lateItem}>
-                    {g.muscles[muscle.id]}: {daysText(muscle.daysSince)}
-                  </li>
+              {[
+                { key: 'never', label: w.neverGroup, muscles: neglected.filter((muscle) => muscle.daysSince === null) },
+                { key: 'stale', label: w.staleGroup, muscles: neglected.filter((muscle) => muscle.daysSince !== null) },
+              ]
+                .filter((part) => part.muscles.length > 0)
+                .map((part) => (
+                  <p key={part.key} className={styles.lateLine}>
+                    <span className={styles.lateLead}>{part.label}:</span>{' '}
+                    {part.muscles.map((muscle) => (muscle.daysSince === null ? g.muscles[muscle.id] : `${g.muscles[muscle.id]} (${daysText(muscle.daysSince)})`)).join(', ')}
+                  </p>
                 ))}
-              </ul>
             </>
           )}
         </div>
@@ -154,7 +158,7 @@ const GymWeek: React.FC<GymWeekProps> = ({ summary, bodyWeights, today, onWeight
             )}
             <form className={styles.weightForm} onSubmit={(event) => void submit(event)} noValidate>
               <label className={styles.weightField}>
-                <span className={styles.label}>{b.input}</span>
+                <span className={styles.weightLabel}>{b.input}</span>
                 <input type="text" inputMode="decimal" className={styles.input} value={typed} placeholder={latest ? formatKg(latest.weightG) : ''} onChange={(event) => setTyped(event.target.value)} />
               </label>
               <button type="submit" className={styles.primary} disabled={saving}>

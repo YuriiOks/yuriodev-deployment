@@ -481,7 +481,7 @@ export const STRINGS: Record<Lang, Strings> = {
     backToSite: 'yuriodev: на сайт',
     themeToLight: 'Включить светлую тему',
     themeToDark: 'Включить тёмную тему',
-    titles: { hub: 'Дашборды', personal: 'Личное', 'work-1': 'Работа 1', 'work-2': 'Работа 2', calendar: 'Календарь', money: 'Деньги', gym: 'Спортзал' },
+    titles: { hub: 'Дашборды', personal: 'Личное', 'work-1': 'Работа 1', 'work-2': 'Работа 2', calendar: 'Календарь', money: 'Деньги', gym: 'Здоровье' },
     gym: GYM_RU,
     money: {
       rec: RECURRING_RU,
@@ -829,7 +829,7 @@ export const STRINGS: Record<Lang, Strings> = {
     backToSite: 'yuriodev: back to the site',
     themeToLight: 'Switch to light theme',
     themeToDark: 'Switch to dark theme',
-    titles: { hub: 'Dashboards', personal: 'Personal', 'work-1': 'Work 1', 'work-2': 'Work 2', calendar: 'Calendar', money: 'Money', gym: 'Gym' },
+    titles: { hub: 'Dashboards', personal: 'Personal', 'work-1': 'Work 1', 'work-2': 'Work 2', calendar: 'Calendar', money: 'Money', gym: 'Health' },
     gym: GYM_EN,
     money: {
       rec: RECURRING_EN,

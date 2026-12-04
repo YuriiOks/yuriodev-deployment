@@ -209,6 +209,9 @@ export interface GymStrings {
     readonly ofMuscles: string;
     readonly neglected: string;
     readonly neglectedList: string;
+    /** The neglected muscles never trained, then those trained over a week ago, each as one line led by this word. */
+    readonly neverGroup: string;
+    readonly staleGroup: string;
     readonly allFresh: string;
     /** The plan tile: the week's sessions per kind. */
     readonly planTitle: string;
@@ -339,9 +342,9 @@ const MUSCLES_RU: GymStrings['muscles'] = {
 };
 
 export const GYM_EN: GymStrings = {
-  navLink: 'Gym',
-  title: 'Gym',
-  needsData: 'The gym needs the live data.',
+  navLink: 'Health',
+  title: 'Health',
+  needsData: 'Health needs the live data.',
   retry: 'Try again',
   muscles: MUSCLES_EN,
   groups: { chest: 'Chest', shoulders: 'Shoulders', arms: 'Arms', back: 'Back', core: 'Core', legs: 'Legs' },
@@ -525,6 +528,8 @@ export const GYM_EN: GymStrings = {
     ofMuscles: 'of {n}',
     neglected: 'neglected 7+ days',
     neglectedList: 'Not trained for a week or more',
+    neverGroup: 'Never',
+    staleGroup: 'Over a week ago',
     allFresh: 'Every muscle was trained in the last week.',
     planTitle: 'Sessions against the plan',
     doneOf: '{done} of {plan}',
@@ -590,9 +595,9 @@ export const GYM_EN: GymStrings = {
 };
 
 export const GYM_RU: GymStrings = {
-  navLink: 'Спортзал',
-  title: 'Спортзал',
-  needsData: 'Спортзал доступен только на реальных данных.',
+  navLink: 'Здоровье',
+  title: 'Здоровье',
+  needsData: 'Раздел «Здоровье» доступен только на реальных данных.',
   retry: 'Повторить',
   muscles: MUSCLES_RU,
   groups: { chest: 'Грудь', shoulders: 'Плечи', arms: 'Руки', back: 'Спина', core: 'Корпус', legs: 'Ноги' },
@@ -776,6 +781,8 @@ export const GYM_RU: GymStrings = {
     ofMuscles: 'из {n}',
     neglected: 'без нагрузки 7+ дней',
     neglectedList: 'Не тренировались неделю и дольше',
+    neverGroup: 'Ни разу',
+    staleGroup: 'Больше недели назад',
     allFresh: 'Каждую мышцу тренировали за последнюю неделю.',
     planTitle: 'Тренировки по плану',
     doneOf: '{done} из {plan}',

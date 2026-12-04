@@ -27,7 +27,7 @@ function renderAt(path: string) {
 }
 
 const main = () => screen.getByRole('main');
-const PATH = '/dashboards/personal/gym';
+const PATH = '/dashboards/personal/health';
 
 const exercise = (id: string, name: string, equipment: string, perSide: boolean, muscles: { muscle: string; role: string }[]) => ({
   id,
@@ -442,7 +442,7 @@ describe('the Gym page: what it shows', () => {
     expect(tile(/^work sets$/)).toHaveTextContent('19');
     expect(tile(/muscles hit of 25/)).toHaveTextContent('3');
     expect(tile(/neglected 7\+ days/)).toHaveTextContent('1');
-    expect(week.getByText('Quads: never')).toBeInTheDocument();
+    expect(week.getByText(/Quads/).closest('p')).toHaveTextContent('Never: Quads');
     expect(week.getByText(/^\d+ \w+ - \d+ \w+$/)).toHaveTextContent('23 Nov - 29 Nov');
   });
 
@@ -573,7 +573,7 @@ describe('the Gym page: in the personal space', () => {
   it('adds a Gym link beside Money to the personal tabs', async () => {
     setup();
     renderAt('/dashboards/personal');
-    const gymLink = await screen.findByRole('link', { name: 'Gym' });
+    const gymLink = await screen.findByRole('link', { name: 'Health' });
     const moneyLink = screen.getByRole('link', { name: 'Money' });
     expect(gymLink).toHaveAttribute('href', PATH);
     expect(moneyLink).toHaveAttribute('href', '/dashboards/personal/money');
@@ -584,11 +584,18 @@ describe('the Gym page: in the personal space', () => {
     const user = userEvent.setup();
     setup();
     renderAt(PATH);
-    const gymLink = await screen.findByRole('link', { name: 'Gym' });
+    const gymLink = await screen.findByRole('link', { name: 'Health' });
     expect(gymLink).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 1, name: 'Personal' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Today' }));
     await waitFor(() => expect(window.location.pathname).toBe('/dashboards/personal'));
+  });
+
+  it('sends the old /gym address on to the Health page', async () => {
+    setup();
+    renderAt('/dashboards/personal/gym');
+    expect(await screen.findByRole('link', { name: 'Health' })).toHaveAttribute('aria-current', 'page');
+    await waitFor(() => expect(window.location.pathname).toBe(PATH));
   });
 });
 
@@ -1112,7 +1119,7 @@ describe('the Gym page: without live data and for assistive technology', () => {
   it('says it needs the live data and asks the gym API for nothing', async () => {
     const api = setup({ enabled: false });
     renderAt(PATH);
-    expect(await screen.findByText('The gym needs the live data.')).toBeInTheDocument();
+    expect(await screen.findByText('Health needs the live data.')).toBeInTheDocument();
     expect(api.calls.filter((call) => call.path.startsWith('/gym'))).toHaveLength(0);
   });
 

@@ -1,4 +1,8 @@
 fastapi==0.165.0
+# FastAPI 0.165 imports opentelemetry-api (>=1.44.0) unconditionally. 1.46.0 (2026-12-04) warns on that import
+# (opentelemetry._logs deprecated), which the tests' filterwarnings=error turns into a failure; 1.45.1 is
+# 2026-10-06.
+opentelemetry-api==1.45.1
 starlette==1.10.0
 uvicorn[standard]==0.54.0
 pydantic==2.14.4

@@ -68,6 +68,8 @@ function AppContent() {
               <Route path={pagePath('dashboards-calendar')} element={<DashboardsCalendar />} />
               <Route path={pagePath('dashboards-money')} element={<DashboardsMoney />} />
               <Route path={pagePath('dashboards-gym')} element={<DashboardsGym />} />
+              {/* The page was /dashboards/personal/gym until it became Health: old links and bookmarks still land on it. */}
+              <Route path="/dashboards/personal/gym" element={<Navigate to={pagePath('dashboards-gym')} replace />} />
               <Route path={`${PROJECTS_PATH}/:id`} element={<DashboardProject />} />
             </Route>
             <Route path="*" element={<NotFound />} />

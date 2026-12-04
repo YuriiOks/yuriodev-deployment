@@ -213,8 +213,29 @@
   font-weight: 700;
 }
 
+/* The pill itself shows the choice, so the native dot is hidden (still the focusable, announced control) and the pill takes its focus ring. */
 .feelOption input {
-  accent-color: var(--dash-fill);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.feelOption {
+  position: relative;
+}
+
+.feelOption:has(input:focus-visible) {
+  outline: 2px solid var(--dash-accent);
+  outline-offset: 2px;
+}
+
+.feelOption:hover {
+  border-color: var(--dash-edge);
+  color: var(--dash-t1);
 }
 
 .entry {

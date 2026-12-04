@@ -42,7 +42,7 @@ function renderGym(lang: 'en' | 'ru' = 'en') {
       },
     },
   });
-  window.history.pushState({}, '', '/dashboards/personal/gym');
+  window.history.pushState({}, '', '/dashboards/personal/health');
   return render(
     <ThemeProvider>
       <App />
