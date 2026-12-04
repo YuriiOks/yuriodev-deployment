@@ -339,9 +339,9 @@ const MUSCLES_RU: GymStrings['muscles'] = {
 };
 
 export const GYM_EN: GymStrings = {
-  navLink: 'Gym',
-  title: 'Gym',
-  needsData: 'The gym needs the live data.',
+  navLink: 'Health',
+  title: 'Health',
+  needsData: 'Health needs the live data.',
   retry: 'Try again',
   muscles: MUSCLES_EN,
   groups: { chest: 'Chest', shoulders: 'Shoulders', arms: 'Arms', back: 'Back', core: 'Core', legs: 'Legs' },
@@ -590,9 +590,9 @@ export const GYM_EN: GymStrings = {
 };
 
 export const GYM_RU: GymStrings = {
-  navLink: 'Спортзал',
-  title: 'Спортзал',
-  needsData: 'Спортзал доступен только на реальных данных.',
+  navLink: 'Здоровье',
+  title: 'Здоровье',
+  needsData: 'Раздел «Здоровье» доступен только на реальных данных.',
   retry: 'Повторить',
   muscles: MUSCLES_RU,
   groups: { chest: 'Грудь', shoulders: 'Плечи', arms: 'Руки', back: 'Спина', core: 'Корпус', legs: 'Ноги' },
