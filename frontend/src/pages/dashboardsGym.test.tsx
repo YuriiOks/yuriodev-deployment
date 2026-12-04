@@ -27,7 +27,7 @@ function renderAt(path: string) {
 }
 
 const main = () => screen.getByRole('main');
-const PATH = '/dashboards/personal/gym';
+const PATH = '/dashboards/personal/health';
 
 const exercise = (id: string, name: string, equipment: string, perSide: boolean, muscles: { muscle: string; role: string }[]) => ({
   id,
@@ -589,6 +589,13 @@ describe('the Gym page: in the personal space', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Personal' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Today' }));
     await waitFor(() => expect(window.location.pathname).toBe('/dashboards/personal'));
+  });
+
+  it('sends the old /gym address on to the Health page', async () => {
+    setup();
+    renderAt('/dashboards/personal/gym');
+    expect(await screen.findByRole('link', { name: 'Health' })).toHaveAttribute('aria-current', 'page');
+    await waitFor(() => expect(window.location.pathname).toBe(PATH));
   });
 });
 

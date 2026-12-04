@@ -29,7 +29,7 @@ import styles from './dashboards-gym.module.css';
 const TABS: readonly TabId[] = ['today', ...getSpace('personal').tabs.filter((tab) => tab !== 'payments')];
 
 /**
- * /dashboards/personal/gym: the workouts of the personal space. It wears the top of the space's other tabs (the strip and the tab row, the
+ * /dashboards/personal/health (the old /gym address redirects here): the workouts of the personal space. It wears the top of the space's other tabs (the strip and the tab row, the
  * Gym link marked as the page shown); below it a top row (the body map, the chosen muscle, the week), the last workout, the form that logs or
  * edits one, the progress of one exercise and the history. Real data only: on the sample data the page says so and asks for nothing.
  */
