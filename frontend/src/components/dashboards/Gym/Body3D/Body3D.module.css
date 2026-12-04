@@ -68,6 +68,23 @@
 .tip {
   composes: tip from '../Body.module.css';
   z-index: var(--z-raised);
+  width: max-content;
+  max-width: 20rem;
+  white-space: normal;
+}
+
+.tip[data-edge='start'] {
+  transform: translate(-1rem, -130%);
+}
+
+.tip[data-edge='end'] {
+  transform: translate(calc(-100% + 1rem), -130%);
+}
+
+/* The exact part under the pointer (a head or a part of the muscle), on its own line above the muscle's tip. */
+.tipPart {
+  display: block;
+  font-weight: 600;
 }
 
 .hint {

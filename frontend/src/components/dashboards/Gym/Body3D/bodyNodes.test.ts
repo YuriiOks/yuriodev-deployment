@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { groupOfNode, isBoneNode, isHeadNode, muscleOfNode, NEUTRAL_GROUP } from './bodyNodes';
+import { groupOfNode, isBoneNode, isHeadNode, muscleOfNode, NEUTRAL_GROUP, partOfNode } from './bodyNodes';
+import { PART_NAMES } from './partNames';
 
 // The 25 muscle ids the model is built for (shared with the 2D map and the backend taxonomy). A model node maps to one of
 // them or is neutral body; this list is only the test's reference for coverage, the page itself takes the ids it
@@ -50,6 +51,15 @@ describe('node names', () => {
   });
 });
 
+describe('parts', () => {
+  it('reads a muscle node\'s part without its side, and none for neutral or malformed nodes', () => {
+    expect(partOfNode('biceps__long_head_of_biceps_brachii_l')).toBe('long_head_of_biceps_brachii');
+    expect(partOfNode('abs__rectus_2_r')).toBe('rectus_2');
+    expect(partOfNode('body__skull')).toBeNull();
+    expect(partOfNode('no_separator')).toBeNull();
+  });
+});
+
 describe('head nodes', () => {
   it('are the skull and the face muscles, so a head picture can stand in for them', () => {
     for (const name of ['body__skull', 'body__frontalis_l', 'body__temporalis_r', 'body__superficial_part_of_masseter_l', 'body__orbicularis_oris_l', 'body__orbital_part_of_orbicularis_oculi_l', 'body__zygomaticus_major_r']) {
@@ -69,6 +79,17 @@ describe('the committed model', () => {
     const bad = model.names.filter((name) => !/^[a-z0-9_]+$/.test(name) || groupOfNode(name) === null || (groupOfNode(name) !== NEUTRAL_GROUP && !MODEL_IDS.includes(groupOfNode(name) as string)));
     expect(bad).toEqual([]);
     expect(new Set(model.names).size).toBe(model.names.length);
+  });
+
+  it('has a name in both languages for every muscle part, for the hover tip', () => {
+    const parts = new Set(readModel().names.map(partOfNode).filter((part): part is string => part !== null));
+    expect(parts.size).toBeGreaterThan(90);
+    for (const part of parts) {
+      const name = PART_NAMES[part];
+      expect(name, part).toBeDefined();
+      expect(name.en.length, part).toBeGreaterThan(2);
+      expect(name.ru, part).toMatch(/[а-яё]/i);
+    }
   });
 
   it('has at least one node for each of the 25 ids, or lists the id as absent', () => {

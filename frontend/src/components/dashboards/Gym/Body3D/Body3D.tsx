@@ -6,6 +6,7 @@ import type { HeadPhotos, HeadPhotoView } from '../BodyMap';
 import { readBodyPalette } from './bodyColors';
 import { loadHeadImageWithRetry } from './headImage';
 import { createHeadSync } from './headSync';
+import { partName } from './partNames';
 import { createBodyScene, type BodyScene, type ViewPreset } from './scene';
 import { STRINGS_3D } from './strings3d';
 import styles from './Body3D.module.css';
@@ -48,6 +49,9 @@ function webglAvailable(): boolean {
   }
 }
 
+/** Which way the tip grows from the pointer, so a long one stays inside the stage: away from the nearer side. */
+const edgeOf = (x: number, width: number): 'start' | 'middle' | 'end' => (width <= 0 ? 'middle' : x < width / 3 ? 'start' : x > (width * 2) / 3 ? 'end' : 'middle');
+
 const PRESETS: readonly ViewPreset[] = ['front', 'back', 'left', 'right'];
 
 /** The rotatable muscle model. Loaded lazily (this file is the only one that pulls in three), drawn on demand, coloured by the same levels and tokens as the 2D map. */
@@ -59,7 +63,7 @@ const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, group,
   const [supported] = useState(webglAvailable);
   const [phase, setPhase] = useState<Phase>(supported ? 'loading' : 'nowebgl');
   const [attempt, setAttempt] = useState(0);
-  const [pointer, setPointer] = useState<{ readonly id: MuscleId; readonly x: number; readonly y: number } | null>(null);
+  const [pointer, setPointer] = useState<{ readonly id: MuscleId; readonly x: number; readonly y: number; readonly part: string | null } | null>(null);
 
   // The latest callbacks and ids, read by the scene's event handlers without rebuilding the scene.
   const handlers = useRef({ levels, onHover, onSelect });
@@ -83,9 +87,9 @@ const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, group,
       container: host,
       palette,
       reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-      onHover: (id, x, y) => {
+      onHover: (id, x, y, part = null) => {
         if (id !== null && isMuscle(id)) {
-          setPointer({ id, x, y });
+          setPointer({ id, x, y, part });
           handlers.current.onHover(id);
         } else {
           setPointer(null);
@@ -227,7 +231,8 @@ const Body3D: React.FC<Body3DProps> = ({ levels, mode, selected, hovered, group,
           </div>
         )}
         {ready && pointer && hovered === pointer.id && (
-          <span className={styles.tip} aria-hidden="true" style={{ left: `${pointer.x}px`, top: `${pointer.y}px` }}>
+          <span className={styles.tip} aria-hidden="true" data-edge={edgeOf(pointer.x, hostRef.current?.clientWidth ?? 0)} style={{ left: `${pointer.x}px`, top: `${pointer.y}px` }}>
+            {partName(pointer.part, lang) !== null && <span className={styles.tipPart}>{partName(pointer.part, lang)}</span>}
             {tip(pointer.id)}
           </span>
         )}

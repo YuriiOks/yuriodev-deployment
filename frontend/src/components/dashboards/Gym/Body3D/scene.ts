@@ -20,7 +20,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HeatMode } from '../../../../services/dashboards/gymModel';
-import { isBoneNode, isHeadNode, MODEL_URL, muscleOfNode } from './bodyNodes';
+import { isBoneNode, isHeadNode, MODEL_URL, muscleOfNode, partOfNode } from './bodyNodes';
 import { DIM_AMOUNT, fadeColor, muscleLook, type BodyPalette, type Rgb } from './bodyColors';
 import { createHeadDome, createHeadPlaceholder, type HeadDome, type HeadImages, type HeadPlaceholder } from './headDome';
 import { DEFAULT_SKULL, type SkullBox } from './headMapping';
@@ -54,8 +54,8 @@ export interface BodySceneOptions {
   readonly container: HTMLElement;
   readonly reducedMotion: boolean;
   readonly palette: BodyPalette;
-  /** The pointer moved over a muscle (or off it: id null). Coordinates are in the container's own box. */
-  onHover(id: string | null, x: number, y: number): void;
+  /** The pointer moved over a muscle (or off it: id null). Coordinates are in the container's own box; `part` is the node's part without its side (`long_head_of_biceps_brachii`), for the tip. */
+  onHover(id: string | null, x: number, y: number, part?: string | null): void;
   onPick(id: string): void;
 }
 
@@ -379,16 +379,19 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
   // ---- picking
   const raycaster = new Raycaster();
   const pointer = new Vector2();
-  function pick(clientX: number, clientY: number): string | null {
+  /** The muscle id and the part (side dropped) of the node under a point, or null. */
+  function pickNode(clientX: number, clientY: number): { id: string; part: string | null } | null {
     const ndc = ndcOf(clientX, clientY, canvas.getBoundingClientRect());
     if (ndc === null) return null;
     pointer.set(ndc.x, ndc.y);
     raycaster.setFromCamera(pointer, camera);
     const hits: Hit[] = raycaster.intersectObjects(meshes, false);
     if (hits.length === 0) return null;
-    const id = muscleOfNode(hits[0].object.name);
-    return id !== null && Object.prototype.hasOwnProperty.call(levels, id) ? id : null;
+    const name = hits[0].object.name;
+    const id = muscleOfNode(name);
+    return id !== null && Object.prototype.hasOwnProperty.call(levels, id) ? { id, part: partOfNode(name) } : null;
   }
+  const pick = (clientX: number, clientY: number): string | null => pickNode(clientX, clientY)?.id ?? null;
 
   let moveAt: { x: number; y: number } | null = null;
   let moveQueued = false;
@@ -401,14 +404,15 @@ export async function createBodyScene(options: BodySceneOptions): Promise<BodySc
       moveQueued = false;
       if (disposed || !moveAt) return;
       const { x, y } = moveAt;
-      const id = pick(x, y);
+      const hit = pickNode(x, y);
+      const id = hit?.id ?? null;
       const local = localOf(x, y, canvas.getBoundingClientRect());
       canvas.style.cursor = id ? 'pointer' : 'grab';
       if (id !== pointerHover) {
         pointerHover = id;
         applyLooks();
       }
-      options.onHover(id, local.x, local.y);
+      options.onHover(id, local.x, local.y, hit?.part ?? null);
     });
   };
   const onLeave = (): void => {

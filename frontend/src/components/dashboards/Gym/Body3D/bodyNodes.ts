@@ -26,6 +26,12 @@ export function muscleOfNode(name: string): string | null {
   return group !== null && group !== NEUTRAL_GROUP ? group : null;
 }
 
+/** The part of a muscle node without its side (`biceps__long_head_of_biceps_brachii_l` -> `long_head_of_biceps_brachii`), null for neutral and malformed nodes. */
+export function partOfNode(name: string): string | null {
+  if (muscleOfNode(name) === null) return null;
+  return name.slice(name.indexOf(SEPARATOR) + SEPARATOR.length).replace(/_[lr]$/, '');
+}
+
 /** The parts that make up the head of the model (the skull and the face muscles): hidden while the owner's head pictures are on, the pictured dome being the head then. */
 const HEAD_PARTS: readonly RegExp[] = [/^skull$/, /^frontalis(_[lr])?$/, /^temporalis(_[lr])?$/, /^superficial_part_of_masseter(_[lr])?$/, /orbicularis/, /^zygomaticus_/];
 
