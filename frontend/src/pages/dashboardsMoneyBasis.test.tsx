@@ -210,14 +210,14 @@ describe('the Money page: balances that are only available funds', () => {
 describe('the Money page: totals with an account that is not counted', () => {
   const strip = async () => {
     await banksReady();
-    return (await screen.findByText(/GBP · accounts: \d/)).closest('ul')?.parentElement as HTMLElement;
+    return (await screen.findByRole('region', { name: 'Own money and debt' })) as HTMLElement;
   };
 
   it('never adds the unknown balance and says "incomplete", with the reason on hover and focus', async () => {
     setup({ finance: { accounts: [unknown('lf-main', 'Everyday', 43700), acct('lf-save', 'Saver', 10000, { kind: 'savings' })] } });
     const user = userEvent.setup();
     renderAt(ALL);
-    const block = within(await strip()).getAllByRole('listitem')[0];
+    const block = within(await strip()).getByRole('group', { name: 'GBP' });
     expect(block).toHaveTextContent('£100.00');
     expect(block).not.toHaveTextContent('£537.00');
     const tag = within(block).getByText('incomplete', { selector: '[tabindex]' });
@@ -247,7 +247,7 @@ describe('the Money page: totals with an account that is not counted', () => {
   it('shows no "incomplete" when every balance is known', async () => {
     setup({ finance: { accounts: [acct('lf-main', 'Everyday', 43700, { balance_basis: 'ledger' })], summary: { month: '2026-11', as_of: RECENT(), currencies: [{ currency: 'GBP', accounts: 1, balance: 43700, own_balance: 43700, spent: 0, received: 0, balance_complete: true }] } } });
     renderAt(ALL);
-    const block = within(await strip()).getAllByRole('listitem')[0];
+    const block = within(await strip()).getByRole('group', { name: 'GBP' });
     expect(block).toHaveTextContent('£437.00');
     expect(screen.queryByText('incomplete')).toBeNull();
   });

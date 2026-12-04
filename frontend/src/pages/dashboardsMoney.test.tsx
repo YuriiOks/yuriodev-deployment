@@ -127,25 +127,30 @@ const banksReady = async () => {
 };
 
 describe('the Money page: totals and the wallet', () => {
-  it('shows the totals per currency with their symbol and the part in pots, and never a sum across currencies', async () => {
+  it('shows the totals per currency with their symbol and the part in pots, never a sum across currencies, and folds the account counts', async () => {
     setup();
+    const user = userEvent.setup();
     renderAt(ALL);
     await banksReady();
-    // The totals strip is at the top of the Wallet view's body.
-    const strip = (await screen.findByText(/GBP · accounts: 9/)).closest('ul')?.parentElement as HTMLElement;
-    const blocks = within(strip).getAllByRole('listitem');
+    // The totals zone is at the top of the Wallet view's body: one line per currency.
+    const zone = await screen.findByRole('region', { name: 'Own money and debt' });
+    const blocks = within(zone).getAllByRole('group');
+    expect(blocks.map((block) => block.getAttribute('aria-label'))).toEqual(['GBP', 'UAH', 'EUR']);
     // GBP: the open accounts of two banks (an overdraft counts as negative); archived accounts are left out.
-    expect(blocks.map((block) => block.textContent)).toEqual([
-      expect.stringContaining('GBP · accounts: 9'),
-      expect.stringContaining('UAH · accounts: 1'),
-      expect.stringContaining('EUR · accounts: 1'),
-    ]);
     expect(blocks[0]).toHaveTextContent('−£1.32');
-    expect(blocks[0]).toHaveTextContent('of which in pots £275.00');
+    expect(blocks[0]).toHaveTextContent('in pots £275.00');
     expect(blocks[0]).toHaveTextContent('this month: spent £30.00 · received £1,500.00');
     expect(blocks[1]).toHaveTextContent('−₴67,826.00');
     expect(blocks[2]).toHaveTextContent('€0.21');
-    expect(strip).not.toHaveTextContent(/UAH [\d.,]+|EUR [\d.,]+/);
+    expect(zone).not.toHaveTextContent(/UAH [\d.,]+|EUR [\d.,]+/);
+    // The account counts per currency fold under "by currency".
+    const toggle = within(zone).getByRole('button', { name: 'by currency' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(zone).queryByText(/GBP · accounts: 9/)).not.toBeVisible();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(zone).getByText(/GBP · accounts: 9/)).toBeVisible();
+    expect(within(zone).getByText(/UAH · accounts: 1/)).toBeVisible();
   });
 
   it('stacks every bank as a card with its money, opens the first, and opens another on a click', async () => {
@@ -154,7 +159,7 @@ describe('the Money page: totals and the wallet', () => {
     renderAt(ALL);
     await banksReady();
     // The stack is in a fixed order (a link that needs approving first, then the biggest), whichever bank is open.
-    const names = within(wallet().getByRole('group', { name: 'Banks' })).getAllByRole('button').map((button) => /^(Acme bank|Monzo|Monobank)/.exec(button.textContent ?? '')?.[1]);
+    const names = within(wallet().getByRole('group', { name: 'Banks' })).getAllByRole('button').filter((button) => button.hasAttribute('aria-pressed')).map((button) => /^(Acme bank|Monzo|Monobank)/.exec(button.textContent ?? '')?.[1]);
     expect(names).toEqual(['Monzo', 'Acme bank', 'Monobank']);
     expect(bankButton('Acme bank')).toHaveAttribute('aria-pressed', 'true');
     expect(bankButton('Monzo')).toHaveAttribute('aria-pressed', 'false');
@@ -700,15 +705,16 @@ describe('the Money page: pounds by default, originals beside', () => {
     const choice = within(main()).getByRole('group', { name: 'Amounts' });
     expect(within(choice).getByRole('button', { name: 'in pounds' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(choice).getByRole('button', { name: 'in account currency' })).toHaveAttribute('aria-pressed', 'false');
-    const header = (await within(main()).findByText('in all')).closest('div')?.parentElement as HTMLElement;
+    const header = await within(main()).findByRole('region', { name: 'Own money and debt' });
+    // One line in pounds (the server sends no debt block here: the figure is the whole total).
+    expect(within(header).getAllByRole('group').map((line) => line.getAttribute('aria-label'))).toEqual(['GBP']);
     expect(header).toHaveTextContent('in all');
-    // The hero writes the mark tight against the figure (a margin, not a space).
-    expect(header).toHaveTextContent('≈£743.50');
+    expect(header).toHaveTextContent('≈ £743.50');
     // The rate's time is the oldest of the rates used (08:00, not 09:30).
     expect(header).toHaveTextContent(/rate as of 24 Nov.*08:00/);
     expect(header).toHaveTextContent('not converted: JPY');
-    // The parts under it, each in its own currency.
-    const parts = within(header).getAllByRole('listitem').map((part) => part.textContent ?? '');
+    // The parts, each in its own currency, fold under "by currency".
+    const parts = within(header).getAllByRole('listitem', { hidden: true }).map((part) => part.textContent ?? '');
     expect(parts.some((text) => text.includes('UAH') && text.includes('₴6,500.00'))).toBe(true);
     expect(parts.some((text) => text.includes('JPY') && text.includes('¥99,900'))).toBe(true);
   });

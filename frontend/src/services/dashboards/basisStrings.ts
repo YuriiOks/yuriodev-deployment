@@ -38,6 +38,18 @@ export interface BasisStrings {
     readonly ofCredit: string;
     readonly note: string;
   };
+  /** The compact totals: own money and debt side by side over one bar (own, debt, unused credit). */
+  readonly scale: {
+    readonly label: string;
+    readonly own: string;
+    readonly debt: string;
+    readonly pots: string;
+    readonly split: string;
+    readonly free: string;
+    readonly share: string;
+    readonly month: string;
+    readonly byCurrency: string;
+  };
   /** The name and tooltip of the "≈" on a balance worked out from the available funds and the limit. */
   readonly derived: string;
   readonly notCounted: Plural;
@@ -74,6 +86,17 @@ export const BASIS_RU: BasisStrings = {
     split: 'овердрафты {overdrafts} · карты {cards}',
     ofCredit: 'из доступных {limits} ({percent}%)',
     note: 'Кредиты и регулярные долги сюда не входят.',
+  },
+  scale: {
+    label: 'Свои деньги и долг',
+    own: 'Свои',
+    debt: 'Долг',
+    pots: 'в копилках {amount}',
+    split: 'овердрафты {overdrafts}, карты {cards}',
+    free: 'свободный лимит {amount}: это граница, а не деньги',
+    share: '{percent}% лимитов',
+    month: 'в этом месяце: потрачено {spent} · получено {received}',
+    byCurrency: 'по валютам',
   },
   derived: 'по доступным средствам и вашему лимиту овердрафта',
   notCounted: { one: '+ {n} счёт не учтён', few: '+ {n} счёта не учтены', many: '+ {n} счетов не учтено', other: '+ {n} счёта не учтено' },
@@ -112,6 +135,17 @@ export const BASIS_EN: BasisStrings = {
     split: 'overdrafts {overdrafts} · cards {cards}',
     ofCredit: 'of {limits} available credit ({percent}%)',
     note: 'Loans and recurring debts are not included.',
+  },
+  scale: {
+    label: 'Own money and debt',
+    own: 'Own',
+    debt: 'Debt',
+    pots: 'in pots {amount}',
+    split: 'overdrafts {overdrafts}, cards {cards}',
+    free: 'unused credit {amount}: a limit, not money',
+    share: '{percent}% of limits',
+    month: 'this month: spent {spent} · received {received}',
+    byCurrency: 'by currency',
   },
   derived: 'from available funds and your overdraft limit',
   notCounted: { one: '+ {n} account not counted', few: '+ {n} accounts not counted', many: '+ {n} accounts not counted', other: '+ {n} accounts not counted' },
