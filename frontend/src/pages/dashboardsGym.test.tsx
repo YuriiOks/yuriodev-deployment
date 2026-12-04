@@ -573,7 +573,7 @@ describe('the Gym page: in the personal space', () => {
   it('adds a Gym link beside Money to the personal tabs', async () => {
     setup();
     renderAt('/dashboards/personal');
-    const gymLink = await screen.findByRole('link', { name: 'Gym' });
+    const gymLink = await screen.findByRole('link', { name: 'Health' });
     const moneyLink = screen.getByRole('link', { name: 'Money' });
     expect(gymLink).toHaveAttribute('href', PATH);
     expect(moneyLink).toHaveAttribute('href', '/dashboards/personal/money');
@@ -584,7 +584,7 @@ describe('the Gym page: in the personal space', () => {
     const user = userEvent.setup();
     setup();
     renderAt(PATH);
-    const gymLink = await screen.findByRole('link', { name: 'Gym' });
+    const gymLink = await screen.findByRole('link', { name: 'Health' });
     expect(gymLink).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 1, name: 'Personal' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Today' }));
@@ -1112,7 +1112,7 @@ describe('the Gym page: without live data and for assistive technology', () => {
   it('says it needs the live data and asks the gym API for nothing', async () => {
     const api = setup({ enabled: false });
     renderAt(PATH);
-    expect(await screen.findByText('The gym needs the live data.')).toBeInTheDocument();
+    expect(await screen.findByText('Health needs the live data.')).toBeInTheDocument();
     expect(api.calls.filter((call) => call.path.startsWith('/gym'))).toHaveLength(0);
   });
 

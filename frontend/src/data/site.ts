@@ -109,7 +109,7 @@ export const PAGES: readonly PageDef[] = [
   { id: 'dashboards-work-2', path: '/dashboards/work-2', label: 'Work 2 dashboard', navLabel: '--dashboards-work-2', chrome: false },
   { id: 'dashboards-calendar', path: '/dashboards/calendar', label: 'Dashboards calendar', navLabel: '--dashboards-calendar', chrome: false },
   { id: 'dashboards-money', path: '/dashboards/personal/money', label: 'Personal money', navLabel: '--dashboards-money', chrome: false },
-  { id: 'dashboards-gym', path: '/dashboards/personal/gym', label: 'Personal gym', navLabel: '--dashboards-gym', chrome: false },
+  { id: 'dashboards-gym', path: '/dashboards/personal/gym', label: 'Personal health', navLabel: '--dashboards-gym', chrome: false },
 ];
 
 /** Every page the header lists, primary first: the one list the narrow-screen menu shows. */
