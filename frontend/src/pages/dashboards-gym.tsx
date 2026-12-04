@@ -44,12 +44,13 @@ const DashboardsGym = () => {
   const [picked, setPicked] = useState<MuscleId | null>(null);
   // A saved workout or body weight changes the figures: the chosen muscle is asked for again.
   const [version, setVersion] = useState(0);
+  // The head pictures are asked first: the figure waits for them (a faint head), so they should not queue behind the other answers.
+  const photos = usePhotos(live);
   const exercises = useExercises(live);
   const summary = useGymSummary(live);
   const workouts = useWorkouts(live);
   const bodyWeights = useBodyWeights(live);
   const profile = useProfile(live);
-  const photos = usePhotos(live);
   // The side of the head is for the 3D view only; the 2D figure ignores it.
   const headPhotos: { front?: HeadPhotoView; back?: HeadPhotoView; side?: HeadPhotoView } = {};
   for (const photo of photos.value ?? []) {
@@ -94,7 +95,7 @@ const DashboardsGym = () => {
         <>
           <div className={styles.overview}>
             <div className={styles.areaMap}>
-              <GymBody summary={summary} selected={selected} onSelect={setPicked} headPhotos={headPhotos} headPending={live && photos.value === null && photos.status === 'loading'} />
+              <GymBody summary={summary} selected={selected} onSelect={setPicked} headPhotos={headPhotos} headPending={live && photos.value === null && photos.status !== 'error'} />
             </div>
             <div className={styles.areaDetail}>
               <GymMuscleDetail selected={selected} detail={detail} />

@@ -41,6 +41,9 @@ export interface BodyMapProps {
   readonly group: MuscleGroup | null;
   /** The pictures drawn in the heads of the front and the back figure; a view without one keeps the drawn head. */
   readonly headPhotos?: HeadPhotos | null;
+  /** The views whose head picture is not known or not here yet: their head is left as a faint outline, never the plain drawn head, so the
+   *  figure does not flash a blank head before the picture arrives. */
+  readonly headWaiting?: Readonly<Partial<Record<'front' | 'back', boolean>>>;
 }
 
 export const MIN_ZOOM = 1;
@@ -57,7 +60,7 @@ interface ViewProps extends BodyMapProps {
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
 /** One figure: the silhouette, the muscles on it (each part twice, the second mirrored, all of one muscle sharing its id), the fibre lines over them. Hidden from assistive technology: the list beside the map says the same in words. */
-const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hovered, onHover, onSelect, tip, name, zoom, onZoom, labels, group, headPhotos }) => {
+const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hovered, onHover, onSelect, tip, name, zoom, onZoom, labels, group, headPhotos, headWaiting }) => {
   const [centre, setCentre] = useState({ x: BODY_W / 2, y: BODY_H / 2 });
   const drag = useRef({ down: false, moved: 0 });
   const showLabels = labels && zoom === 1;
@@ -78,7 +81,9 @@ const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hove
   const headPhoto = headPhotos?.[id] ?? null;
   // A cut-out replaces the drawn head: its outline, fill and ears are not painted.
   const cutout = headPhoto?.cutout === true;
-  const edge = [...data.ground, ...data.parts, ...(cutout ? [] : data.cover)];
+  // While the picture is on its way the head is only a faint outline (no plain head that then turns into a face).
+  const waiting = headPhoto === null && headWaiting?.[id] === true;
+  const edge = [...data.ground, ...data.parts, ...(cutout || waiting ? [] : data.cover)];
 
   const onPointerDown = () => {
     drag.current = { down: true, moved: 0 };
@@ -160,9 +165,9 @@ const Figure: React.FC<ViewProps> = ({ id, data, caption, levels, selected, hove
           {/* The head and ears are painted above every muscle, so no neck muscle can ever overlap the face. */}
           {!cutout &&
             sides.map((mirrored) => (
-              <g key={`cover-${mirrored}`} transform={mirrored ? MIRROR : undefined} data-layer="cover">
+              <g key={`cover-${mirrored}`} transform={mirrored ? MIRROR : undefined} data-layer="cover" data-waiting={waiting || undefined}>
                 {data.cover.map((d, index) => (
-                  <path key={`cover-${index}`} d={d} className={styles.cover} />
+                  <path key={`cover-${index}`} d={d} className={waiting ? styles.coverWaiting : styles.cover} />
                 ))}
               </g>
             ))}
