@@ -91,6 +91,13 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
   }
 
   const money = (minor: number, code: string, approx = false) => (approx ? APPROX : '') + formatMinor(minor, code, lang);
+  // A big figure: the "≈" of a converted one is a quiet mark beside it, not part of the number's weight.
+  const figure = (minor: number, code: string, approx: boolean) => (
+    <>
+      {approx && <span className={styles.scaleApprox}>{APPROX}</span>}
+      {formatMinor(minor, code, lang)}
+    </>
+  );
 
   return (
     <div role="region" className={styles.totalsBox} aria-label={sc.label}>
@@ -102,35 +109,42 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
         const moved = line.spent !== null && line.received !== null && (line.spent > 0 || line.received > 0);
         return (
           <div key={line.key} role="group" aria-label={line.currency} className={styles.scaleLine}>
-            <div className={styles.scaleHead}>
-              <p className={styles.scaleFigures}>
-                <span className={styles.scaleFigure}>
-                  <span className={styles.totalLabel}>{debt ? sc.own : m.grandTotal}</span>
-                  <span className={styles.totalSum}>{money(line.own, line.currency, line.approx)}</span>
+            <div className={styles.scaleBlocks}>
+              <div className={styles.scaleBlock}>
+                <span className={styles.scaleKey}>
+                  {debt && <span className={`${styles.scaleDot} ${styles.scaleOwn}`} aria-hidden="true" />}
+                  {debt ? sc.own : m.grandTotal}
                   {line.incomplete && <IncompleteTag count={line.uncounted} />}
                 </span>
-                {debt && (
-                  <span className={styles.scaleFigure} title={bw.note}>
-                    <span className={styles.totalLabel}>{sc.debt}</span>
-                    <span className={`${styles.totalSum} ${styles.scaleDebt}`}>{money(debt.total, line.currency, line.approx)}</span>
-                    {debt.percent !== null && debt.creditLimits > 0 && <span className={styles.totalNote}>{fill(sc.share, { percent: debt.percent })}</span>}
+                <span className={styles.scaleValue}>{figure(line.own, line.currency, line.approx)}</span>
+                {line.pots !== 0 && <span className={styles.scaleSub}>{fill(sc.pots, { amount: money(line.pots, line.currency, line.approx) })}</span>}
+              </div>
+              {debt && (
+                <div className={styles.scaleBlock} title={bw.note}>
+                  <span className={styles.scaleKey}>
+                    <span className={`${styles.scaleDot} ${styles.scaleOwed}`} aria-hidden="true" />
+                    {sc.debt}
                   </span>
-                )}
-              </p>
-              {(moved || index === 0) && (
-                <span className={styles.scaleSide}>
-                  {moved && line.spent !== null && line.received !== null && (
-                    <span className={styles.totalNote}>
-                      {fill(sc.month, { spent: money(line.spent, line.currency, line.approx), received: money(line.received, line.currency, line.approx) })}
-                    </span>
-                  )}
-                  {index === 0 && (
-                    <button type="button" className={styles.scaleToggle} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
-                      {sc.byCurrency}
-                      <span aria-hidden="true">{open ? ' ▴' : ' ▾'}</span>
-                    </button>
-                  )}
-                </span>
+                  <span className={`${styles.scaleValue} ${styles.scaleDebt}`}>{figure(debt.total, line.currency, line.approx)}</span>
+                  <span className={styles.scaleSub}>
+                    {[
+                      debt.total > 0 ? fill(sc.split, { overdrafts: money(debt.overdrafts, line.currency, line.approx), cards: money(debt.cards, line.currency, line.approx) }) : '',
+                      debt.percent !== null && debt.creditLimits > 0 ? fill(sc.share, { percent: debt.percent }) : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </div>
+              )}
+              {debt && debt.creditLimits > 0 && (
+                <div className={styles.scaleBlock}>
+                  <span className={styles.scaleKey}>
+                    <span className={`${styles.scaleDot} ${styles.scaleFree}`} aria-hidden="true" />
+                    {sc.freeLabel}
+                  </span>
+                  <span className={`${styles.scaleValue} ${styles.scaleQuiet}`}>{figure(free, line.currency, line.approx)}</span>
+                  <span className={styles.scaleSub}>{sc.freeNote}</span>
+                </div>
               )}
             </div>
             {hasBar && (
@@ -140,26 +154,23 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
                 {free > 0 && <span className={styles.scaleFree} style={{ flexGrow: free }} />}
               </div>
             )}
-            <ul className={styles.scaleLegend}>
-              {line.pots !== 0 && (
-                <li>
-                  <span className={`${styles.scaleDot} ${styles.scaleOwn}`} aria-hidden="true" />
-                  {fill(sc.pots, { amount: money(line.pots, line.currency, line.approx) })}
-                </li>
-              )}
-              {debt && debt.total > 0 && (
-                <li>
-                  <span className={`${styles.scaleDot} ${styles.scaleOwed}`} aria-hidden="true" />
-                  {fill(sc.split, { overdrafts: money(debt.overdrafts, line.currency, line.approx), cards: money(debt.cards, line.currency, line.approx) })}
-                </li>
-              )}
-              {free > 0 && (
-                <li>
-                  <span className={`${styles.scaleDot} ${styles.scaleFree}`} aria-hidden="true" />
-                  {fill(sc.free, { amount: money(free, line.currency, line.approx) })}
-                </li>
-              )}
-            </ul>
+            {(moved || index === 0) && (
+              <div className={styles.scaleFoot}>
+                {moved && line.spent !== null && line.received !== null ? (
+                  <span className={styles.totalNote}>
+                    {fill(sc.month, { spent: money(line.spent, line.currency, line.approx), received: money(line.received, line.currency, line.approx) })}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {index === 0 && (
+                  <button type="button" className={styles.scaleToggle} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+                    {sc.byCurrency}
+                    <span aria-hidden="true">{open ? ' ▴' : ' ▾'}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         );
       })}

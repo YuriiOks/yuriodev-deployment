@@ -45,7 +45,8 @@ export interface BasisStrings {
     readonly debt: string;
     readonly pots: string;
     readonly split: string;
-    readonly free: string;
+    readonly freeLabel: string;
+    readonly freeNote: string;
     readonly share: string;
     readonly month: string;
     readonly byCurrency: string;
@@ -89,11 +90,12 @@ export const BASIS_RU: BasisStrings = {
   },
   scale: {
     label: 'Свои деньги и долг',
-    own: 'Свои',
+    own: 'Свои деньги',
     debt: 'Долг',
     pots: 'в копилках {amount}',
     split: 'овердрафты {overdrafts}, карты {cards}',
-    free: 'свободный лимит {amount}: это граница, а не деньги',
+    freeLabel: 'Свободный лимит',
+    freeNote: 'это граница, а не деньги',
     share: '{percent}% лимитов',
     month: 'в этом месяце: потрачено {spent} · получено {received}',
     byCurrency: 'по валютам',
@@ -138,11 +140,12 @@ export const BASIS_EN: BasisStrings = {
   },
   scale: {
     label: 'Own money and debt',
-    own: 'Own',
+    own: 'Own money',
     debt: 'Debt',
     pots: 'in pots {amount}',
     split: 'overdrafts {overdrafts}, cards {cards}',
-    free: 'unused credit {amount}: a limit, not money',
+    freeLabel: 'Unused credit',
+    freeNote: 'a limit, not money',
     share: '{percent}% of limits',
     month: 'this month: spent {spent} · received {received}',
     byCurrency: 'by currency',
