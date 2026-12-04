@@ -521,29 +521,33 @@ const MoneyWallet: React.FC<MoneyWalletProps> = ({ data, selected, mode, logos, 
     .filter(([provider, info]) => info.entry === 'manual' && !banks.some((bank) => bank.provider === provider))
     .map(([provider, info]) => ({ id: provider, name: bankLabel(provider, info) }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // Adding a bank entered by hand: a quiet dashed card at the end of the stack, its form under it.
   const tools = (
-    <div className={styles.walletTools}>
-      <button type="button" className={styles.addButton} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
+    <>
+      <button type="button" className={styles.addBank} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
+        <span aria-hidden="true">+</span>
         {t.money.manual.addBank}
       </button>
       {adding && (
-        <AddBankForm
-          candidates={candidates}
-          taken={taken}
-          onBankMade={(provider) => {
-            onSelect(provider);
-            onChanged();
-          }}
-          onDone={(provider) => {
-            setAdding(false);
-            if (provider) {
+        <div className={styles.addBankForm}>
+          <AddBankForm
+            candidates={candidates}
+            taken={taken}
+            onBankMade={(provider) => {
               onSelect(provider);
               onChanged();
-            }
-          }}
-        />
+            }}
+            onDone={(provider) => {
+              setAdding(false);
+              if (provider) {
+                onSelect(provider);
+                onChanged();
+              }
+            }}
+          />
+        </div>
       )}
-    </div>
+    </>
   );
   // After the owner chooses a bank on a phone, its panel (under its card) is scrolled into view and its name takes focus; never on the first paint.
   const chosen = useRef(false);
@@ -562,10 +566,10 @@ const MoneyWallet: React.FC<MoneyWalletProps> = ({ data, selected, mode, logos, 
   }, [currentProvider, narrow]);
   if (banks.length === 0) {
     return (
-      <>
-        {tools}
+      <div className={styles.walletTools}>
         <p className={styles.none}>{t.money.noAccounts}</p>
-      </>
+        {tools}
+      </div>
     );
   }
   const current = banks.find((bank) => bank.provider === selected) ?? fallback;
@@ -573,7 +577,6 @@ const MoneyWallet: React.FC<MoneyWalletProps> = ({ data, selected, mode, logos, 
   const stacked = banks;
   return (
     <>
-      {tools}
       <div className={styles.wallet}>
         <div role="group" aria-label={t.money.walletLabel} className={styles.stack}>
           {stacked.map((bank, index) => (
@@ -582,6 +585,7 @@ const MoneyWallet: React.FC<MoneyWalletProps> = ({ data, selected, mode, logos, 
               {narrow && bank.provider === current.provider && <BankDetail key={current.provider} bank={current} logo={logos[current.provider]} mode={mode} compact onChanged={onChanged} />}
             </React.Fragment>
           ))}
+          {tools}
         </div>
         {!narrow && <BankDetail key={current.provider} bank={current} logo={logos[current.provider]} mode={mode} onChanged={onChanged} />}
       </div>

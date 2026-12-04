@@ -88,7 +88,7 @@ describe('finance parsers', () => {
     const page = parseTransactions({ transactions: [{ id: 't', account_id: 'a', booked_at: '2026-11-22T12:00:00Z', amount: -100, currency: 'UAH', display_amount_minor: -2, converted: true }, { id: 'u', account_id: 'a', booked_at: '2026-11-22T12:00:00Z', amount: -100, currency: 'USD', display_amount_minor: null, converted: true }], next_cursor: null, display });
     expect(page?.transactions.map((item) => [item.display, item.converted])).toEqual([[{ amount: -2, currency: 'GBP' }, true], [null, true]]);
     const summary = parseSummary({ currencies: [], display: { ...display, complete: false, balance: 10, own_balance: 74350, spent: 1, received: 2 } });
-    expect(summary).toMatchObject({ total: { amount: 74350, currency: 'GBP' }, complete: false, rateAsOf: '2026-11-24T07:00:00Z' });
+    expect(summary).toMatchObject({ total: { amount: 74350, currency: 'GBP' }, complete: false, rateAsOf: '2026-11-24T07:00:00Z', monthSpent: 1, monthReceived: 2 });
     expect(parseSummary({ currencies: [] })).toMatchObject({ total: null, complete: false, display: null, rateAsOf: null });
   });
 

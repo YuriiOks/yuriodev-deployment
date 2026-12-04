@@ -235,6 +235,9 @@ export interface FinanceSummary {
   readonly rateAsOf: string | null;
   /** Used from overdrafts and credit in the display currency (each currency converted once, added). */
   readonly borrowed?: Borrowed & { readonly currency: string };
+  /** This month's money out and in, in the display currency (absent from an older server or without conversion). */
+  readonly monthSpent?: number;
+  readonly monthReceived?: number;
 }
 
 export type Json = Record<string, unknown>;
@@ -437,6 +440,7 @@ export function parseSummary(body: unknown): FinanceSummary | null {
     display,
     rateAsOf: oldestRate(display),
     ...(display?.currency && grand ? grandBorrowed(grand, display.currency) : {}),
+    ...(display?.currency && grand && int(grand.spent) !== null && int(grand.received) !== null ? { monthSpent: int(grand.spent) as number, monthReceived: int(grand.received) as number } : {}),
   };
 }
 

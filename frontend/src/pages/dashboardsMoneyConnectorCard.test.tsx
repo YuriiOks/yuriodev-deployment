@@ -165,25 +165,28 @@ describe('the Money page: a credit card read through a connector', () => {
     await waitFor(() => expect(api.callsTo('PATCH', '/finance/accounts/lf-cur')[0]?.body).toEqual({ figure_includes_overdraft: true }));
   });
 
-  it('shows what is used from overdrafts and credit, with the split, the credit it is used of, and says loans are not in it', async () => {
+  it('shows the debt beside own money, with the split, the share of the limits, the unused credit as not money, and says loans are not in it', async () => {
     const borrowed = { overdrafts: 30000, cards: 20000, total: 50000, credit_limits: 500000, used_of_limits: 50000, used_percent: 10 };
     setup({ finance: { summary: { month: '2026-11', as_of: RECENT(), as_of_newest: RECENT(), currencies: [{ currency: 'GBP', accounts: 1, balance: -23456, own_balance: -23456, spent: 0, received: 0, balance_complete: true, borrowed }] } } });
     renderAt(ALL);
     await banksReady();
-    const line = within(main()).getByRole('list', { name: 'Used from overdrafts and credit' });
-    expect(line).toHaveTextContent('£500.00');
-    expect(line).toHaveTextContent('overdrafts £300.00 · cards £200.00');
-    expect(line).toHaveTextContent('of £5,000.00 available credit (10%)');
-    expect(line).toHaveTextContent('Loans and recurring debts are not included.');
+    const zone = within(main()).getByRole('region', { name: 'Own money and debt' });
+    const line = within(zone).getByRole('group', { name: 'GBP' });
+    expect(line).toHaveTextContent(/Own.*Debt£500\.0010% of limits/);
+    expect(within(line).getByText('£500.00').closest('[title]')).toHaveAttribute('title', 'Loans and recurring debts are not included.');
+    expect(line).toHaveTextContent('overdrafts £300.00, cards £200.00');
+    expect(line).toHaveTextContent('unused credit £4,500.00: a limit, not money');
+    expect(zone).toHaveTextContent('Loans and recurring debts are not included.');
   });
 
-  it('shows zero as zero and no credit sentence without a known limit', async () => {
+  it('shows a zero debt as zero, with no share and no unused credit without a known limit', async () => {
     const borrowed = { overdrafts: 0, cards: 0, total: 0, credit_limits: 0, used_of_limits: 0, used_percent: null };
     setup({ finance: { summary: { month: '2026-11', as_of: RECENT(), as_of_newest: RECENT(), currencies: [{ currency: 'GBP', accounts: 1, balance: 0, own_balance: 0, spent: 0, received: 0, balance_complete: true, borrowed }] } } });
     renderAt(ALL);
     await banksReady();
-    const line = within(main()).getByRole('list', { name: 'Used from overdrafts and credit' });
-    expect(line).toHaveTextContent('£0.00');
-    expect(line).not.toHaveTextContent('available credit');
+    const line = within(within(main()).getByRole('region', { name: 'Own money and debt' })).getByRole('group', { name: 'GBP' });
+    expect(line).toHaveTextContent('Debt£0.00');
+    expect(line).not.toHaveTextContent('%');
+    expect(line).not.toHaveTextContent('unused credit');
   });
 });
