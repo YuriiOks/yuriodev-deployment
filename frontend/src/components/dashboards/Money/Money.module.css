@@ -1057,7 +1057,7 @@
   flex-direction: column;
   gap: var(--space-3);
   margin: var(--space-3) var(--space-3) 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
   background: var(--dash-chip);
   border: 1px solid var(--dash-line);
   border-radius: var(--dash-r-control);
@@ -1074,24 +1074,62 @@
   border-top: 1px solid var(--dash-line);
 }
 
-/* Three equal blocks over the bar, each in the order of its part of the bar: the label (with the part's dot) above the figure, a note under it. */
+/* The blocks stand over their own parts of the bar: one grid whose columns share the bar's proportions (set inline as --scale-columns, each with a floor),
+   each block a subgrid of label / figure / note / its bar segment, so every segment starts exactly where its block's text starts. */
 .scaleBlocks {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-5);
+  grid-template-columns: var(--scale-columns, minmax(0, 1fr));
+  grid-template-rows: auto auto auto auto;
+  column-gap: var(--space-1);
+}
+
+.scaleBlock {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: var(--space-1);
+  min-width: 0;
+}
+
+.scaleBlock > :not(.scaleSeg) {
+  padding-right: var(--space-5);
+}
+
+.scaleSeg {
+  grid-row: 4;
+  height: var(--space-3);
+  margin-top: var(--space-1);
+  border-radius: var(--radius-pill);
+}
+
+.scaleSeg[data-empty="true"] {
+  visibility: hidden;
+}
+
+/* The whole bar under the stacked blocks on a narrow screen, where the blocks no longer stand side by side. */
+.scaleLine > .scaleBar {
+  display: none;
 }
 
 @media (max-width: 47.99rem) {
   .scaleBlocks {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-3);
   }
-}
 
-.scaleBlock {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
+  .scaleBlock {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .scaleSeg {
+    display: none;
+  }
+
+  .scaleLine > .scaleBar {
+    display: flex;
+  }
 }
 
 .scaleKey {
@@ -1111,13 +1149,17 @@
 
 .scaleValue {
   composes: dashNum from '../../../assets/styles/dashboard-type.module.css';
+  position: relative;
   color: var(--dash-t1);
   font-size: var(--dash-fs-page);
   font-weight: 700;
   line-height: var(--dash-lh-page);
 }
 
+/* The "≈" of a converted figure hangs in the gutter left of it, so the digits line up with the label and the note. */
 .scaleApprox {
+  position: absolute;
+  right: 100%;
   margin-right: var(--space-1);
   color: var(--dash-t3);
   font-size: var(--dash-fs-title);

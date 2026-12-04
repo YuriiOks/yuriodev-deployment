@@ -107,9 +107,14 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
         const ownPart = Math.max(0, line.own);
         const hasBar = ownPart + (debt?.total ?? 0) + free > 0;
         const moved = line.spent !== null && line.received !== null && (line.spent > 0 || line.received > 0);
+        // Each block stands over its own part of the bar: the columns share the bar's proportions (with a floor so a small part still has room for its text).
+        const parts = [ownPart, ...(debt ? [debt.total] : []), ...(debt && debt.creditLimits > 0 ? [free] : [])];
+        const sum = parts.reduce((a, b) => a + b, 0);
+        const columns = parts.map((part) => `minmax(10rem, ${sum > 0 ? Math.max(1, Math.round((part / sum) * 100)) : 1}fr)`).join(' ');
+        const segment = (className: string, part: number) => (hasBar ? <span className={`${styles.scaleSeg} ${className}`} data-empty={part > 0 ? undefined : 'true'} aria-hidden="true" /> : null);
         return (
           <div key={line.key} role="group" aria-label={line.currency} className={styles.scaleLine}>
-            <div className={styles.scaleBlocks}>
+            <div className={styles.scaleBlocks} style={{ '--scale-columns': columns } as React.CSSProperties}>
               <div className={styles.scaleBlock}>
                 <span className={styles.scaleKey}>
                   {debt && <span className={`${styles.scaleDot} ${styles.scaleOwn}`} aria-hidden="true" />}
@@ -117,7 +122,8 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
                   {line.incomplete && <IncompleteTag count={line.uncounted} />}
                 </span>
                 <span className={styles.scaleValue}>{figure(line.own, line.currency, line.approx)}</span>
-                {line.pots !== 0 && <span className={styles.scaleSub}>{fill(sc.pots, { amount: money(line.pots, line.currency, line.approx) })}</span>}
+                <span className={styles.scaleSub}>{line.pots !== 0 ? fill(sc.pots, { amount: money(line.pots, line.currency, line.approx) }) : ''}</span>
+                {debt && segment(styles.scaleOwn, ownPart)}
               </div>
               {debt && (
                 <div className={styles.scaleBlock} title={bw.note}>
@@ -134,6 +140,7 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
+                  {segment(styles.scaleOwed, debt.total)}
                 </div>
               )}
               {debt && debt.creditLimits > 0 && (
@@ -144,13 +151,14 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
                   </span>
                   <span className={`${styles.scaleValue} ${styles.scaleQuiet}`}>{figure(free, line.currency, line.approx)}</span>
                   <span className={styles.scaleSub}>{sc.freeNote}</span>
+                  {segment(styles.scaleFree, free)}
                 </div>
               )}
             </div>
-            {hasBar && (
+            {debt && hasBar && (
               <div className={styles.scaleBar} aria-hidden="true">
                 {ownPart > 0 && <span className={styles.scaleOwn} style={{ flexGrow: ownPart }} />}
-                {debt && debt.total > 0 && <span className={styles.scaleOwed} style={{ flexGrow: debt.total }} />}
+                {debt.total > 0 && <span className={styles.scaleOwed} style={{ flexGrow: debt.total }} />}
                 {free > 0 && <span className={styles.scaleFree} style={{ flexGrow: free }} />}
               </div>
             )}
