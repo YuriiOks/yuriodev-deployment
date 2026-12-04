@@ -67,7 +67,7 @@ const GymMuscleDetail: React.FC<GymMuscleDetailProps> = ({ selected, detail }) =
         <p className={styles.sub}>{fill(d.weeks, { n: muscle.weeks.length })}</p>
         <ol className={styles.bars} aria-label={fill(d.weeks, { n: muscle.weeks.length })}>
           {muscle.weeks.map((week, index) => (
-            <li key={week.weekStart} className={styles.bar} data-now={index === last} aria-label={`${index === last ? d.thisWeek : fill(d.weekOf, { day: day(week.weekStart) })}: ${fill(g.map.sets, { n: setsLabel(week.halfSets) })}`}>
+            <li key={week.weekStart} className={styles.bar} data-now={index === last} data-zero={week.halfSets === 0} aria-label={`${index === last ? d.thisWeek : fill(d.weekOf, { day: day(week.weekStart) })}: ${fill(g.map.sets, { n: setsLabel(week.halfSets) })}`}>
               <span className={styles.num}>{setsLabel(week.halfSets)}</span>
               <span className={styles.barFill} style={{ height: `${Math.round((week.halfSets / top) * 3.5 * 100) / 100}rem` }} />
             </li>

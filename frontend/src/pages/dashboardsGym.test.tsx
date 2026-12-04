@@ -442,7 +442,7 @@ describe('the Gym page: what it shows', () => {
     expect(tile(/^work sets$/)).toHaveTextContent('19');
     expect(tile(/muscles hit of 25/)).toHaveTextContent('3');
     expect(tile(/neglected 7\+ days/)).toHaveTextContent('1');
-    expect(week.getByText('Quads: never')).toBeInTheDocument();
+    expect(week.getByText(/Quads/).closest('p')).toHaveTextContent('Never: Quads');
     expect(week.getByText(/^\d+ \w+ - \d+ \w+$/)).toHaveTextContent('23 Nov - 29 Nov');
   });
 

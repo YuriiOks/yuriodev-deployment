@@ -209,6 +209,9 @@ export interface GymStrings {
     readonly ofMuscles: string;
     readonly neglected: string;
     readonly neglectedList: string;
+    /** The neglected muscles never trained, then those trained over a week ago, each as one line led by this word. */
+    readonly neverGroup: string;
+    readonly staleGroup: string;
     readonly allFresh: string;
     /** The plan tile: the week's sessions per kind. */
     readonly planTitle: string;
@@ -525,6 +528,8 @@ export const GYM_EN: GymStrings = {
     ofMuscles: 'of {n}',
     neglected: 'neglected 7+ days',
     neglectedList: 'Not trained for a week or more',
+    neverGroup: 'Never',
+    staleGroup: 'Over a week ago',
     allFresh: 'Every muscle was trained in the last week.',
     planTitle: 'Sessions against the plan',
     doneOf: '{done} of {plan}',
@@ -776,6 +781,8 @@ export const GYM_RU: GymStrings = {
     ofMuscles: 'из {n}',
     neglected: 'без нагрузки 7+ дней',
     neglectedList: 'Не тренировались неделю и дольше',
+    neverGroup: 'Ни разу',
+    staleGroup: 'Больше недели назад',
     allFresh: 'Каждую мышцу тренировали за последнюю неделю.',
     planTitle: 'Тренировки по плану',
     doneOf: '{done} из {plan}',
