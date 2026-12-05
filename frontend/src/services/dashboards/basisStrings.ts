@@ -60,6 +60,7 @@ export interface BasisStrings {
   /** "via connector · updated {when}" and the hint on it. */
   readonly viaConnector: string;
   readonly viaConnectorHint: string;
+  readonly quietSince: string;
   /** The attention item for an account that reports only available funds. */
   readonly attention: { readonly sentence: string; readonly fact: string; readonly card: string };
 }
@@ -107,6 +108,7 @@ export const BASIS_RU: BasisStrings = {
   incompleteReasonAny: 'Счёт показывает только доступные средства',
   viaConnector: 'через коннектор · обновлено {when}',
   viaConnectorHint: 'банк читается через коннектор и обновляется примерно раз в день',
+  quietSince: 'новых операций нет с {date}',
   attention: {
     sentence: '{name}: банк сообщает только доступные средства. Задайте лимит овердрафта, чтобы увидеть реальный баланс, или 0, если овердрафта нет.',
     fact: 'только доступные средства · задайте лимит овердрафта',
@@ -157,6 +159,7 @@ export const BASIS_EN: BasisStrings = {
   incompleteReasonAny: 'An account reports only available funds',
   viaConnector: 'via connector · updated {when}',
   viaConnectorHint: 'this bank is read through a connector and refreshed about once a day',
+  quietSince: 'no new transactions since {date}',
   attention: {
     sentence: '{name}: this bank reports available funds only. Set the overdraft limit to see the real balance, or 0 if there is none.',
     fact: 'available funds only · set the overdraft limit',
