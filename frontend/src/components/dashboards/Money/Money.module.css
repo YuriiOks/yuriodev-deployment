@@ -1057,7 +1057,7 @@
   flex-direction: column;
   gap: var(--space-3);
   margin: var(--space-3) var(--space-3) 0;
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-4);
   background: var(--dash-chip);
   border: 1px solid var(--dash-line);
   border-radius: var(--dash-r-control);
@@ -1084,6 +1084,7 @@
 }
 
 .scaleBlock {
+  position: relative;
   display: grid;
   grid-row: span 4;
   grid-template-rows: subgrid;
@@ -1092,7 +1093,21 @@
 }
 
 .scaleBlock > :not(.scaleSeg) {
-  padding-right: var(--space-5);
+  padding-right: var(--space-4);
+}
+
+/* A dashed divider between the blocks: it starts at the top of the block and drops to its bar segment, so text and segment read as one column. */
+.scaleBlock + .scaleBlock > :not(.scaleSeg) {
+  padding-left: var(--space-3);
+}
+
+.scaleBlock + .scaleBlock::before {
+  position: absolute;
+  top: 0;
+  bottom: calc(var(--space-3) + var(--space-2));
+  left: 0;
+  border-left: 1px dashed var(--dash-edge);
+  content: "";
 }
 
 .scaleSeg {
@@ -1123,6 +1138,19 @@
     gap: var(--space-1);
   }
 
+  .scaleBlock + .scaleBlock {
+    padding-top: var(--space-3);
+    border-top: 1px dashed var(--dash-edge);
+  }
+
+  .scaleBlock + .scaleBlock > :not(.scaleSeg) {
+    padding-left: 0;
+  }
+
+  .scaleBlock + .scaleBlock::before {
+    display: none;
+  }
+
   .scaleSeg {
     display: none;
   }
@@ -1149,17 +1177,14 @@
 
 .scaleValue {
   composes: dashNum from '../../../assets/styles/dashboard-type.module.css';
-  position: relative;
   color: var(--dash-t1);
   font-size: var(--dash-fs-page);
   font-weight: 700;
   line-height: var(--dash-lh-page);
 }
 
-/* The "≈" of a converted figure hangs in the gutter left of it, so the digits line up with the label and the note. */
+/* The "≈" of a converted figure stays right beside its digits, smaller and quieter. */
 .scaleApprox {
-  position: absolute;
-  right: 100%;
   margin-right: var(--space-1);
   color: var(--dash-t3);
   font-size: var(--dash-fs-title);
