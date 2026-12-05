@@ -139,7 +139,7 @@ describe('the Money page: totals and the wallet', () => {
     // GBP: the open accounts of two banks (an overdraft counts as negative); archived accounts are left out.
     expect(blocks[0]).toHaveTextContent('−£1.32');
     expect(blocks[0]).toHaveTextContent('in pots £275.00');
-    expect(blocks[0]).toHaveTextContent('this month: spent £30.00 · received £1,500.00');
+    expect(blocks[0]).toHaveTextContent('November£1,470.00out £30.00 · in £1,500.00');
     expect(blocks[1]).toHaveTextContent('−₴67,826.00');
     expect(blocks[2]).toHaveTextContent('€0.21');
     expect(zone).not.toHaveTextContent(/UAH [\d.,]+|EUR [\d.,]+/);
@@ -709,7 +709,7 @@ describe('the Money page: pounds by default, originals beside', () => {
     // One line in pounds (the server sends no debt block here: the figure is the whole total).
     expect(within(header).getAllByRole('group').map((line) => line.getAttribute('aria-label'))).toEqual(['GBP']);
     expect(header).toHaveTextContent('in all');
-    expect(header).toHaveTextContent('≈ £743.50');
+    expect(header).toHaveTextContent('≈£743.50');
     // The rate's time is the oldest of the rates used (08:00, not 09:30).
     expect(header).toHaveTextContent(/rate as of 24 Nov.*08:00/);
     expect(header).toHaveTextContent('not converted: JPY');

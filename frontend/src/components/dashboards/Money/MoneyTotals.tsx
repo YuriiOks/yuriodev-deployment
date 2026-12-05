@@ -46,6 +46,9 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
   const natives = shownTotals(accounts, 'native');
   if (natives.length === 0) return null;
   const grand = mode === 'base' ? grandTotal(accounts, summary) : null;
+  // The month the summary covers, by name ("Декабрь"); the current month before the summary has loaded.
+  const monthIndex = summary?.month ? Number(summary.month.slice(5, 7)) - 1 : new Date().getMonth();
+  const monthName = t.months[monthIndex] ?? '';
   const rate = summary?.rateAsOf ? freshLabel(summary.rateAsOf, lang) : '';
   // A rate more than a day old is said louder: the figures built on it may have moved.
   const rateOld = summary?.rateAsOf ? Date.now() - Date.parse(summary.rateAsOf) > 24 * 60 * 60 * 1000 : false;
@@ -94,7 +97,7 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
   // A big figure: the "≈" of a converted one is a quiet mark beside it, not part of the number's weight.
   const figure = (minor: number, code: string, approx: boolean) => (
     <>
-      {approx && <span className={styles.scaleApprox}>{APPROX}</span>}
+      {approx && <span className={styles.scaleApprox}>{APPROX.trim()}</span>}
       {formatMinor(minor, code, lang)}
     </>
   );
@@ -104,81 +107,65 @@ const MoneyTotals: React.FC<MoneyTotalsProps> = ({ accounts, summary, mode }) =>
       {lines.map((line, index) => {
         const debt = line.debt;
         const free = debt && debt.creditLimits > 0 ? Math.max(0, debt.creditLimits - debt.total) : 0;
-        const ownPart = Math.max(0, line.own);
-        const hasBar = ownPart + (debt?.total ?? 0) + free > 0;
-        const moved = line.spent !== null && line.received !== null && (line.spent > 0 || line.received > 0);
-        // Each block stands over its own part of the bar: the columns share the bar's proportions (with a floor so a small part still has room for its text).
-        const parts = [ownPart, ...(debt ? [debt.total] : []), ...(debt && debt.creditLimits > 0 ? [free] : [])];
-        const sum = parts.reduce((a, b) => a + b, 0);
-        const columns = parts.map((part) => `minmax(10rem, ${sum > 0 ? Math.max(1, Math.round((part / sum) * 100)) : 1}fr)`).join(' ');
-        const segment = (className: string, part: number) => (hasBar ? <span className={`${styles.scaleSeg} ${className}`} data-empty={part > 0 ? undefined : 'true'} aria-hidden="true" /> : null);
+        const hasMonth = line.spent !== null && line.received !== null;
+        const toggle =
+          index === 0 ? (
+            <button type="button" className={styles.scaleToggle} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+              {sc.byCurrency}
+              <span aria-hidden="true">{open ? ' ▴' : ' ▾'}</span>
+            </button>
+          ) : null;
+        const columns = 1 + (debt ? 1 : 0) + (hasMonth ? 1 : 0);
         return (
           <div key={line.key} role="group" aria-label={line.currency} className={styles.scaleLine}>
-            <div className={styles.scaleBlocks} style={{ '--scale-columns': columns } as React.CSSProperties}>
+            <div className={styles.scaleBlocks} style={{ '--scale-columns': `repeat(${columns}, minmax(0, 1fr))` } as React.CSSProperties}>
               <div className={styles.scaleBlock}>
                 <span className={styles.scaleKey}>
-                  {debt && <span className={`${styles.scaleDot} ${styles.scaleOwn}`} aria-hidden="true" />}
                   {debt ? sc.own : m.grandTotal}
                   {line.incomplete && <IncompleteTag count={line.uncounted} />}
                 </span>
                 <span className={styles.scaleValue}>{figure(line.own, line.currency, line.approx)}</span>
                 <span className={styles.scaleSub}>{line.pots !== 0 ? fill(sc.pots, { amount: money(line.pots, line.currency, line.approx) }) : ''}</span>
-                {debt && segment(styles.scaleOwn, ownPart)}
               </div>
               {debt && (
                 <div className={styles.scaleBlock} title={bw.note}>
-                  <span className={styles.scaleKey}>
-                    <span className={`${styles.scaleDot} ${styles.scaleOwed}`} aria-hidden="true" />
-                    {sc.debt}
-                  </span>
+                  <span className={styles.scaleKey}>{sc.debt}</span>
                   <span className={`${styles.scaleValue} ${styles.scaleDebt}`}>{figure(debt.total, line.currency, line.approx)}</span>
+                  {/* The debt's own bar: what is used of the limits, the rest of them dashed (a limit, not money). */}
+                  {debt.creditLimits > 0 && (
+                    <span className={styles.scaleBar} aria-hidden="true">
+                      {debt.total > 0 && <span className={styles.scaleOwed} style={{ flexGrow: Math.min(debt.total, debt.creditLimits) }} />}
+                      {free > 0 && <span className={styles.scaleFree} style={{ flexGrow: free }} />}
+                    </span>
+                  )}
                   <span className={styles.scaleSub}>
                     {[
+                      debt.creditLimits > 0
+                        ? fill(sc.limit, {
+                            percent: debt.percent ?? Math.round((debt.total / debt.creditLimits) * 100),
+                            limits: money(debt.creditLimits, line.currency, line.approx),
+                            free: money(free, line.currency, line.approx),
+                          })
+                        : '',
                       debt.total > 0 ? fill(sc.split, { overdrafts: money(debt.overdrafts, line.currency, line.approx), cards: money(debt.cards, line.currency, line.approx) }) : '',
-                      debt.percent !== null && debt.creditLimits > 0 ? fill(sc.share, { percent: debt.percent }) : '',
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
-                  {segment(styles.scaleOwed, debt.total)}
                 </div>
               )}
-              {debt && debt.creditLimits > 0 && (
+              {hasMonth && line.spent !== null && line.received !== null && (
                 <div className={styles.scaleBlock}>
-                  <span className={styles.scaleKey}>
-                    <span className={`${styles.scaleDot} ${styles.scaleFree}`} aria-hidden="true" />
-                    {sc.freeLabel}
+                  <span className={styles.scaleKey}>{monthName}</span>
+                  <span className={styles.scaleValue}>{figure(line.received - line.spent, line.currency, line.approx)}</span>
+                  <span className={styles.scaleSub}>
+                    {fill(sc.flow, { spent: money(line.spent, line.currency, line.approx), received: money(line.received, line.currency, line.approx) })}
+                    {toggle && <> · {toggle}</>}
                   </span>
-                  <span className={`${styles.scaleValue} ${styles.scaleQuiet}`}>{figure(free, line.currency, line.approx)}</span>
-                  <span className={styles.scaleSub}>{sc.freeNote}</span>
-                  {segment(styles.scaleFree, free)}
                 </div>
               )}
             </div>
-            {debt && hasBar && (
-              <div className={styles.scaleBar} aria-hidden="true">
-                {ownPart > 0 && <span className={styles.scaleOwn} style={{ flexGrow: ownPart }} />}
-                {debt.total > 0 && <span className={styles.scaleOwed} style={{ flexGrow: debt.total }} />}
-                {free > 0 && <span className={styles.scaleFree} style={{ flexGrow: free }} />}
-              </div>
-            )}
-            {(moved || index === 0) && (
-              <div className={styles.scaleFoot}>
-                {moved && line.spent !== null && line.received !== null ? (
-                  <span className={styles.totalNote}>
-                    {fill(sc.month, { spent: money(line.spent, line.currency, line.approx), received: money(line.received, line.currency, line.approx) })}
-                  </span>
-                ) : (
-                  <span />
-                )}
-                {index === 0 && (
-                  <button type="button" className={styles.scaleToggle} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
-                    {sc.byCurrency}
-                    <span aria-hidden="true">{open ? ' ▴' : ' ▾'}</span>
-                  </button>
-                )}
-              </div>
-            )}
+            {!hasMonth && toggle && <div className={styles.scaleFoot}>{toggle}</div>}
           </div>
         );
       })}

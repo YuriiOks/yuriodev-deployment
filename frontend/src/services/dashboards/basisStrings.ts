@@ -49,6 +49,10 @@ export interface BasisStrings {
     readonly freeNote: string;
     readonly share: string;
     readonly month: string;
+    /** Under the debt's own bar: the share of the limits, the limits and what is left of them. */
+    readonly limit: string;
+    /** Under the month's net result. */
+    readonly flow: string;
     readonly byCurrency: string;
   };
   /** The name and tooltip of the "≈" on a balance worked out from the available funds and the limit. */
@@ -99,6 +103,8 @@ export const BASIS_RU: BasisStrings = {
     freeNote: 'это граница, а не деньги',
     share: '{percent}% лимитов',
     month: 'в этом месяце: потрачено {spent} · получено {received}',
+    limit: '{percent}% лимита {limits} · свободно {free}',
+    flow: 'ушло {spent} · пришло {received}',
     byCurrency: 'по валютам',
   },
   derived: 'по доступным средствам и вашему лимиту овердрафта',
@@ -150,6 +156,8 @@ export const BASIS_EN: BasisStrings = {
     freeNote: 'a limit, not money',
     share: '{percent}% of limits',
     month: 'this month: spent {spent} · received {received}',
+    limit: '{percent}% of the limit {limits} · {free} free',
+    flow: 'out {spent} · in {received}',
     byCurrency: 'by currency',
   },
   derived: 'from available funds and your overdraft limit',
