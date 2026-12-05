@@ -1074,89 +1074,46 @@
   border-top: 1px solid var(--dash-line);
 }
 
-/* The blocks stand over their own parts of the bar: one grid whose columns share the bar's proportions (set inline as --scale-columns, each with a floor),
-   each block a subgrid of label / figure / note / its bar segment, so every segment starts exactly where its block's text starts. */
+/* Equal columns with a dashed divider between them: own money, the debt (with its own bar of the limits), the month. */
 .scaleBlocks {
   display: grid;
   grid-template-columns: var(--scale-columns, minmax(0, 1fr));
-  grid-template-rows: auto auto auto auto;
-  column-gap: var(--space-1);
 }
 
 .scaleBlock {
-  position: relative;
-  display: grid;
-  grid-row: span 4;
-  grid-template-rows: subgrid;
-  row-gap: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   min-width: 0;
+  padding: 0 var(--space-4);
 }
 
-.scaleBlock > :not(.scaleSeg) {
-  padding-right: var(--space-4);
+.scaleBlock:first-child {
+  padding-left: 0;
 }
 
-/* A dashed divider between the blocks: it starts at the top of the block and drops to its bar segment, so text and segment read as one column. */
-.scaleBlock + .scaleBlock > :not(.scaleSeg) {
-  padding-left: var(--space-3);
+.scaleBlock:last-child {
+  padding-right: 0;
 }
 
-.scaleBlock + .scaleBlock::before {
-  position: absolute;
-  top: 0;
-  bottom: calc(var(--space-3) + var(--space-2));
-  left: 0;
+.scaleBlock + .scaleBlock {
   border-left: 1px dashed var(--dash-edge);
-  content: "";
-}
-
-.scaleSeg {
-  grid-row: 4;
-  height: var(--space-3);
-  margin-top: var(--space-1);
-  border-radius: var(--radius-pill);
-}
-
-.scaleSeg[data-empty="true"] {
-  visibility: hidden;
-}
-
-/* The whole bar under the stacked blocks on a narrow screen, where the blocks no longer stand side by side. */
-.scaleLine > .scaleBar {
-  display: none;
 }
 
 @media (max-width: 47.99rem) {
   .scaleBlocks {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-3);
   }
 
   .scaleBlock {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
+    padding: 0;
   }
 
   .scaleBlock + .scaleBlock {
+    margin-top: var(--space-3);
     padding-top: var(--space-3);
     border-top: 1px dashed var(--dash-edge);
-  }
-
-  .scaleBlock + .scaleBlock > :not(.scaleSeg) {
-    padding-left: 0;
-  }
-
-  .scaleBlock + .scaleBlock::before {
-    display: none;
-  }
-
-  .scaleSeg {
-    display: none;
-  }
-
-  .scaleLine > .scaleBar {
-    display: flex;
+    border-left: 0;
   }
 }
 
@@ -1171,9 +1128,6 @@
   line-height: var(--dash-lh-meta);
 }
 
-.scaleKey > .scaleDot {
-  margin-right: 0;
-}
 
 .scaleValue {
   composes: dashNum from '../../../assets/styles/dashboard-type.module.css';
@@ -1185,7 +1139,7 @@
 
 /* The "≈" of a converted figure stays right beside its digits, smaller and quieter. */
 .scaleApprox {
-  margin-right: var(--space-1);
+  margin-right: 0.3em;
   color: var(--dash-t3);
   font-size: var(--dash-fs-title);
   font-weight: 400;
@@ -1195,9 +1149,6 @@
   color: var(--dash-danger);
 }
 
-.scaleQuiet {
-  color: var(--dash-t2);
-}
 
 .scaleSub {
   color: var(--dash-t3);
@@ -1235,10 +1186,11 @@
 }
 
 /* The bar: own money, debt, then the unused credit as a dashed outline (a limit, not money). */
+/* The debt's bar: the used part of the limits filled, the rest of them a dashed outline (a limit, not money). */
 .scaleBar {
   display: flex;
-  gap: var(--space-1);
-  height: var(--space-3);
+  gap: 2px;
+  height: var(--space-2);
 }
 
 .scaleBar > span {
@@ -1246,27 +1198,15 @@
   border-radius: var(--radius-pill);
 }
 
-.scaleOwn {
-  background: var(--dash-accent);
+.scaleFree {
+  box-sizing: border-box;
+  border: 1px dashed var(--dash-edge);
 }
 
 .scaleOwed {
   background: var(--dash-danger);
 }
 
-.scaleFree {
-  background: transparent;
-  border: 1px dashed var(--dash-edge);
-}
-
-.scaleDot {
-  display: inline-block;
-  width: var(--space-2);
-  height: var(--space-2);
-  margin-right: var(--space-2);
-  border-radius: var(--radius-pill);
-  box-sizing: border-box;
-}
 
 .scaleMore {
   display: flex;
